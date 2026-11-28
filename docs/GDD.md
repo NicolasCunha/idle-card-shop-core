@@ -334,7 +334,7 @@ Boosters are not infinite. Each collection has a print run, and the booster pric
 
 **Release calendar**
 
-- The game starts with the Base Set only. Each next collection comes out 12 market days (2 real hours) after the previous one, counted from the save's first day, in `collections.json` order: Jungle, Fossil, Base Set 2, Team Rocket (`RELEASE_EVERY_DAYS`).
+- The game starts with the Base Set only. Each next collection comes out 12 market days (2 real hours) after the previous one, counted from the save's first day, in `collections.json` order: Jungle, Fossil, Base Set 2, Team Rocket (`RELEASE_EVERY_DAYS`). Desktop 2.3.0: days that pass while the game is closed do not count toward the next release (docs/sdd/desktop-2.3.md).
 - An unreleased collection does not appear anywhere.
 
 **Print run**

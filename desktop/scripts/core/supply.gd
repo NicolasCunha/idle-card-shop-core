@@ -32,11 +32,17 @@ const BIG_BUY := 0.006
 # ---------- Calendar ----------
 
 ## Market day a collection comes out; INF before the save's first day.
+## state.releaseDelay (save v8) holds the market days each collection not out
+## yet waited while the game was closed: offline time does not bring releases
+## closer (Nicolas, 2026-11-28). A collection that is out never moves.
 ## state._releaseAll (debug, never saved) brings every later release to that day.
 static func release_day(state: Dictionary, cset: Dictionary) -> float:
 	if state.firstDay == null:
 		return INF
 	var day: float = state.firstDay + cset.get("release_index", 0) * RELEASE_EVERY_DAYS
+	var delay = state.get("releaseDelay", {}).get(cset.get("id", ""), 0) if state.get("releaseDelay") is Dictionary else 0
+	if delay is int or delay is float:
+		day += float(delay)
 	if state.get("_releaseAll") != null:
 		return minf(day, maxf(state.firstDay, state._releaseAll))
 	return day

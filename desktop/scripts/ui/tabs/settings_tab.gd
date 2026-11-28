@@ -72,7 +72,8 @@ func build() -> void:
 		U.btn("Export", func(): App.main.export_save()),
 		U.btn("Import", func(): App.main.import_save()),
 		U.btn("Open save folder", func(): OS.shell_open(ProjectSettings.globalize_path("user://"))),
-		U.btn("Reset", func(): App.main.ask_reset(), "Danger")]), saved]))
+		U.btn("Reset", func(): App.main.ask_reset(), "Danger"),
+		U.btn("Quit", func(): App.main.quit_game())]), saved]))
 	right_col.add_child(_debug())
 	right_col.add_child(U.wrap("IdleCardShop %s · %s" % [SaveData.GAME_VERSION, Strings.FOOT], "Muted"))
 

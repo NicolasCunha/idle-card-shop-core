@@ -69,7 +69,7 @@ static func _sets(with_any: bool) -> Array:
 	var out: Array = []
 	for p in Routines.PICKERS:
 		if p != "@any" or with_any:
-			out.append([p, Strings.PICKER_NAMES[p]])
+			out.append([p, Strings.PICKER_NAMES[p], Strings.PICKER_TIPS[p]])
 	out.append_array(App.set_items())
 	return out
 

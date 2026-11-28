@@ -75,7 +75,7 @@ func build() -> void:
 			" · to warehouse" if Game.room_for(App.state) == "warehouse" else ""])))
 	var nxt = Game.next_release(App.state, App.sets)
 	if nxt:
-		bv.add_child(U.hbox([U.label("Next set: " + nxt.name, "Muted"), U.grow(), live_text(U.label("", "Muted"), func():
+		bv.add_child(U.hbox([U.label("Next set: " + nxt.name, "Muted", Strings.TIPS.nextSet), U.grow(), live_text(U.label("", "Muted", Strings.TIPS.nextSet), func():
 			var n = Game.next_release(App.state, App.sets)
 			if n == null:
 				return ""

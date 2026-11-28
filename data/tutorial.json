@@ -1,7 +1,7 @@
 {
-  "revision": 13,
+  "revision": 14,
   "steps": [
-    { "id": "buy", "text": "Buy a booster.", "target": "[data-action='buy'][data-n='1']", "tab": "shop", "done": "boostersBought" },
+    { "id": "buy", "text": "Buy a booster. Finish the tutorial for a $100 bonus.", "target": "[data-action='buy'][data-n='1']", "tab": "shop", "done": "boostersBought" },
     { "id": "open", "text": "Open it.", "target": "[data-action='open'][data-n='1']", "tab": "shop", "done": "boostersOpened" },
     { "id": "price-showcase", "text": "Your cards are in the binder. Price them for the showcase.", "target": "[data-action='price']", "tab": "shop", "done": "cardsPriced" },
     { "id": "sale", "text": "Customers buy on their own. Cheaper tags sell faster.", "target": "#stage-price", "tab": "shop", "done": "cardsSold" },

@@ -29,6 +29,7 @@ var _manifest := {}
 
 
 func _ready() -> void:
+	PixelScale.attach(get_window())
 	PerfLog.start("boot")
 	PerfLog.line("boot", 0.0, "launcher %s args %s" % [_running_version(), " ".join(OS.get_cmdline_user_args())])
 	_t0 = PerfLog.now()
