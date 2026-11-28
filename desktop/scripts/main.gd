@@ -222,7 +222,7 @@ func _process(delta: float) -> void:
 	_save_acc += delta
 	if _save_acc >= AUTOSAVE_S:
 		_save_acc = 0.0
-		save_game()
+		save_game(true)
 	if _sale_timer >= 0:
 		_sale_timer -= delta
 		if _sale_timer < 0:
@@ -483,6 +483,22 @@ func _perf_staff() -> void:
 	await step.call("editor: add step", func(): RoutineEditor._act(func(): Routines.add_step(state, state.routines.back(), "if")))
 	await step.call("editor Done", func(): close_overlay())
 	await step.call("switch to Shop", func(): switch_tab("shop"))
+	await step.call("Shop idle refresh", func(): redraw(false, false))
+	for id in order.slice(0, 8):
+		DebugTools.add_cards(state, sets, sets[id], 120)
+	DebugTools.set_upgrade(state, "showcase", 20)
+	Game.price_spares(state, sets, 440, 0.0, 0.0)
+	await step.call("switch to Showcase (%d)" % state.showcase.size(), func(): switch_tab("showcase"))
+	await step.call("Showcase: 5 customers", func():
+		for i in 5:
+			Game._customer_visit(state, sets)
+		redraw(false, true))
+	await step.call("Shop refresh (big binder)", func():
+		switch_tab("shop")
+		redraw(false, false))
+	await step.call("Shop refresh again", func(): redraw(false, false))
+	await step.call("autosave (background)", func(): save_game(true))
+	SaveData.finish_async()
 	PerfLog.stop()
 	get_tree().quit()
 
@@ -738,7 +754,7 @@ func redraw(force := false, idle := false) -> void:
 			_last_render = now
 	else:
 		var rf0 := PerfLog.now()
-		p.refresh()
+		p.refresh(idle)
 		var rf := (PerfLog.now() - rf0) / 1000.0
 		if rf >= 2.0:
 			PerfLog.line("refresh", rf, _active)
@@ -902,12 +918,20 @@ func restart_tutorial() -> void:
 
 # ---------- Save ----------
 
-func save_game() -> void:
+## The 10 s autosave writes on a worker; other saves (close, focus lost,
+## Save now, export) are written before returning.
+func save_game(background := false) -> void:
 	if state.is_empty() or App.catching_up or not state.get("setupDone", false):
 		return
 	var t0 := PerfLog.now()
-	var ok := SaveData.save_local(state)
-	PerfLog.done("save", "autosave", t0)
+	var ok := true
+	if background:
+		ok = SaveData.save_local_async(state)
+		PerfLog.done("save", "autosave copy (main)", t0)
+	else:
+		SaveData.finish_async()
+		ok = SaveData.save_local(state)
+		PerfLog.done("save", "save", t0)
 	if ok:
 		_last_saved_ms = Time.get_ticks_msec()
 

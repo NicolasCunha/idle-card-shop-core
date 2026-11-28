@@ -5,19 +5,43 @@ extends TabPanel
 
 func _init() -> void:
 	super()
+	refresh_ms = 500
 	min_render_ms = 2000
 
 
+const PAGE := 60
+var _limit := PAGE
+var _counts := {} # group key -> copies now in the showcase
+var _counts_n := -1
+
+
+## Sales only lower counts (patched live); the table is rebuilt when cards are
+## added, the day changes, or the showcase empties.
 func sig() -> String:
 	var s := App.state
-	return "%d|%s|%s" % [s.showcase.size(), s.day, s.showcase[0].c if s.showcase.size() else ""]
+	return "%s|%s|%s|%s" % [s.day, s.stats.cardsListed, s.showcase.is_empty(), _limit]
+
+
+static func _gkey(it: Dictionary) -> String:
+	return "%s:%s:%s" % [it.s, it.c, it.p]
+
+
+func _count_now() -> void:
+	if _counts_n == App.state.showcase.size():
+		return
+	_counts_n = App.state.showcase.size()
+	_counts = {}
+	for it in App.state.showcase:
+		var k := _gkey(it)
+		_counts[k] = _counts.get(k, 0) + 1
 
 
 func build() -> void:
 	var groups := {}
 	var rows: Array = []
+	_counts_n = -1
 	for it in App.state.showcase:
-		var k := "%s:%s:%s" % [it.s, it.c, it.p]
+		var k := _gkey(it)
 		if not groups.has(k):
 			groups[k] = {"it": it, "n": 0}
 			rows.append(groups[k])
@@ -33,25 +57,39 @@ func build() -> void:
 		table.add_child(U.label(h, "Muted"))
 	var shown := 0
 	for g in rows:
-		if shown >= 300:
+		if shown >= _limit:
 			break
 		shown += 1
 		var it: Dictionary = g.it
+		var gk := _gkey(it)
+		var cells: Array = []
 		var st: Dictionary = App.sets[it.s]
 		var c: Dictionary = st.by_id[it.c]
 		var mv := Game.market_value(App.state, st, c)
 		var off: float = it.p / mv - 1.0
-		table.add_child(CardView.new().setup(st, c, "xs"))
+		cells.append(CardView.new().setup(st, c, "xs"))
 		var name := U.hbox([U.rarity_tag(st, c), U.label(c.name)], 2)
-		if g.n > 1:
-			name.add_child(U.label("×%d" % g.n, "Muted"))
-		table.add_child(name)
-		table.add_child(U.right(U.label(c.number if c.number != "" else str(c.index), "Muted")))
-		table.add_child(U.label(st.name, "Muted"))
-		table.add_child(U.right(U.label(Fmt.money(it.p))))
-		table.add_child(U.right(U.label(Fmt.money(mv), "Muted")))
-		table.add_child(U.feeling_tag(Game.feeling(it.p, mv), "market" if absf(off) < 0.005 else Fmt.pct(off)))
+		var cnt := U.label("", "Muted")
+		name.add_child(cnt)
+		cells.append(name)
+		cells.append(U.right(U.label(c.number if c.number != "" else str(c.index), "Muted")))
+		cells.append(U.label(st.name, "Muted"))
+		cells.append(U.right(U.label(Fmt.money(it.p))))
+		cells.append(U.right(U.label(Fmt.money(mv), "Muted")))
+		cells.append(U.feeling_tag(Game.feeling(it.p, mv), "market" if absf(off) < 0.005 else Fmt.pct(off)))
+		for cell in cells:
+			table.add_child(cell)
+		live(func():
+			_count_now()
+			var n: int = _counts.get(gk, 0)
+			cnt.text = "×%d" % n if n > 1 else ""
+			for cell in cells:
+				cell.visible = n > 0)
 	add_child(table)
+	if rows.size() > shown:
+		add_child(U.hbox([U.label("%d more" % (rows.size() - shown), "Muted"), U.small("Show more", func():
+			_limit += PAGE
+			App.main.redraw())]))
 	if rows.is_empty():
 		add_child(U.label("Empty", "Muted"))
 

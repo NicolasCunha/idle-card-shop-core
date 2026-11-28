@@ -1134,6 +1134,15 @@ static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 	var rich := _is_rich(budget, state)
 	var lenience := RICH_LENIENCE if rich else 0.0
 	var looked := {} # showcase entries already seen (by identity)
+	# Each entry's weight once per visit (same numbers as computing it per look):
+	# -1 marks entries with no card. Kept in step with the showcase on a sale.
+	var base := PackedFloat64Array()
+	base.resize(state.showcase.size())
+	for j in state.showcase.size():
+		var it: Dictionary = state.showcase[j]
+		var cset = sets.get(it.s)
+		var card = cset.by_id.get(it.c) if cset != null else null
+		base[j] = _weigh(rich, market_value(state, cset, card)) if card != null else -1.0
 	var i := 0
 	while i < CUSTOMER_LOOKS and state.showcase.size():
 		i += 1
@@ -1142,11 +1151,9 @@ static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 		weights.resize(state.showcase.size())
 		for j in state.showcase.size():
 			var it: Dictionary = state.showcase[j]
-			var cset = sets.get(it.s)
-			var card = cset.by_id.get(it.c) if cset != null else null
 			var w := 0.0
-			if card != null and it.p <= budget and not looked.has(_id(it)) and (only == null or it.s == only):
-				w = _weigh(rich, market_value(state, cset, card))
+			if base[j] >= 0.0 and it.p <= budget and not looked.has(_id(it)) and (only == null or it.s == only):
+				w = base[j]
 			weights[j] = w
 			total += w
 		if total <= 0:
@@ -1172,6 +1179,7 @@ static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 		if not bought:
 			continue
 		state.showcase.remove_at(pick)
+		base.remove_at(pick)
 		budget -= it.p
 		var paid: float = it.p * _sale_multiplier(state, it.s)
 		look.paid = paid

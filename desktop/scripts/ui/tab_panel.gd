@@ -5,6 +5,8 @@ extends VBoxContainer
 
 var S: Dictionary
 var min_render_ms := 0
+var refresh_ms := 0 # idle refreshes at most this often (0 = every tick); actions always refresh
+var _refreshed := 0
 var _live: Array = []
 var keep: Array = [] # controls reused across rebuilds (floor, search box)
 
@@ -33,7 +35,14 @@ func rebuild() -> void:
 	refresh()
 
 
-func refresh() -> void:
+func refresh(idle := false) -> void:
+	if idle and refresh_ms > 0:
+		var now := Time.get_ticks_msec()
+		if now - _refreshed < refresh_ms:
+			return
+		_refreshed = now
+	else:
+		_refreshed = Time.get_ticks_msec()
 	for f in _live:
 		f.call()
 
