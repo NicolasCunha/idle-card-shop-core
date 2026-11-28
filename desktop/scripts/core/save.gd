@@ -251,7 +251,37 @@ static func to_json(state: Dictionary, indent: String = "") -> String:
 
 ## Writes user://save.json, keeping the last BACKUPS saves as save.json.1 .. .3.
 static func save_local(state: Dictionary) -> bool:
-	var text := to_json(state)
+	return write_local(JSON.stringify(serialize(state), "", false))
+
+
+## Autosave off the main thread: the state is copied here (serialize strips
+## runtime keys into a new dictionary), the JSON text and the file writes run
+## on a worker. Returns false when the previous autosave is still writing.
+static var _save_task := -1
+
+
+static func save_local_async(state: Dictionary) -> bool:
+	if _save_task != -1:
+		if not WorkerThreadPool.is_task_completed(_save_task):
+			return false
+		WorkerThreadPool.wait_for_task_completion(_save_task)
+		_save_task = -1
+	var data := serialize(state)
+	_save_task = WorkerThreadPool.add_task(func():
+		var t0 := PerfLog.now()
+		write_local(JSON.stringify(data, "", false))
+		PerfLog.done("save", "autosave write (worker)", t0), false, "Autosave")
+	return true
+
+
+## Waits for an autosave still writing (before a synchronous save or quitting).
+static func finish_async() -> void:
+	if _save_task != -1:
+		WorkerThreadPool.wait_for_task_completion(_save_task)
+		_save_task = -1
+
+
+static func write_local(text: String) -> bool:
 	var tmp := SAVE_PATH + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:

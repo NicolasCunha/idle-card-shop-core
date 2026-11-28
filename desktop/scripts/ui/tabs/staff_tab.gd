@@ -55,7 +55,7 @@ func rebuild() -> void:
 	_built_sig = sig()
 
 
-func refresh() -> void:
+func refresh(idle := false) -> void:
 	if is_instance_valid(_grid):
 		var rs := _routines_sig()
 		if rs != _rsig:
@@ -77,7 +77,7 @@ func refresh() -> void:
 				_grid.move_child(_cards[e.id].node, at)
 				_grid.remove_child(old)
 				old.queue_free()
-	super.refresh()
+	super.refresh(idle)
 
 
 func _make_card(e: Dictionary) -> void:

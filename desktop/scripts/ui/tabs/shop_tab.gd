@@ -2,6 +2,11 @@ extends TabPanel
 ## Shop tab (ui.js PANELS.shop): the shop floor, then the three stages of the
 ## loop (Distributor, Open, Price), recent log and staff.
 
+
+func _init() -> void:
+	super()
+	refresh_ms = 500
+
 var floor_view: Control
 
 
@@ -130,7 +135,7 @@ func build() -> void:
 		live_dis(pb, func(): return _avail() == 0 or Game.free_slots(App.state) <= 0)
 		var bulk := U.btn("Bulk", func(): App.main.act_bulk(), "", Strings.TIPS.bulk)
 		live(func():
-			var r := Game.bulk_spares(App.state, App.sets, float(App.ui.priceKeep))
+			var r := _bulk()
 			bulk.text = "Bulk " + Fmt.money(r.total) if r.n else "Bulk"
 			bulk.disabled = not r.n)
 		pv.add_child(U.flow([pb, bulk]))
@@ -178,7 +183,34 @@ func _job_text(e: Dictionary) -> String:
 	return " / ".join(parts) if parts.size() else "—"
 
 
+## Binder numbers change only when cards move; both scans of the whole binder
+## are cached on that (they cost ~20 ms with every collection out).
+var _memo := {}
+
+
+func _binder_key() -> String:
+	var s := App.state
+	return "%s|%s|%s|%s|%s|%s|%s" % [s.get("_binderVer", 0), s.day, App.ui.priceKeep, s.rules.bulkBelow, s.stats.cardsListed,
+		s.stats.bulkSold, s.showcase.size()]
+
+
+func _bulk() -> Dictionary:
+	var k := _binder_key()
+	if _memo.get("bulkKey") != k:
+		_memo.bulkKey = k
+		_memo.bulk = Game.bulk_spares(App.state, App.sets, float(App.ui.priceKeep))
+	return _memo.bulk
+
+
 func _avail() -> int:
+	var k := _binder_key()
+	if _memo.get("availKey") != k:
+		_memo.availKey = k
+		_memo.avail = _avail_scan()
+	return _memo.avail
+
+
+func _avail_scan() -> int:
 	var keep := float(App.ui.priceKeep)
 	var n := 0.0
 	for sid in App.state.binder:

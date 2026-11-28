@@ -2,6 +2,11 @@ extends TabPanel
 ## Properties (ui.js PANELS.properties): warehouses, goods kept there with the
 ## Keep in shop targets, and shipments on the way.
 
+
+func _init() -> void:
+	super()
+	refresh_ms = 1000
+
 const WH_BUY := [100, 1000]
 
 

@@ -16,6 +16,7 @@ var _result := {} # last finished result
 
 func _init() -> void:
 	super()
+	refresh_ms = 1000
 	search = LineEdit.new()
 	search.placeholder_text = "Search"
 	search.tooltip_text = Strings.TIPS.search

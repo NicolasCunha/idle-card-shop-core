@@ -3,6 +3,11 @@ extends TabPanel
 ## shelf customers buy from, and price tags per good.
 
 
+func _init() -> void:
+	super()
+	refresh_ms = 1000
+
+
 static func good_keys() -> Array:
 	var out: Array = []
 	for id in App.released():
