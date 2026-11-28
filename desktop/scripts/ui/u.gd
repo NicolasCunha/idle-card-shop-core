@@ -35,9 +35,11 @@ static func btn(text: String, cb: Callable, variation := "", tip := "") -> Butto
 	if tip != "":
 		b.tooltip_text = tip
 	b.pressed.connect(func():
+		var t0 := PerfLog.now()
 		if on_click.is_valid():
 			on_click.call()
-		cb.call())
+		cb.call()
+		PerfLog.done("click", b.text if is_instance_valid(b) else text, t0))
 	return b
 
 
@@ -148,9 +150,13 @@ static func option(items: Array, selected, cb: Callable, tip := "") -> OptionBut
 	if tip != "":
 		o.tooltip_text = tip
 	o.item_selected.connect(func(i):
+		var t0 := PerfLog.now()
+		var what := o.get_item_text(i)
 		if on_click.is_valid():
 			on_click.call()
-		cb.call(o.get_item_metadata(i)))
+		cb.call(o.get_item_metadata(i))
+		PerfLog.done("select", what, t0))
+	o.pressed.connect(func(): PerfLog.line("open", 0.0, "dropdown %d items" % o.item_count))
 	return o
 
 

@@ -20,6 +20,12 @@ static func _act(f: Callable) -> void:
 
 
 static func _render(scroll_at: int) -> void:
+	var t0 := PerfLog.now()
+	_render_body(scroll_at)
+	PerfLog.done("routine", "editor render", t0)
+
+
+static func _render_body(scroll_at: int) -> void:
 	var s := App.state
 	var r = Routines.find(s, _rid)
 	if r == null:

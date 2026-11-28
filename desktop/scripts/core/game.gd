@@ -1646,18 +1646,28 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 		advance_supply(state, sets)
 	state.customerTimer -= dt
 	var guard := 0
+	var t0 := Time.get_ticks_usec()
 	while state.customerTimer <= 0 and guard < 1000:
 		guard += 1
 		_customer_visit(state, sets)
 		state.customerTimer += customer_interval(state) * (0.5 + _r())
+	var t1 := Time.get_ticks_usec()
 	for emp in state.staff.duplicate():
+		var te := Time.get_ticks_usec()
 		_tick_employee(state, sets, emp, dt)
+		var ems := (Time.get_ticks_usec() - te) / 1000.0
+		if ems >= 2.0:
+			PerfLog.line("staff", ems, "%s %s %s" % [emp.name, "routine %s" % emp.routine if emp.get("routine") != null else "jobs", emp.status])
+	var t2 := Time.get_ticks_usec()
 	if state.campaign != null:
 		state.campaign.left -= dt
 		if state.campaign.left <= 0:
 			state.campaign = null
 	_tick_properties(state, sets, dt)
 	_check_unlocks(state, sets)
+	var t3 := Time.get_ticks_usec()
+	if t3 - t0 >= 4000:
+		PerfLog.line("tickpart", (t3 - t0) / 1000.0, "customers %d (%.1fms) staff %.1fms properties+unlocks %.1fms" % [guard, (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (t3 - t2) / 1000.0])
 	state["_achT"] = JS.num(state.get("_achT")) + dt
 	if state._achT >= 5 and achievement_check.is_valid():
 		state._achT = 0.0
