@@ -95,9 +95,43 @@ static func box(children: Array = [], variation := "") -> PanelContainer:
 	return p
 
 
-## The VBox inside a box() for adding more rows.
+## The VBox inside a box() or fold() for adding more rows.
 static func inner(p: PanelContainer) -> VBoxContainer:
-	return p.get_child(0)
+	return p.get_meta("body") if p.has_meta("body") else p.get_child(0)
+
+
+## A box whose title opens and folds it, for long lists (Market, Storage,
+## Properties). `key` names it in prefs.folds, a device preference, so it stays
+## folded across rebuilds and sessions. `extra` goes on the title row.
+static func fold(key: String, title: String, extra: Array = [], tip := "") -> PanelContainer:
+	var p := PanelContainer.new()
+	var outer := vbox()
+	p.add_child(outer)
+	var body := vbox()
+	var folds: Dictionary = App.prefs.get("folds", {})
+	body.visible = not bool(folds.get(key, false))
+	var arrow := func(open: bool) -> String: return ("▼ " if open else "▶ ") + title
+	var head := Button.new()
+	head.theme_type_variation = "Link"
+	head.focus_mode = Control.FOCUS_NONE
+	head.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	head.text = arrow.call(body.visible)
+	if tip != "":
+		head.tooltip_text = tip
+	head.pressed.connect(func():
+		if on_click.is_valid():
+			on_click.call()
+		body.visible = not body.visible
+		head.text = arrow.call(body.visible)
+		if not App.prefs.get("folds") is Dictionary:
+			App.prefs.folds = {}
+		App.prefs.folds[key] = not body.visible
+		SaveData.save_prefs(App.prefs)
+		PerfLog.line("click", 0.0, "fold " + key))
+	outer.add_child(hbox([head] + extra))
+	outer.add_child(body)
+	p.set_meta("body", body)
+	return p
 
 
 static func grow() -> Control:
@@ -136,7 +170,8 @@ static func kv(key: String, value: Label, tip := "") -> HBoxContainer:
 
 
 static func option(items: Array, selected, cb: Callable, tip := "") -> OptionButton:
-	# items: [[value, text], ...]
+	# items: [[value, text], ...] or [[value, text, tooltip], ...]; an item's
+	# tooltip shows in the list and on the button while it is selected.
 	var o := OptionButton.new()
 	o.focus_mode = Control.FOCUS_NONE
 	o.fit_to_longest_item = true
@@ -144,12 +179,17 @@ static func option(items: Array, selected, cb: Callable, tip := "") -> OptionBut
 	for i in items.size():
 		o.add_item(str(items[i][1]), i)
 		o.set_item_metadata(i, items[i][0])
+		if items[i].size() > 2:
+			o.get_popup().set_item_tooltip(i, str(items[i][2]))
 		if str(items[i][0]) == str(selected):
 			sel = i
 	o.select(sel)
-	if tip != "":
-		o.tooltip_text = tip
+	var tip_of := func(i: int) -> String:
+		var t: String = items[i][2] if i >= 0 and i < items.size() and items[i].size() > 2 else ""
+		return t if t != "" else tip
+	o.tooltip_text = tip_of.call(sel)
 	o.item_selected.connect(func(i):
+		o.tooltip_text = tip_of.call(i)
 		var t0 := PerfLog.now()
 		var what := o.get_item_text(i)
 		if on_click.is_valid():
@@ -201,7 +241,9 @@ static func tag(node: Control, name: String) -> Control:
 static func rarity_tag(cset: Dictionary, card: Dictionary) -> PanelContainer:
 	var r: Dictionary = cset.rarities[card.rarity]
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Palette.box(Color(r.color), Color(r.color), 0, Vector4(2, 0, 2, 0)))
+	# The font is 9 px tall with a 7 px cap and 2 px of descent, and each glyph
+	# carries 1 px of spacing on its right: these pads centre the letter.
+	p.add_theme_stylebox_override("panel", Palette.box(Color(r.color), Color(r.color), 0, Vector4(3, 2, 2, 0)))
 	var l := Label.new()
 	l.text = r.short
 	l.add_theme_color_override("font_color", Color(0.16, 0.12, 0.1))

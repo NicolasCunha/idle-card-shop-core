@@ -91,6 +91,7 @@ static var customer_listener: Callable = Callable()
 static var achievement_listener: Callable = Callable()
 static var achievement_check: Callable = Callable()
 static var quiet := false # true during offline catch-up: no sounds or floating text
+static var pause_releases := false # true while catching up time the game was closed: releases wait
 static var _accessories := {}
 
 
@@ -302,9 +303,10 @@ static func new_state(sets: Dictionary, order: Array, now: int = -1) -> Dictiona
 		"setupDone": false,
 		"day": 0,
 		"firstDay": null,
+		"releaseDelay": {},
 		"customerTimer": 3,
 		"unlocked": {"priceList": false, "binder": false, "showcase": false, "upgrades": false, "staff": false, "market": false, "storage": false, "finances": false, "marketing": false, "properties": false},
-		"tutorial": {"rev": 0, "done": [], "skipped": false, "base": {}},
+		"tutorial": {"rev": 0, "done": [], "skipped": false, "base": {}, "bonus": false},
 		"flags": {"visited": {}},
 		"stats": {
 			"earned": 0, "spent": 0, "boostersBought": 0, "boostersOpened": 0, "cardsPriced": 0, "cardsListed": 0,
@@ -1588,7 +1590,7 @@ static func earn_achievement(state: Dictionary, id: String, name: String, silent
 		return false
 	state.achievements[id] = state.day
 	if not silent:
-		notify(state, "achievement", "Achievement: %s" % name, "See all of them in Awards.")
+		notify(state, "achievement", "Achievement: %s" % name, "See all of them in Achievements.")
 		if achievement_listener.is_valid() and not quiet:
 			achievement_listener.call(name)
 	return true
@@ -1642,6 +1644,8 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 	var day := day_at(state, now)
 	if day != state.day:
 		var first := not JS.truthy(state.day)
+		if pause_releases and not first and state.firstDay != null and day > state.day:
+			_delay_releases(state, sets, day - int(state.day))
 		state.day = day
 		if state.firstDay == null:
 			state.firstDay = day
@@ -1680,6 +1684,31 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 		var ams := (Time.get_ticks_usec() - ta) / 1000.0
 		if ams >= 2.0:
 			PerfLog.line("awards", ams, "achievement check")
+
+
+## Offline days do not count toward releases: every collection not out yet
+## (checked on the day before) moves back by the days that passed.
+static func _delay_releases(state: Dictionary, sets: Dictionary, days: int) -> void:
+	if not state.get("releaseDelay") is Dictionary:
+		state["releaseDelay"] = {}
+	for cset in sets.values():
+		if cset.release_index > 0 and not Supply.is_released(state, cset):
+			state.releaseDelay[cset.id] = JS.num(state.releaseDelay.get(cset.id)) + days
+
+
+## Tutorial bonus (Nicolas, 2026-11-28): $100 once per save, for finishing or
+## skipping the tutorial. True when it was paid now.
+const TUTORIAL_BONUS := 100.0
+
+
+static func tutorial_bonus(state: Dictionary) -> bool:
+	if state.tutorial.get("bonus", false):
+		return false
+	state.tutorial.bonus = true
+	state.money += TUTORIAL_BONUS
+	_book(state, "in", "bonus", TUTORIAL_BONUS)
+	_log(state, "bonus", "Tutorial bonus: $100")
+	return true
 
 
 static func advance_supply(state: Dictionary, sets: Dictionary) -> void:
@@ -1762,12 +1791,14 @@ static func prepare(state: Dictionary, sets: Dictionary) -> void:
 
 ## Replays [from, to) in steps of 1 s (2 s past a day), like js catchUp but
 ## synchronous: the simulation thread (S9) calls it in slices.
-static func catch_up_slice(state: Dictionary, sets: Dictionary, from_ms: int, total: int, done: int, until_usec: int) -> int:
+static func catch_up_slice(state: Dictionary, sets: Dictionary, from_ms: int, total: int, done: int, until_usec: int, offline := false) -> int:
 	var step := 2 if total > 86400 else 1
 	quiet = true
+	pause_releases = offline
 	while done < total and Time.get_ticks_usec() < until_usec:
 		var dt := mini(step, total - done)
 		done += dt
 		tick(state, sets, dt, from_ms + done * 1000)
 	quiet = false
+	pause_releases = false
 	return done

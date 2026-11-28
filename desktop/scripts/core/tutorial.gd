@@ -80,6 +80,7 @@ static func current_step(s: Dictionary):
 			changed = true
 	if data.steps.all(func(st): return done.has(st.id)):
 		t.rev = data.revision
+		Game.tutorial_bonus(s)
 		return null
 	for step in data.steps:
 		if not done.has(step.id) and check(step.get("when"), s):
@@ -92,6 +93,7 @@ static func skip(s: Dictionary) -> void:
 	s.tutorial.done = data.steps.map(func(st): return st.id)
 	s.tutorial.rev = data.revision
 	s.tutorial.skipped = true
+	Game.tutorial_bonus(s)
 
 
 static func restart(s: Dictionary) -> void:

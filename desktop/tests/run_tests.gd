@@ -24,6 +24,7 @@ func _initialize() -> void:
 	_test_ui_helpers()
 	_test_foil()
 	_test_routines()
+	_test_v8()
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -31,8 +32,11 @@ func _initialize() -> void:
 func _test_project_settings() -> void:
 	ok(ProjectSettings.get_setting("display/window/size/viewport_width") == 640, "base width 640")
 	ok(ProjectSettings.get_setting("display/window/size/viewport_height") == 360, "base height 360")
-	ok(ProjectSettings.get_setting("display/window/stretch/mode") == "canvas_items", "stretch mode canvas_items")
-	ok(ProjectSettings.get_setting("display/window/stretch/scale_mode") == "integer", "integer scaling")
+	ok(ProjectSettings.get_setting("display/window/stretch/mode") == "disabled", "stretch done by PixelScale")
+	var fits := {Vector2i(800, 600): 1, Vector2i(1024, 768): 1, Vector2i(1280, 720): 2, Vector2i(1440, 900): 2, Vector2i(1920, 1032): 2,
+		Vector2i(1920, 1080): 3, Vector2i(2560, 1440): 4, Vector2i(1366, 768): 2, Vector2i(500, 300): 1}
+	for sz in fits:
+		ok(PixelScale.factor_for(sz) == fits[sz], "whole-step zoom %s" % sz, str(PixelScale.factor_for(sz)))
 	ok(ProjectSettings.get_setting("rendering/textures/canvas_textures/default_texture_filter") == 0, "nearest filter")
 	ok(ProjectSettings.get_setting("application/config/version") == SaveData.GAME_VERSION, "project version matches the save's game version",
 		"%s vs %s" % [ProjectSettings.get_setting("application/config/version"), SaveData.GAME_VERSION])
@@ -271,3 +275,61 @@ func _test_routines() -> void:
 	ok(emp.routine == null, "deleting a routine sends its staff back to jobs")
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial.json"))
 	ok(Tutorial.data.steps.any(func(x): return x.id == "routine"), "tutorial has the routine step")
+
+
+## Save v8: offline time holds back releases; the $100 tutorial bonus.
+func _test_v8() -> void:
+	var data := GameData.load_collections()
+	var sets: Dictionary = data.sets
+	if data.order.size() < 3:
+		ok(false, "v8 tests need 3 collections")
+		return
+	var now := 1795800001000
+	var s := Game.new_state(sets, data.order, now)
+	s.setupDone = true
+	Game.tick(s, sets, 0, now)
+	var second: Dictionary = sets[data.order[1]]
+	var day0: int = s.day
+	ok(Supply.release_day(s, second) == day0 + Supply.RELEASE_EVERY_DAYS, "second set out 12 days after the first")
+	# Live: 5 days pass, then 20 days offline.
+	var t := now
+	var five := 5 * Market.DAY_MS
+	Game.catch_up_slice(s, sets, t, five / 1000, 0, Time.get_ticks_usec() + 60_000_000, false)
+	t += five
+	ok(s.day == day0 + 5 and s.releaseDelay.is_empty(), "live days hold nothing back")
+	var twenty := 20 * Market.DAY_MS
+	Game.catch_up_slice(s, sets, t, twenty / 1000, 0, Time.get_ticks_usec() + 60_000_000, true)
+	t += twenty
+	ok(s.day == day0 + 25 and not Supply.is_released(s, second), "offline days do not release a set", "day %d, out on %d" % [s.day, Supply.release_day(s, second)])
+	ok(Supply.release_day(s, second) - s.day == 7, "countdown resumes where it stopped", str(Supply.release_day(s, second) - s.day))
+	Game.catch_up_slice(s, sets, t, 7 * Market.DAY_MS / 1000, 0, Time.get_ticks_usec() + 60_000_000, false)
+	t += 7 * Market.DAY_MS
+	ok(Supply.is_released(s, second), "set comes out after 12 days of play")
+	var out_day := Supply.release_day(s, second)
+	Game.catch_up_slice(s, sets, t, 3 * Market.DAY_MS / 1000, 0, Time.get_ticks_usec() + 60_000_000, true)
+	ok(Supply.release_day(s, second) == out_day and Supply.is_released(s, second), "a released set never moves")
+	ok(Supply.release_day(s, sets[data.order[2]]) == out_day + Supply.RELEASE_EVERY_DAYS + 3, "later sets keep waiting offline")
+	ok(Supply.release_day(s, sets[data.order[0]]) == day0, "first set never moves")
+	# Save round trip and v7 migration.
+	var back = SaveData.restore(JSON.parse_string(SaveData.to_json(s)), sets, data.order)
+	ok(back is Dictionary and back.releaseDelay.get(second.id) == 20, "releaseDelay saved", str(back.releaseDelay if back is Dictionary else back))
+	var v7 := {"game": "idlecardshop", "saveVersion": 7, "state": {"money": 5, "tutorial": {"rev": 13, "done": ["buy"], "skipped": true}}}
+	var m = SaveData.restore(v7, sets, data.order)
+	ok(m is Dictionary and m.releaseDelay.is_empty() and m.tutorial.bonus == false, "v7 save: no delay, bonus unpaid")
+	# Bonus: once per save.
+	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial.json"))
+	var b := Game.new_state(sets, data.order, now)
+	b.setupDone = true
+	Game.tick(b, sets, 0, now)
+	var money: float = b.money
+	Tutorial.skip(b)
+	ok(b.money == money + 100 and b.tutorial.bonus, "skipping pays the $100 bonus")
+	Tutorial.restart(b)
+	Tutorial.skip(b)
+	Tutorial.current_step(b)
+	ok(b.money == money + 100, "bonus paid only once")
+	m.setupDone = true
+	var mm: float = m.money
+	m.tutorial.done = Tutorial.data.steps.map(func(x): return x.id)
+	Tutorial.current_step(m)
+	ok(m.money == mm + 100, "old finished save gets the bonus on load")

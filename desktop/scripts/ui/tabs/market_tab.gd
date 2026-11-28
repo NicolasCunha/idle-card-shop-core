@@ -171,7 +171,7 @@ func build() -> void:
 		App.main.redraw(true))]))
 
 	# Boosters
-	var bx := U.box([U.label("Boosters", "Head")])
+	var bx := U.fold("market-boosters", "Boosters")
 	U.tag(bx, "boosters")
 	var bt := U.grid(7, [], 6)
 	for h in [["Collection", ""], ["Distributor", Strings.TIPS.buy], ["Market", Strings.TIPS.boosterMarket], ["7d", ""], ["Supply", Strings.TIPS.supply], ["Yours", ""], ["", ""]]:
@@ -208,7 +208,7 @@ func build() -> void:
 	# Card news
 	var news: Array = res.get("news", [])
 	if news.size():
-		var nb := U.box([U.label("Card news", "Head")])
+		var nb := U.fold("market-news", "Card news")
 		for n in news:
 			var parts: PackedStringArray = n.text.split("{card}")
 			var line := U.hbox([], 0)
@@ -227,7 +227,10 @@ func build() -> void:
 
 	var total: int = res.get("total", 0)
 	var pager := _pager(ui.marketPage, pages, total, size)
-	add_child(pager)
+	var cb := U.fold("market-cards", "Cards")
+	add_child(cb)
+	var cv := U.inner(cb)
+	cv.add_child(pager)
 	var table := U.grid(9, [], 6)
 	for h in ["", "#", "Card", "Collection", "Today", "1d", "7d", "30d", ""]:
 		table.add_child(U.label(h, "Muted"))
@@ -261,10 +264,10 @@ func build() -> void:
 		cost_btn(b, cost)
 		table.add_child(b)
 	table.modulate.a = 1.0 if ready else 0.5
-	add_child(table)
+	cv.add_child(table)
 	if res.is_empty():
-		add_child(U.label("loading", "Muted"))
+		cv.add_child(U.label("loading", "Muted"))
 	elif shown.is_empty():
-		add_child(U.label("No cards", "Muted"))
+		cv.add_child(U.label("No cards", "Muted"))
 	if pages > 1:
-		add_child(_pager(ui.marketPage, pages, total, size))
+		cv.add_child(_pager(ui.marketPage, pages, total, size))

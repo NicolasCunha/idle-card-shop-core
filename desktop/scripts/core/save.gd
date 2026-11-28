@@ -5,8 +5,8 @@ class_name SaveData
 ## sanitized. Unknown cards and collections are skipped.
 
 const GAME_ID := "idlecardshop"
-const SAVE_VERSION := 7
-const GAME_VERSION := "2.2.0"
+const SAVE_VERSION := 8
+const GAME_VERSION := "2.3.0"
 const SAVE_PATH := "user://save.json"
 const BACKUPS := 3
 
@@ -70,6 +70,19 @@ static func _migrate_6(state):
 	return state
 
 
+## v8 (desktop 2.3.0): offline time no longer brings releases closer
+## (releaseDelay, market days per collection not out yet) and the $100
+## tutorial bonus. Old saves start with no delay, and the bonus is unpaid, so
+## saves that already finished or skipped the tutorial get it once on load
+## (Nicolas, 2026-11-28).
+static func _migrate_7(state):
+	if state is Dictionary and state.size():
+		state["releaseDelay"] = {}
+		if state.get("tutorial") is Dictionary:
+			state.tutorial["bonus"] = false
+	return state
+
+
 ## Runs migrations vN -> SAVE_VERSION. Returns the state, or an error String.
 static func migrate(file):
 	if not file is Dictionary or not JS.truthy(file.get("state")):
@@ -88,6 +101,7 @@ static func migrate(file):
 			4: state = _migrate_4(state)
 			5: state = _migrate_5(state)
 			6: state = _migrate_6(state)
+			7: state = _migrate_7(state)
 			_: return "Missing migration v%d -> v%d" % [v, v + 1]
 		v += 1
 	return state
@@ -145,6 +159,12 @@ static func sanitize(state: Dictionary, sets: Dictionary) -> Dictionary:
 	for n in state.inbox:
 		if n.has("detail") and not n.detail is String:
 			n.erase("detail")
+	for sid in state.releaseDelay.keys():
+		var d = state.releaseDelay[sid]
+		if not sets.has(sid) or not _is_int(d) or d <= 0:
+			state.releaseDelay.erase(sid)
+		else:
+			state.releaseDelay[sid] = int(d)
 	if not state.seed is String or state.seed == "":
 		state.seed = Market.LEGACY_SEED
 	state.shelf = state.shelf.filter(func(it): return it is Dictionary and it.get("g") is String and Game.good_info(sets, it.g) != null \
@@ -321,6 +341,7 @@ const DEFAULT_PREFS := {
 	"clockOffset": 0,
 	"releaseAll": null,
 	"resolution": "1280x720",
+	"folds": {}, # folded list boxes, by key (U.fold)
 	"windowMode": "", # windowed, borderless or fullscreen; "" = from the old fullscreen pref
 }
 

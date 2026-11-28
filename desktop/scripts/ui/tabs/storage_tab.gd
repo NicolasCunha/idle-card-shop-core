@@ -94,13 +94,12 @@ func build() -> void:
 			App.ui.gp = {}
 			App.ui.goodLevel = v
 			App.main.redraw(true))]))
-	var shelf := U.box([])
-	var sv := U.inner(shelf)
-	var head := U.hbox([U.label("Shelf", "Head", Strings.TIPS.shelf), live_text(U.label(""), func():
-		return "%s / %s" % [Fmt.num(Game.shelf_count(App.state)), Fmt.num(Game.shelf_capacity(App.state))]), U.grow()])
+	var extra: Array = [live_text(U.label(""), func():
+		return "%s / %s" % [Fmt.num(Game.shelf_count(App.state)), Fmt.num(Game.shelf_capacity(App.state))]), U.grow()]
 	if App.state.shelf.size():
-		head.add_child(U.small("Recall all", func(): App.main.act(func(): Game.recall_shelf(App.state))))
-	sv.add_child(head)
+		extra.append(U.small("Recall all", func(): App.main.act(func(): Game.recall_shelf(App.state))))
+	var shelf := U.fold("storage-shelf", "Shelf", extra, Strings.TIPS.shelf)
+	var sv := U.inner(shelf)
 	if App.state.shelf.is_empty():
 		sv.add_child(U.label("Empty", "Muted"))
 	else:
@@ -121,12 +120,13 @@ func build() -> void:
 		var list: Array = keys.filter(func(k): return k.begins_with(sec[1]))
 		if list.is_empty():
 			continue
-		var section := U.vbox([U.label(sec[0], "Head")])
+		var section := U.fold("storage-" + sec[1].trim_suffix(":"), sec[0])
+		section.theme_type_variation = "Flat"
 		if first:
 			U.tag(section, "goods")
 			first = false
 		var f := U.flow()
 		for g in list:
 			f.add_child(_tile(g))
-		section.add_child(f)
+		U.inner(section).add_child(f)
 		add_child(section)

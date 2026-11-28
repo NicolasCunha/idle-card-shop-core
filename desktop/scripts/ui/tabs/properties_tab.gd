@@ -3,6 +3,38 @@ extends TabPanel
 ## Keep in shop targets, and shipments on the way.
 
 const WH_BUY := [100, 1000]
+const StorageTab := preload("res://scripts/ui/tabs/storage_tab.gd")
+
+
+func _goods(keys: Array) -> GridContainer:
+	var p: Dictionary = App.state.properties
+	var g := U.grid(6, [], 6)
+	for h in [["Good", ""], ["Warehouse", ""], ["Shop", ""], ["On the way", ""], ["Keep in shop", Strings.TIPS.whTarget], ["", ""]]:
+		g.add_child(U.label(h[0], "Muted", h[1]))
+	for key in keys:
+		var k: String = key
+		g.add_child(U.label(StorageTab.good_name(k)))
+		g.add_child(live_text(U.right(U.label("")), func(): return Fmt.num(Game.warehouse_owned(App.state, k))))
+		g.add_child(live_text(U.right(U.label("")), func(): return Fmt.num(Game.goods_owned(App.state, k))))
+		g.add_child(live_text(U.right(U.label("")), func(): return Fmt.num(Game.in_transit(App.state, k))))
+		g.add_child(U.edit(str(int(p.targets.get(k, 0))), func(t):
+			if t.strip_edges().is_valid_float():
+				Game.set_target(App.state, k, float(t))
+				App.main.redraw(), 40))
+		var btns := U.hbox([], 2)
+		for n in WH_BUY:
+			var count: int = n
+			var b := U.small("Buy " + Fmt.count(count), func(): App.main.act(func(): return Game.buy_to_warehouse(App.state, App.sets, k, count), "coin"), Strings.TIPS.whBuy)
+			live_dis(b, func(): return Game.warehouse_free(App.state) < Game.good_space(k))
+			btns.add_child(b)
+		var store := U.small("Store all", func(): App.main.act(func(): return Game.store_in_warehouse(App.state, k, INF), "click"), Strings.TIPS.whStore)
+		live_dis(store, func(): return not (Game.goods_owned(App.state, k) > 0 and Game.warehouse_free(App.state) >= Game.good_space(k)))
+		var ship := U.small("Ship 100", func(): App.main.act(func(): return Game.ship_to_shop(App.state, k, 100), "click"), Strings.TIPS.whShip)
+		live_dis(ship, func(): return not (Game.warehouse_owned(App.state, k) > 0 and Game.storage_free(App.state) >= Game.good_space(k)))
+		btns.add_child(store)
+		btns.add_child(ship)
+		g.add_child(btns)
+	return g
 
 
 func sig() -> String:
@@ -30,6 +62,7 @@ func build() -> void:
 	if not has:
 		add_child(U.label("No warehouses", "Muted"))
 		return
+	var wb := U.fold("properties-warehouses", "Warehouses")
 	var whs := U.flow()
 	for i in p.warehouses.size():
 		var w: Dictionary = p.warehouses[i]
@@ -40,43 +73,23 @@ func build() -> void:
 		else:
 			var c := Game.upgrade_warehouse_cost(w.level)
 			row.add_child(cost_btn(U.small("Upgrade " + Fmt.money(c), func(): App.main.act(func(): return Game.upgrade_warehouse(App.state, w.id), "coin")), c))
-		whs.add_child(U.box([row]))
-	add_child(whs)
+		whs.add_child(U.box([row], "Inset"))
+	U.inner(wb).add_child(whs)
+	add_child(wb)
 
-	var gb := U.box([U.label("Goods", "Head")])
-	var g := U.grid(6, [], 6)
-	for h in [["Good", ""], ["Warehouse", ""], ["Shop", ""], ["On the way", ""], ["Keep in shop", Strings.TIPS.whTarget], ["", ""]]:
-		g.add_child(U.label(h[0], "Muted", h[1]))
-	for key in preload("res://scripts/ui/tabs/storage_tab.gd").good_keys():
-		var k: String = key
-		g.add_child(U.label(preload("res://scripts/ui/tabs/storage_tab.gd").good_name(k)))
-		g.add_child(live_text(U.right(U.label("")), func(): return Fmt.num(Game.warehouse_owned(App.state, k))))
-		g.add_child(live_text(U.right(U.label("")), func(): return Fmt.num(Game.goods_owned(App.state, k))))
-		g.add_child(live_text(U.right(U.label("")), func(): return Fmt.num(Game.in_transit(App.state, k))))
-		g.add_child(U.edit(str(int(p.targets.get(k, 0))), func(t):
-			if t.strip_edges().is_valid_float():
-				Game.set_target(App.state, k, float(t))
-				App.main.redraw(), 40))
-		var btns := U.hbox([], 2)
-		for n in WH_BUY:
-			var count: int = n
-			var b := U.small("Buy " + Fmt.count(count), func(): App.main.act(func(): return Game.buy_to_warehouse(App.state, App.sets, k, count), "coin"), Strings.TIPS.whBuy)
-			live_dis(b, func(): return Game.warehouse_free(App.state) < Game.good_space(k))
-			btns.add_child(b)
-		var store := U.small("Store all", func(): App.main.act(func(): return Game.store_in_warehouse(App.state, k, INF), "click"), Strings.TIPS.whStore)
-		live_dis(store, func(): return not (Game.goods_owned(App.state, k) > 0 and Game.warehouse_free(App.state) >= Game.good_space(k)))
-		var ship := U.small("Ship 100", func(): App.main.act(func(): return Game.ship_to_shop(App.state, k, 100), "click"), Strings.TIPS.whShip)
-		live_dis(ship, func(): return not (Game.warehouse_owned(App.state, k) > 0 and Game.storage_free(App.state) >= Game.good_space(k)))
-		btns.add_child(store)
-		btns.add_child(ship)
-		g.add_child(btns)
-	U.inner(gb).add_child(g)
-	add_child(gb)
+	var keys: Array = StorageTab.good_keys()
+	for sec in [["Boosters", "b:"], ["Booster boxes", "x:"], ["Accessories", "a:"]]:
+		var list: Array = keys.filter(func(k): return k.begins_with(sec[1]))
+		if list.is_empty():
+			continue
+		var gb := U.fold("properties-" + sec[1].trim_suffix(":"), sec[0])
+		U.inner(gb).add_child(_goods(list))
+		add_child(gb)
 
-	var sb := U.box([U.label("Shipments", "Head")])
+	var sb := U.fold("properties-ships", "Shipments")
 	if p.ships.is_empty():
 		U.inner(sb).add_child(U.label("None", "Muted"))
 	for sh in p.ships:
-		U.inner(sb).add_child(U.hbox([U.label("%s ×%s" % [preload("res://scripts/ui/tabs/storage_tab.gd").good_name(sh.g), Fmt.num(sh.n)]), U.grow(),
+		U.inner(sb).add_child(U.hbox([U.label("%s ×%s" % [StorageTab.good_name(sh.g), Fmt.num(sh.n)]), U.grow(),
 			U.label(Market.day_label(sh.arrive, App.state.firstDay), "Muted")]))
 	add_child(sb)

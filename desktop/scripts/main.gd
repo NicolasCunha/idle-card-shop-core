@@ -81,6 +81,7 @@ var _pending_sale := 0.0
 var _sale_timer := -1.0
 
 # Catch-up
+var _debug_skip := false
 var _cu_thread: Thread
 var _cu_total := 0
 var _cu_done := 0
@@ -107,6 +108,7 @@ func _ready() -> void:
 	Game.clock_offset = int(prefs.get("clockOffset", 0))
 	Palette.use(prefs.theme)
 	theme = Palette.build_theme()
+	PixelScale.attach(get_window())
 	apply_window()
 	_bg = $Background
 	_bg.color = Palette.c.bg
@@ -126,12 +128,17 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		save_game()
-		_finish_thread()
-		PerfLog.stop()
-		get_tree().quit()
+		quit_game()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		save_game()
+
+
+## Saves and closes the game (window close button and Settings > Quit).
+func quit_game() -> void:
+	save_game()
+	_finish_thread()
+	PerfLog.stop()
+	get_tree().quit()
 
 
 ## Static references to resources must go before the engine shuts down.
@@ -500,7 +507,7 @@ func _build_shell() -> void:
 	_day = U.label("", "Muted", Strings.TIPS.day)
 	hb.add_child(_day)
 	hb.add_child(U.grow())
-	_awards_btn = U.small("Awards", func(): show_awards())
+	_awards_btn = U.small("Achievements", func(): show_awards())
 	hb.add_child(_awards_btn)
 	_news_btn = U.small("News", func(): show_news())
 	U.tag(_news_btn, "news-btn")
@@ -539,8 +546,10 @@ func _build_shell() -> void:
 	_tip_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tip_text.custom_minimum_size.x = 260
 	var skip := U.btn("Skip tutorial", func():
-		Tutorial.skip(state)
-		redraw(), "Link")
+		confirm_box(Strings.SKIP_TUTORIAL, "Skip", func():
+			Tutorial.skip(state)
+			_bonus_paid()
+			redraw()), "Link")
 	_tip.add_child(U.hbox([_tip_text, skip], 6))
 	_tip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -604,33 +613,56 @@ func apply_theme() -> void:
 		redraw(true)
 
 
-## Window mode and size (Settings > Display). The 640x360 canvas scales by
-## whole steps and the stretch aspect "expand" fills the rest, so 4:3 and
-## 16:10 sizes get more room instead of bars. Borderless covers the screen.
+## Window mode and size (Settings > Display). PixelScale zooms the 640x360
+## canvas by whole steps and gives the rest of the window to the UI, so every
+## size fills the window. Borderless covers the screen.
+## Leaving fullscreen or borderless takes the OS a few frames; the size and
+## position are set only once the window is really windowed again, or Windows
+## can keep the old fullscreen surface and draw the game in a corner.
+var _window_job := 0
+
+
 func apply_window() -> void:
+	_window_job += 1
+	var job := _window_job
 	var win := get_window()
 	var mode: String = prefs.get("windowMode", "windowed")
+	PerfLog.line("window", 0.0, "%s %s from mode %d size %s" % [mode, prefs.get("resolution", ""), win.mode, win.size])
 	if mode == "fullscreen":
 		win.borderless = false
 		win.mode = Window.MODE_FULLSCREEN
 		return
+	var was_windowed := win.mode == Window.MODE_WINDOWED and not win.borderless
 	if win.mode != Window.MODE_WINDOWED:
 		win.mode = Window.MODE_WINDOWED
-	var area := DisplayServer.screen_get_usable_rect(win.current_screen)
+	var screen := win.current_screen
 	if mode == "borderless":
-		var full := Rect2i(DisplayServer.screen_get_position(win.current_screen), DisplayServer.screen_get_size(win.current_screen))
 		win.borderless = true
-		win.size = full.size
-		win.position = full.position
+		await _settle()
+		if job != _window_job:
+			return
+		win.size = DisplayServer.screen_get_size(screen)
+		win.position = DisplayServer.screen_get_position(screen)
 		return
 	win.borderless = false
+	if not was_windowed:
+		await _settle()
+		if job != _window_job:
+			return
+	var area := DisplayServer.screen_get_usable_rect(screen)
 	var parts: PackedStringArray = str(prefs.get("resolution", "1280x720")).split("x")
 	var want := Vector2i(int(parts[0]), int(parts[1])) if parts.size() == 2 else Vector2i(1280, 720)
 	want = want.clamp(BASE, area.size if area.size.x > 0 else want)
-	if win.size != want:
+	if win.size != want or not was_windowed:
 		win.size = want
 		if area.size.x > 0:
 			win.position = area.position + (area.size - want) / 2
+
+
+## Waits a few frames so the OS finishes a window mode change.
+func _settle() -> void:
+	for i in 3:
+		await get_tree().process_frame
 
 
 func tab_visible(tab: String) -> bool:
@@ -741,7 +773,7 @@ func _update_header() -> void:
 	var t := (Market.day_label(state.day, state.firstDay) if state.get("day") != null else "") + " · next " + Fmt.clock(Market.ms_until_next_day(Game.now_ms()))
 	if _day.text != t:
 		_day.text = t
-	_awards_btn.text = "Awards %d/%d" % [state.achievements.size(), Achievements.list(sets).size()]
+	_awards_btn.text = "Achievements %d/%d" % [state.achievements.size(), Achievements.list(sets).size()]
 	var n := unread_count()
 	_news_btn.text = "News" + (" (%d)" % n if n else "")
 	_news_btn.theme_type_variation = "Primary" if n else "Small"
@@ -812,7 +844,10 @@ func _update_tutorial() -> void:
 
 
 func _update_tutorial_body() -> void:
+	var paid: bool = state.tutorial.get("bonus", false)
 	var step = Tutorial.current_step(state)
+	if not paid and state.tutorial.get("bonus", false):
+		_bonus_paid()
 	if step == null or _overlay.visible:
 		_tip.visible = false
 		_hl_target = null
@@ -852,6 +887,11 @@ func _draw_highlight(hl: Control) -> void:
 	var a := 1.0 if prefs.reduceMotion else 0.55 + 0.45 * sin(Time.get_ticks_msec() / 220.0)
 	_hl.draw_rect(r, Color(Palette.c.accent, a), false, 1)
 	_hl.draw_rect(r.grow(1), Color(Palette.c.accent, a * 0.4), false, 1)
+
+
+func _bonus_paid() -> void:
+	toast(Strings.TOASTS.tutorialBonus)
+	sfx("coin")
 
 
 func restart_tutorial() -> void:
@@ -974,6 +1014,9 @@ func ask_reset() -> void:
 ## Simulates the time since the last tick. Over a minute, with the overlay,
 ## it runs on a worker thread with a progress bar, then the summary.
 func run_catch_up(now: int, show_overlay: bool, after: Callable = Callable()) -> void:
+	# Time the game was closed (or asleep) holds back releases; a debug skip does not.
+	var offline := not _debug_skip
+	_debug_skip = false
 	var seconds: float = (now - state.lastTick) / 1000.0
 	if seconds < 1:
 		state.lastTick = now
@@ -990,7 +1033,7 @@ func run_catch_up(now: int, show_overlay: bool, after: Callable = Callable()) ->
 	_cu_after = after
 	_cu_big = show_overlay and seconds > 60
 	if not _cu_big:
-		Game.catch_up_slice(state, sets, int(state.lastTick), total, 0, Time.get_ticks_usec() + 60_000_000)
+		Game.catch_up_slice(state, sets, int(state.lastTick), total, 0, Time.get_ticks_usec() + 60_000_000, offline)
 		_cu_done = total
 		_finish_catch_up()
 		return
@@ -1007,7 +1050,7 @@ func run_catch_up(now: int, show_overlay: bool, after: Callable = Callable()) ->
 		var done := 0
 		var slices := 0
 		while done < total and App.catching_up:
-			done = Game.catch_up_slice(s, sets, from, total, done, Time.get_ticks_usec() + 40_000)
+			done = Game.catch_up_slice(s, sets, from, total, done, Time.get_ticks_usec() + 40_000, offline)
 			_cu_done = done
 			slices += 1
 			if slices % 25 == 0:
@@ -1251,7 +1294,7 @@ func show_awards() -> void:
 		g.add_child(mark)
 		g.add_child(U.hbox([U.label(a.name, "" if day != null else "Muted"), U.expand(U.label(a.desc, "Muted"))]))
 		g.add_child(U.label(Market.day_label(day, state.firstDay) if day != null else "", "Muted"))
-	_scroll_modal([U.hbox([U.label("Awards", "Head"), U.label("%d / %d" % [got, all.size()], "Muted")])], g,
+	_scroll_modal([U.hbox([U.label("Achievements", "Head"), U.label("%d / %d" % [got, all.size()], "Muted")])], g,
 		[U.hbox([U.grow(), U.btn("Done", close_overlay, "Primary")])], 380)
 
 
@@ -1528,4 +1571,6 @@ func debug_skip(days: int) -> void:
 		return
 	Game.clock_offset += ms
 	prefs_changed()
+	_debug_skip = true
 	_loop()
+	_debug_skip = false
