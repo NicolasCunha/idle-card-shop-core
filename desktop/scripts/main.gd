@@ -38,6 +38,7 @@ var state: Dictionary = {}
 var prefs: Dictionary = {}
 
 var _loader: Loader
+var _cu_t0 := 0
 var _loading: VBoxContainer
 var _rows := {}
 var _started_ms := 0
@@ -99,6 +100,7 @@ var _lf := {"key": "", "n": 1, "price": 0.0}
 
 func _ready() -> void:
 	_started_ms = Time.get_ticks_msec()
+	PerfLog.start()
 	prefs = SaveData.load_prefs()
 	App.prefs = prefs
 	App.main = self
@@ -126,6 +128,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		save_game()
 		_finish_thread()
+		PerfLog.stop()
 		get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		save_game()
@@ -196,6 +199,7 @@ func _on_step(key: String, status: String, detail: String) -> void:
 
 
 func _process(delta: float) -> void:
+	PerfLog.frame(delta * 1000.0)
 	if _loader:
 		_loader.poll()
 		return
@@ -270,6 +274,8 @@ func _on_loaded(ok: bool) -> void:
 	redraw(true)
 	if "--shots" in OS.get_cmdline_user_args():
 		_shots()
+	elif "--perf-staff" in OS.get_cmdline_user_args():
+		_perf_staff()
 	elif "--perf" in OS.get_cmdline_user_args():
 		_perf()
 	elif "--shot-later" in OS.get_cmdline_user_args():
@@ -435,6 +441,43 @@ func _perf() -> void:
 	get_tree().quit()
 
 
+## Staff tab actions with a full staff room (godot --path desktop -- --perf-staff):
+## times each step and prints the perf log lines.
+func _perf_staff() -> void:
+	state.setupDone = true
+	state.lastTick = Game.now_ms()
+	close_overlay()
+	DebugTools.set_money(state, 2e7)
+	DebugTools.release_all(state, sets, prefs)
+	DebugTools.unlock_all(state)
+	DebugTools.set_upgrade(state, "staffRoom", 30)
+	for i in 30:
+		var e = DebugTools.hire_free(state)
+		if e:
+			Game.set_job(state, e, 1, Game.SKILL_KEYS[i % Game.SKILL_KEYS.size()], null)
+	for i in 3:
+		Routines.create(state)
+	var step := func(name: String, f: Callable):
+		await get_tree().process_frame
+		var t0 := Time.get_ticks_usec()
+		f.call()
+		var a := (Time.get_ticks_usec() - t0) / 1000.0
+		await RenderingServer.frame_post_draw
+		printerr("perf-staff %-28s call %7.1f ms   to next frame drawn %7.1f ms" % [name, a, (Time.get_ticks_usec() - t0) / 1000.0])
+	await step.call("switch to Staff", func(): switch_tab("staff"))
+	await step.call("idle redraw", func(): redraw(false, true))
+	await step.call("Work picker -> routine", func(): act(func(): Routines.assign(state.staff[0], state.routines[0])))
+	await step.call("job picker change", func(): act(func(): Game.set_job(state, state.staff[1], 1, "open", null)))
+	await step.call("New routine (open editor)", func():
+		RoutineEditor.open(Routines.create(state))
+		redraw())
+	await step.call("editor: add step", func(): RoutineEditor._act(func(): Routines.add_step(state, state.routines.back(), "if")))
+	await step.call("editor Done", func(): close_overlay())
+	await step.call("switch to Shop", func(): switch_tab("shop"))
+	PerfLog.stop()
+	get_tree().quit()
+
+
 # ---------- Shell ----------
 
 func _build_shell() -> void:
@@ -596,6 +639,7 @@ func tab_visible(tab: String) -> bool:
 func switch_tab(tab: String) -> void:
 	if not tab_visible(tab):
 		return
+	PerfLog.line("tab", 0.0, tab)
 	_active = tab
 	state.flags.visited[tab] = true
 	redraw(true)
@@ -635,7 +679,11 @@ func redraw(force := false, idle := false) -> void:
 		var fresh: bool = vis and not state.flags.visited.get(k, false) and k != "settings" and k != "shop"
 		b.text = Strings.TABS[k] + (" ●" if fresh else "")
 	var p := _panel(_active)
+	var sg0 := PerfLog.now()
 	var sig := _active + "|" + p.sig()
+	var sg_ms := (PerfLog.now() - sg0) / 1000.0
+	if sg_ms >= 1.0:
+		PerfLog.line("sig", sg_ms, _active)
 	var now := Time.get_ticks_msec()
 	var due: bool = not idle or p.min_render_ms == 0 or now - _last_render >= p.min_render_ms
 	if force or (sig != _last_sig and due):
@@ -650,10 +698,15 @@ func redraw(force := false, idle := false) -> void:
 			p.rebuild()
 			rebuilds += 1
 			rebuild_ms += (Time.get_ticks_usec() - rb0) / 1000.0
+			PerfLog.done("rebuild", _active, rb0, "%d nodes%s  sig %s -> %s" % [PerfLog.count(p), " forced" if force else "", _last_sig.left(80), sig.left(80)])
 			_last_sig = sig
 			_last_render = now
 	else:
+		var rf0 := PerfLog.now()
 		p.refresh()
+		var rf := (PerfLog.now() - rf0) / 1000.0
+		if rf >= 2.0:
+			PerfLog.line("refresh", rf, _active)
 	_update_tutorial()
 
 
@@ -666,8 +719,16 @@ func _loop() -> void:
 		run_catch_up(now, dt > 60)
 		return
 	elif dt > 0:
+		var t0 := PerfLog.now()
 		Game.tick(state, sets, dt, now)
+		var ms := (PerfLog.now() - t0) / 1000.0
+		if ms >= PerfLog.TICK_LOG_MS:
+			PerfLog.line("tick", ms, "dt %.2fs staff %d" % [dt, state.staff.size()])
+	var r0 := PerfLog.now()
 	redraw(false, true)
+	var rms := (PerfLog.now() - r0) / 1000.0
+	if rms >= 2.0:
+		PerfLog.line("idle", rms, "live update %s" % _active)
 
 
 # ---------- Header ----------
@@ -793,7 +854,10 @@ func restart_tutorial() -> void:
 func save_game() -> void:
 	if state.is_empty() or App.catching_up or not state.get("setupDone", false):
 		return
-	if SaveData.save_local(state):
+	var t0 := PerfLog.now()
+	var ok := SaveData.save_local(state)
+	PerfLog.done("save", "autosave", t0)
+	if ok:
 		_last_saved_ms = Time.get_ticks_msec()
 
 
@@ -897,6 +961,8 @@ func run_catch_up(now: int, show_overlay: bool, after: Callable = Callable()) ->
 			after.call()
 		return
 	var total := int(floor(seconds))
+	PerfLog.line("offline", 0.0, "catch-up start %ds" % total)
+	_cu_t0 = PerfLog.now()
 	_cu_before = {"money": state.money, "earned": state.stats.earned, "sold": state.stats.cardsSold,
 		"opened": state.stats.boostersOpened, "bought": state.stats.boostersBought, "levels": state.stats.levelsGained}
 	_cu_total = total
@@ -943,6 +1009,7 @@ func _finish_thread() -> void:
 
 
 func _finish_catch_up() -> void:
+	PerfLog.done("offline", "catch-up %ds" % _cu_total, _cu_t0)
 	var r := {
 		"seconds": _cu_total,
 		"money": state.money - _cu_before.money,
@@ -981,6 +1048,7 @@ func _show_offline(r: Dictionary) -> void:
 
 ## Shows a centred modal box over a dim backdrop; returns the box.
 func _modal(children: Array, min_w := 0, max_h := 0) -> PanelContainer:
+	PerfLog.line("modal", 0.0, "open")
 	_clear_overlay()
 	var dim := ColorRect.new()
 	dim.color = Color(0.08, 0.06, 0.04, 0.55)
@@ -1352,7 +1420,9 @@ func show_bulk_result(st: Dictionary, result: Array) -> void:
 
 ## Runs a rules action, plays its sound when it went through, and refreshes.
 func act(fn: Callable, sound_name := "") -> void:
+	var t0 := PerfLog.now()
 	var r = fn.call()
+	PerfLog.done("act", "rules", t0)
 	if sound_name != "" and r != null and JS.truthy(r):
 		sfx(sound_name)
 	redraw()
