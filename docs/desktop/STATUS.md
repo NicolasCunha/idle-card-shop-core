@@ -78,6 +78,11 @@ Read this first when resuming the desktop port. Plan: [IdleCardShop: desktop app
 - Shop: staff chips centered.
 - Launcher with delta updates from GitHub releases (README, "Launcher and updates"). Tested in the container with a local server and a fake 2.1.1: downloads the game pack and a changed card pack, skips the bundled one with the same checksum, restarts into the new game.
 
+## Rarity foil (2.1 work)
+
+- Foil on the big card by rarity (holo: artwork window; ex: + faint sheen; secret: + whole card; Gold Star: gold). Details: [foil.md](foil.md).
+- Tooling: release downloads from github.com work again in the cloud container (2026-11-28): the official `Godot_v4.7.2-stable_linux.x86_64.zip` runs the tests, and `xvfb-run godot --path desktop --rendering-driver opengl3 -- --shots` takes screenshots (now including one card per foil rarity).
+
 ## Next step
 
 Released 2026-11-28: https://github.com/NicolasCunha/idle-card-shop/releases/tag/desktop-v2.0.0 (made by a manual run of the Desktop build workflow with version 2.0.0; tag pushes from the cloud container are refused). Next: fixes from Nicolas's tests, and new web fixes from PORT-FIXES.md.
