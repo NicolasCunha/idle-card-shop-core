@@ -149,6 +149,7 @@ func _wav(buf: PackedFloat32Array) -> AudioStreamWAV:
 
 
 func _render_all() -> void:
+	var t0 := PerfLog.now()
 	var out := {}
 	var b := PackedFloat32Array()
 	_tone(b, 660, 0, "triangle", 0.08, 0.01, 0.06)
@@ -191,6 +192,7 @@ func _render_all() -> void:
 	var wavs := {}
 	for k in out:
 		wavs[k] = _wav(out[k])
+	PerfLog.done("sound", "synth %d sounds (worker)" % wavs.size(), t0)
 	_mutex.lock()
 	_rendered = wavs
 	_mutex.unlock()
