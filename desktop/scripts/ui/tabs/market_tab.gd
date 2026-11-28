@@ -80,7 +80,9 @@ func _process(_d: float) -> void:
 	_done = null
 	_mutex.unlock()
 	if is_visible_in_tree():
+		var t0 := PerfLog.now()
 		App.main.redraw(true)
+		PerfLog.done("market", "show rows", t0)
 
 
 func _exit_tree() -> void:
@@ -127,13 +129,18 @@ func _start(key: String, ids: Array, size: int) -> void:
 	if _job != -1:
 		if _job_key == key:
 			return
+		var tw := PerfLog.now()
 		WorkerThreadPool.wait_for_task_completion(_job) # finishes quickly; keeps one job at a time
+		PerfLog.done("market", "waited for old rows job", tw)
 		_job = -1
 	_job_key = key
 	var u := App.ui
 	var args := [key, ids.duplicate(), App.sets, str(u.marketQuery), str(u.marketSort), int(App.state.day), int(u.marketPage), size]
+	PerfLog.line("market", 0.0, "rows job start " + key)
 	_job = WorkerThreadPool.add_task(func():
+		var t0 := PerfLog.now()
 		var r: Dictionary = _compute.callv(args)
+		PerfLog.done("market", "rows job (worker) %d rows" % int(r.total), t0)
 		_mutex.lock()
 		_done = r
 		_mutex.unlock(), false, "Market rows")

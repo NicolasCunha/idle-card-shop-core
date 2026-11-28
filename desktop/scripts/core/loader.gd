@@ -26,7 +26,11 @@ var _reported := -1
 var _done := false
 
 
+var _t0 := 0
+
+
 func start(content_root: String = "") -> void:
+	_t0 = PerfLog.now()
 	root = content_root if content_root != "" else GameData.content_root()
 	step_changed.emit("code", "done", "")
 	GameData.mount_card_packs()
@@ -43,7 +47,9 @@ func start(content_root: String = "") -> void:
 
 
 func _parse_collection(i: int) -> void:
+	var t0 := PerfLog.now()
 	var data = GameData.read_json(root + files[i])
+	PerfLog.done("load", "parse " + files[i], t0)
 	_mutex.lock()
 	_raws[i] = data
 	_parsed += 1
@@ -73,7 +79,9 @@ func poll() -> void:
 	if _group != -1 and WorkerThreadPool.is_group_task_completed(_group):
 		WorkerThreadPool.wait_for_group_task_completion(_group)
 		_group = -1
+		var tb := PerfLog.now()
 		var built := GameData.build_collections(files, _raws)
+		PerfLog.done("load", "build %d collections" % files.size(), tb)
 		sets = built.sets
 		order = built.order
 		_raws = []
@@ -82,10 +90,12 @@ func poll() -> void:
 		step_changed.emit("cards", "done", "0 / 0")
 	if _group == -1 and _tasks.is_empty():
 		_done = true
+		PerfLog.done("load", "all data loaded", _t0)
 		finished.emit(order.size() > 0)
 
 
 func _finish_file(key: String) -> void:
+	PerfLog.done("load", key + " file", _t0, "since start")
 	_mutex.lock()
 	var data = _results.get(key)
 	_mutex.unlock()

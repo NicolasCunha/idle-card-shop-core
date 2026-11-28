@@ -6,6 +6,7 @@ class_name PerfLog
 ## as perf.log.1. Lines: "<ms since start> <kind> <ms taken> <what>".
 
 const PATH := "user://perf.log"
+static var _path := PATH
 const SLOW_FRAME_MS := 50.0
 const TICK_LOG_MS := 4.0 # live ticks faster than this are only counted
 
@@ -17,13 +18,18 @@ static var _flush_at := 0
 static var _mutex := Mutex.new()
 
 
-static func start() -> void:
-	if not enabled or _f != null:
+## Opens user://<name>.log (the launcher writes boot.log, the game perf.log).
+static func start(name := "perf") -> void:
+	var want := "user://%s.log" % name
+	if not enabled or (_f != null and _path == want):
 		return
+	if _f != null:
+		stop()
+	_path = want
 	var dir := DirAccess.open("user://")
-	if dir and FileAccess.file_exists(PATH):
-		dir.rename(PATH, PATH + ".1")
-	_f = FileAccess.open(PATH, FileAccess.WRITE)
+	if dir and FileAccess.file_exists(_path):
+		dir.rename(_path, _path + ".1")
+	_f = FileAccess.open(_path, FileAccess.WRITE)
 	if _f == null:
 		enabled = false
 		return
@@ -32,7 +38,7 @@ static func start() -> void:
 
 
 static func path() -> String:
-	return ProjectSettings.globalize_path(PATH)
+	return ProjectSettings.globalize_path(_path)
 
 
 ## Microsecond clock to pass to done().
@@ -48,7 +54,7 @@ static func done(kind: String, what: String, t0: int, extra := "") -> float:
 
 
 static func line(kind: String, ms: float, what: String) -> void:
-	if not enabled:
+	if not enabled or _f == null:
 		return
 	var s := "%9.1f %-8s %8.2f %s" % [Time.get_ticks_msec() / 1000.0 * 1000.0, kind, ms, what]
 	_mutex.lock()

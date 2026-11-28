@@ -242,7 +242,9 @@ func _on_loaded(ok: bool) -> void:
 	Game.set_accessories(accessories)
 	Achievements.register()
 	_on_step("save", "active", "")
+	var tl := PerfLog.now()
 	var loaded = SaveData.load_local(sets, order)
+	PerfLog.done("save", "load local save", tl, "ok" if loaded is Dictionary else "new game")
 	state = loaded if loaded is Dictionary else Game.new_state(sets, order, Game.now_ms())
 	if prefs.get("releaseAll") != null:
 		state._releaseAll = prefs.releaseAll
@@ -575,6 +577,7 @@ func _build_shell() -> void:
 
 
 func apply_theme() -> void:
+	PerfLog.line("ui", 0.0, "theme " + str(prefs.theme))
 	Palette.use(prefs.theme)
 	theme = Palette.build_theme()
 	if _bg:
@@ -801,6 +804,14 @@ func sfx(name: String) -> void:
 # ---------- Tutorial ----------
 
 func _update_tutorial() -> void:
+	var t0 := PerfLog.now()
+	_update_tutorial_body()
+	var ms := (PerfLog.now() - t0) / 1000.0
+	if ms >= 1.0:
+		PerfLog.line("ui", ms, "update_tutorial")
+
+
+func _update_tutorial_body() -> void:
 	var step = Tutorial.current_step(state)
 	if step == null or _overlay.visible:
 		_tip.visible = false
@@ -868,6 +879,12 @@ func last_saved_text() -> String:
 
 
 func prefs_changed() -> void:
+	var t0 := PerfLog.now()
+	_prefs_changed_body()
+	PerfLog.done("ui", "prefs_changed", t0)
+
+
+func _prefs_changed_body() -> void:
 	prefs.clockOffset = Game.clock_offset
 	SaveData.save_prefs(prefs)
 	if sound:
@@ -883,6 +900,7 @@ func export_save() -> void:
 	d.filters = PackedStringArray(["*.json ; Save file"])
 	d.current_file = "idlecardshop-save-%s.json" % Time.get_date_string_from_system()
 	d.file_selected.connect(func(path):
+		PerfLog.line("save", 0.0, "export")
 		if SaveData.export_file(state, path):
 			toast("Exported")
 		else:
@@ -908,7 +926,9 @@ func import_save() -> void:
 
 
 func _import_path(path: String) -> void:
+	var ti := PerfLog.now()
 	var next = SaveData.import_file(path, sets, order)
+	PerfLog.done("save", "import", ti, "failed: %s" % next if next is String else "ok")
 	if next is String:
 		message("Import failed: " + next)
 		return
@@ -985,9 +1005,13 @@ func run_catch_up(now: int, show_overlay: bool, after: Callable = Callable()) ->
 	var s := state
 	_cu_thread.start(func():
 		var done := 0
+		var slices := 0
 		while done < total and App.catching_up:
 			done = Game.catch_up_slice(s, sets, from, total, done, Time.get_ticks_usec() + 40_000)
-			_cu_done = done)
+			_cu_done = done
+			slices += 1
+			if slices % 25 == 0:
+				PerfLog.line("offline", 0.0, "catch-up %d / %d s" % [done, total]))
 
 
 func _poll_catch_up() -> void:
@@ -1234,6 +1258,12 @@ func show_awards() -> void:
 # ---------- Card detail and list form ----------
 
 func show_card(st: Dictionary, c: Dictionary) -> void:
+	var t0 := PerfLog.now()
+	_show_card_body(st, c)
+	PerfLog.done("ui", "show_card", t0)
+
+
+func _show_card_body(st: Dictionary, c: Dictionary) -> void:
 	var day: int = state.day
 	var hist := Market.history(st, c, day, 30)
 	var now: float = hist.back()
@@ -1281,6 +1311,12 @@ func _lf_max(st: Dictionary, c: Dictionary) -> int:
 
 
 func show_list_form(st: Dictionary, c: Dictionary) -> void:
+	var t0 := PerfLog.now()
+	_show_list_form_body(st, c)
+	PerfLog.done("ui", "show_list_form", t0)
+
+
+func _show_list_form_body(st: Dictionary, c: Dictionary) -> void:
 	_lf_reset(st, c)
 	var now := Game.market_value(state, st, c)
 	var have: int = int(state.binder.get(st.id, {}).get(c.id, 0))
@@ -1349,6 +1385,12 @@ func _list_card(st: Dictionary, c: Dictionary, confirmed: bool, n := 0, p := 0.0
 # ---------- Opening ----------
 
 func open_one(st: Dictionary) -> void:
+	var t0 := PerfLog.now()
+	_open_one_body(st)
+	PerfLog.done("ui", "open_one", t0)
+
+
+func _open_one_body(st: Dictionary) -> void:
 	var res = Game.open_booster(state, sets, st)
 	if res == null:
 		close_overlay()
@@ -1380,6 +1422,12 @@ func _opening_summary(st: Dictionary, res: Array) -> void:
 
 ## Grouped results for Open 10 / 100 / all: rarest first, with count and NEW.
 func show_bulk_result(st: Dictionary, result: Array) -> void:
+	var t0 := PerfLog.now()
+	_show_bulk_result_body(st, result)
+	PerfLog.done("ui", "show_bulk_result", t0)
+
+
+func _show_bulk_result_body(st: Dictionary, result: Array) -> void:
 	var groups := {}
 	var list: Array = []
 	for r in result:

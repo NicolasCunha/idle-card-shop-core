@@ -63,6 +63,7 @@ func _pump() -> void:
 
 
 func _decode(key: String) -> void:
+	var t0 := PerfLog.now()
 	var full := key.ends_with("#full")
 	var path := key.substr(0, key.rfind("#"))
 	var img: Image = null
@@ -84,6 +85,7 @@ func _decode(key: String) -> void:
 			if not full:
 				img.resize(THUMB.x, THUMB.y, Image.INTERPOLATE_LANCZOS)
 			img.generate_mipmaps()
+	PerfLog.done("image", "decode " + key, t0, "ok" if img else "missing")
 	_mutex.lock()
 	_done.append([key, img])
 	_mutex.unlock()
@@ -94,6 +96,7 @@ func _process(_delta: float) -> void:
 	var batch := _done
 	_done = []
 	_mutex.unlock()
+	var t0 := PerfLog.now()
 	for pair in batch:
 		var key: String = pair[0]
 		_running -= 1
@@ -103,6 +106,9 @@ func _process(_delta: float) -> void:
 		loaded.emit(key)
 	if batch.size():
 		_trim()
+		var ms := (PerfLog.now() - t0) / 1000.0
+		if ms >= 1.0:
+			PerfLog.line("image", ms, "upload %d textures, %d waiting" % [batch.size(), _waiting.size()])
 	_pump()
 
 

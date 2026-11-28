@@ -29,6 +29,9 @@ var _manifest := {}
 
 
 func _ready() -> void:
+	PerfLog.start("boot")
+	PerfLog.line("boot", 0.0, "launcher %s args %s" % [_running_version(), " ".join(OS.get_cmdline_user_args())])
+	_t0 = PerfLog.now()
 	var uargs := OS.get_cmdline_user_args()
 	if not OS.has_feature("template") or "--no-update" in uargs or "--launched" in uargs:
 		_play.call_deferred()
@@ -80,7 +83,13 @@ func _build_ui() -> void:
 	box.add_child(_bar)
 
 
+var _t0 := 0
+var _tf := 0
+
+
 func _on_release(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
+	PerfLog.done("boot", "release check result %d http %d %d bytes" % [result, code, body.size()], _t0)
+	_t0 = PerfLog.now()
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		_play()
 		return
@@ -100,6 +109,7 @@ func _on_release(result: int, code: int, _h: PackedStringArray, body: PackedByte
 
 
 func _on_manifest(result: int, code: int, body: PackedByteArray, assets: Dictionary) -> void:
+	PerfLog.done("boot", "manifest result %d http %d" % [result, code], _t0)
 	var m = JSON.parse_string(body.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS and code == 200 else null
 	if not m is Dictionary or not m.has("version") or not m.has("game"):
 		_play()
@@ -122,6 +132,7 @@ func _on_manifest(result: int, code: int, body: PackedByteArray, assets: Diction
 		_queue.append([assets[file], DIR + "packs/" + file, p.sha256, int(p.size), "Cards " + str(p.get("name", file))])
 	for q in _queue:
 		_total += q[3]
+	PerfLog.done("boot", "manifest %s: %d downloads, %d bytes" % [m.version, _queue.size(), _total], _t0)
 	_next()
 
 
@@ -136,7 +147,9 @@ func _bundled_sha(path: String) -> String:
 	var known = _installed.bundled.get(path.get_file())
 	if known is Array and known.size() == 2 and known[0] == stamp:
 		return known[1]
+	var th := PerfLog.now()
 	var sha := FileAccess.get_sha256(path)
+	PerfLog.done("boot", "hash bundled " + path.get_file(), th)
 	_installed.bundled[path.get_file()] = [stamp, sha]
 	_save_installed()
 	return sha
@@ -147,6 +160,8 @@ func _next() -> void:
 		_play()
 		return
 	_cur = _queue.pop_front()
+	_tf = PerfLog.now()
+	PerfLog.line("boot", 0.0, "download %s (%d bytes)" % [_cur[4], _cur[3]])
 	_status.text = _cur[4]
 	_bar.visible = true
 	_http.download_file = _cur[1] + ".part"
@@ -163,6 +178,7 @@ func _process(_d: float) -> void:
 
 func _on_file(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
 	var part: String = _cur[1] + ".part"
+	PerfLog.done("boot", "downloaded %s result %d http %d" % [_cur[4], result, code], _tf)
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or FileAccess.get_sha256(part) != _cur[2]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(part))
 		_play() # keep what works; try again next start
@@ -228,6 +244,7 @@ static func _newer(a: String, b: String) -> bool:
 
 
 func _play() -> void:
+	PerfLog.line("boot", 0.0, "play")
 	if _http:
 		_http.cancel_request()
 	var file := str(_installed.get("game_file", ""))
@@ -267,6 +284,8 @@ func _launch(file: String) -> bool:
 	args.append("--packs-dir=" + exe.get_base_dir().path_join("packs"))
 	for a in OS.get_cmdline_user_args():
 		args.append(a)
+	PerfLog.line("boot", 0.0, "launch downloaded game " + file)
+	PerfLog.stop()
 	if OS.create_process(game_exe, args) <= 0:
 		return false
 	get_tree().quit()

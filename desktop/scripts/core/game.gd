@@ -367,6 +367,8 @@ static func market_booster_sell_price(state: Dictionary, cset: Dictionary) -> fl
 # ---------- Helpers ----------
 
 static func _log(state: Dictionary, kind: String, text: String) -> void:
+	if not quiet:
+		PerfLog.line("game", 0.0, "%s: %s" % [kind, text])
 	state.log.push_front({"t": state.lastTick, "kind": kind, "text": text})
 	if state.log.size() > LOG_SIZE:
 		state.log.resize(LOG_SIZE)
@@ -440,6 +442,8 @@ static func _refresh_bonus(state: Dictionary, sets: Dictionary, set_id: String) 
 # ---------- Notices (News panel) ----------
 
 static func notify(state: Dictionary, kind: String, text: String, detail: String = "") -> void:
+	if not quiet:
+		PerfLog.line("notice", 0.0, "%s: %s" % [kind, text])
 	var n := {"id": state.nextId, "day": state.day, "kind": kind, "text": text}
 	state.nextId += 1
 	if detail != "":
@@ -1671,7 +1675,11 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 	state["_achT"] = JS.num(state.get("_achT")) + dt
 	if state._achT >= 5 and achievement_check.is_valid():
 		state._achT = 0.0
+		var ta := Time.get_ticks_usec()
 		achievement_check.call(state, sets, false)
+		var ams := (Time.get_ticks_usec() - ta) / 1000.0
+		if ams >= 2.0:
+			PerfLog.line("awards", ams, "achievement check")
 
 
 static func advance_supply(state: Dictionary, sets: Dictionary) -> void:

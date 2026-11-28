@@ -55,6 +55,7 @@ func _ready() -> void:
 
 
 func _show_pack() -> void:
+	PerfLog.line("opening", 0.0, "show_pack")
 	pack = Control.new()
 	pack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tex := AtlasTexture.new()
@@ -108,6 +109,7 @@ func _tap() -> void:
 
 
 func _tear() -> void:
+	PerfLog.line("opening", 0.0, "tear")
 	phase = "tearing"
 	App.main.sfx("tear")
 	if _reduced():
@@ -183,6 +185,7 @@ func _glow(cv: CardView, amount: float) -> void:
 
 
 func _summary() -> void:
+	PerfLog.line("opening", 0.0, "summary")
 	if done:
 		return
 	done = true
