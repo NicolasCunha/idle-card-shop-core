@@ -59,7 +59,7 @@ static func line(kind: String, ms: float, what: String) -> void:
 	var s := "%9.1f %-8s %8.2f %s" % [Time.get_ticks_msec() / 1000.0 * 1000.0, kind, ms, what]
 	_mutex.lock()
 	_buf.append(s)
-	if ms >= 1.0:
+	if ms >= 1.0 and OS.get_thread_caller_id() == OS.get_main_thread_id():
 		_frame.append("%s %.1fms %s" % [kind, ms, what])
 	_mutex.unlock()
 
