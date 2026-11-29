@@ -1,0 +1,47 @@
+/* IdleCardShop landing page: warm browns and dark yellow, like the game. */
+:root {
+  --bg: #241c17; --panel: #2f251e; --line: #4a3a2c; --text: #f3e8d2; --muted: #bfae92;
+  --gold: #e8b848; --gold-dark: #a87418; --blue: #78aad2;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--gold); }
+h1, h2 { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .02em; }
+h1 { font-size: 2.6rem; margin: .4rem 0 0; }
+h2 { font-size: 1.4rem; color: var(--gold); margin: 0 0 .6rem; }
+.hero { text-align: center; padding: 4rem 1.25rem 3rem; background: radial-gradient(ellipse at top, #3a2d22, var(--bg) 70%); }
+.logo { image-rendering: pixelated; }
+.tag { font-size: 1.2rem; color: var(--muted); margin: .3rem 0 1.6rem; }
+.dl { display: flex; gap: .8rem; justify-content: center; flex-wrap: wrap; }
+.btn { display: inline-block; padding: .75rem 1.3rem; border: 2px solid var(--gold-dark); border-radius: 4px; background: var(--panel);
+  color: var(--text); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.btn:hover { border-color: var(--gold); }
+.btn.primary { background: var(--gold); color: #2a1d10; border-color: var(--gold-dark); }
+.btn.primary:hover { background: #f0c860; }
+.btn:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.meta { color: var(--muted); font-size: .9rem; margin-top: 1rem; }
+main, .notice, footer { max-width: 920px; margin: 0 auto; padding: 0 1.25rem; }
+section { margin: 3rem 0; }
+.notice { margin-top: 0; padding: 1.25rem 1.5rem; border: 2px solid var(--gold-dark); border-radius: 6px; background: var(--panel); }
+.notice[hidden] { display: none; }
+.ok { margin-left: .8rem; color: #9fd08a; }
+.shot { margin: 0; }
+.shot img { width: 100%; height: auto; display: block; border: 2px solid var(--line); border-radius: 4px; image-rendering: pixelated; }
+.shot.wide { margin-top: 1.2rem; }
+figcaption { color: var(--muted); font-size: .9rem; margin-top: .4rem; text-align: center; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.2rem; }
+.loop { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: .8rem; counter-reset: s; }
+.loop li { background: var(--panel); border: 2px solid var(--line); border-radius: 4px; padding: .9rem; counter-increment: s; position: relative; }
+.loop li::before { content: counter(s); display: block; font: 700 1.3rem ui-monospace, Consolas, monospace; color: var(--gold); }
+.loop li + li::after { content: "›"; position: absolute; left: -.75rem; top: .9rem; color: var(--gold-dark); font-weight: 700; }
+.loop b, .features b { color: var(--gold); }
+.features { padding-left: 1.2rem; }
+.features li { margin: .3rem 0; }
+code { background: var(--panel); padding: .1rem .35rem; border-radius: 3px; }
+footer { border-top: 1px solid var(--line); padding-top: 1.5rem; padding-bottom: 3rem; color: var(--muted); font-size: .85rem; }
+@media (max-width: 700px) {
+  .grid, .loop { grid-template-columns: 1fr; }
+  .loop li + li::after { display: none; }
+  h1 { font-size: 2rem; }
+}
+@media (prefers-reduced-motion: no-preference) { .btn { transition: background .15s, border-color .15s; } }

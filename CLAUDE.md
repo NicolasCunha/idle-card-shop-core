@@ -4,6 +4,8 @@ A calm, menu-based (Cookie Clicker style) idle browser game about running a trad
 
 ## Current phase
 
+**Browser game closed (2026-11-29).** GitHub Pages now serves a download landing page for the desktop game: `index.html` with `site/` (style, script, icon, screenshots). It offers to export a browser save for import in the desktop game, and `sw.js` removes the old game's service worker. The web game code stays in the repo but is no longer linked. The desktop game lives on the `desktop-port` branch.
+
 **v1 built (2026-11-26) and live on GitHub Pages.** Nicolas told us to build the game with the GDD as written, using the GDD's proposed answers to the open questions as assumptions. Implementation notes, assumptions and open balancing items: [docs/sdd/v1-implementation.md](docs/sdd/v1-implementation.md). For new features, use the `develop-feature` skill. Booster supply, the release calendar and News: [docs/sdd/booster-supply.md](docs/sdd/booster-supply.md). 10-minute market days, Fame and new-set customers: [docs/sdd/fast-days-fame.md](docs/sdd/fast-days-fame.md). Shop floor scene and sprite format: [docs/sdd/shop-floor.md](docs/sdd/shop-floor.md). Debug menu (code-locked, Settings): [docs/sdd/debug-menu.md](docs/sdd/debug-menu.md). Salaries, seed per save, Storage, Finances, achievements and themes (save v5, game 1.7.0): [docs/sdd/economy-v5.md](docs/sdd/economy-v5.md). Staff jobs, storage space, warehouses and marketing (save v6, game 1.9.0): [docs/sdd/properties-v6.md](docs/sdd/properties-v6.md).
 
 ## Owner
