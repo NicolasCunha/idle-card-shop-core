@@ -1,6 +1,6 @@
 # IdleCardShop desktop (Godot)
 
-The desktop build of IdleCardShop, in Godot 4.7 with GDScript. Work in progress on the `desktop-port` branch; the browser game in the repo root is still the live version. Plan and status: [../docs/desktop/STATUS.md](../docs/desktop/STATUS.md).
+The desktop build of IdleCardShop, in Godot 4.7 with GDScript. The browser game is closed; this is the game. It lives on `main` (the `desktop-port` branch was merged on 2026-11-29). Plan and status: [../docs/desktop/STATUS.md](../docs/desktop/STATUS.md).
 
 ## Open and run
 
@@ -46,7 +46,7 @@ Collection JSONs, `data/` and card images stay at the repo root and are shared w
 
 ## Builds
 
-`.github/workflows/desktop.yml` builds Windows and Linux on every push to `desktop-port` (download them from the run's artifacts) and publishes a GitHub release for a `desktop-v*` tag or a manual run with a version (Actions > Desktop build > Run workflow). Each zip holds the game and a `packs/` folder with one card pack per collection (`cards-<id>.pck`, made by `tools/pack_cards.gd`). The game mounts every pack it finds there at start; a missing pack only means that collection's cards are drawn as generic cards.
+`.github/workflows/desktop.yml` builds Windows and Linux on every push to `main` that touches `desktop/` (download them from the run's artifacts) and publishes a GitHub release for a `desktop-v*` tag or a manual run with a version (Actions > Desktop build > Run workflow). Each zip holds the game and a `packs/` folder with one card pack per collection (`cards-<id>.pck`, made by `tools/pack_cards.gd`). The game mounts every pack it finds there at start; a missing pack only means that collection's cards are drawn as generic cards.
 
 Local export: run `tools/sync_content.gd` first (copies collections and `data/` into `content/`), then `godot --headless --path desktop --export-release Linux build/linux/IdleCardShop.x86_64`.
 

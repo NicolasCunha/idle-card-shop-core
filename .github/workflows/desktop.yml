@@ -6,7 +6,7 @@ name: Desktop build
 
 on:
   push:
-    branches: [desktop-port]
+    branches: [main]
     paths: ["desktop/**", ".github/workflows/desktop.yml"]
     tags: ["desktop-v*"]
   workflow_dispatch:

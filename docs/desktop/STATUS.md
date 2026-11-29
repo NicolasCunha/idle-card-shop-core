@@ -4,7 +4,7 @@ Read this first when resuming the desktop port. Plan: [IdleCardShop: desktop app
 
 ## Rules for this work
 
-- All work on branch `desktop-port`. Never push to `main`. Do not edit web files (`js/`, `css/`, `index.html`, `data/`, collection JSONs); rebase on `main` when the web game changes.
+- Since 2026-11-29 the desktop game lives on `main` (Nicolas: merge the PRs into main, keep the core repo desktop-only). Work on a branch and open a PR into `main`.
 - Nicolas, 2026-11-28 14:19: migrate the whole game without waiting between stages. Commit each stage after the headless tests pass; copy `desktop/` to Nicolas's PC (`C:\DEV\idle-card-shop\desktop`, untracked in his main checkout) at milestones for him to test in Godot.
 - Every fix to the web game is listed in `docs/desktop/PORT-FIXES.md` on `main` (kept by the web threads; do not edit it on this branch). Check it at the start of each stage and port what applies to the stages already done. Port progress is tracked in the table below.
 - Godot 4.7.2 stable, GDScript only. Project in `desktop/`.
