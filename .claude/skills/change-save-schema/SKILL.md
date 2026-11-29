@@ -28,7 +28,7 @@ Wait for his answer. Do not choose for him, even if one option looks obvious.
 3. Update the defaults so the merge step fills new fields.
 4. Keep import working: imported files run the same migration chain.
 
-Migrations: `MIGRATIONS` in `js/save.js`. Defaults: `newState()` in `js/game.js`. Tests: `tests/tests.js`, Save section.
+Migrations: `_migrate_N` and `migrate()` in `desktop/scripts/core/save.gd`. Defaults: `new_state()` in `desktop/scripts/core/game.gd`. Tests: `desktop/tests/run_tests.gd`.
 
 ## 4. Test
 
