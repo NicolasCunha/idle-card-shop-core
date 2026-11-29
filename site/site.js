@@ -15,13 +15,24 @@
     }).catch(function () {});
   }
 
-  // Latest desktop version.
+  // Latest desktop version, its date and the zip sizes.
+  function mb(n) { return Math.round(n / 1048576) + ' MB'; }
   fetch('https://api.github.com/repos/NicolasCunha/idle-card-shop/releases/latest')
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (rel) {
-      if (rel && rel.tag_name) {
-        document.getElementById('version').textContent = 'version ' + rel.tag_name.replace(/^desktop-v/, '');
+      if (!rel || !rel.tag_name) return;
+      var v = 'version ' + rel.tag_name.replace(/^desktop-v/, '');
+      document.querySelectorAll('.version').forEach(function (el) { el.textContent = v; });
+      if (rel.published_at) {
+        var d = new Date(rel.published_at);
+        document.querySelectorAll('.date').forEach(function (el) { el.textContent = d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) + ' · '; });
       }
+      (rel.assets || []).forEach(function (a) {
+        var m = /IdleCardShop-(windows|linux)\.zip/.exec(a.name);
+        if (!m) return;
+        document.querySelectorAll('[data-size="' + m[1] + '"]').forEach(function (el) { el.textContent = mb(a.size); });
+        document.querySelectorAll('[data-asset="' + m[1] + '"]').forEach(function (el) { el.href = a.browser_download_url; });
+      });
     }).catch(function () {});
 
   // A save from the browser game: offer to export it for the desktop game.
