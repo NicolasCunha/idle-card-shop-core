@@ -27,10 +27,10 @@ Does it add, remove, rename or change the meaning of any saved field? If yes, st
 
 Stack conventions:
 
-- Rules and numbers go in `js/game.js` (no DOM). Add tunables as exported constants at the top.
-- UI goes in `js/ui.js`: each tab has `sig()` (re-render when it changes), `html()` and `vals()` (live values patched into `data-k`, `data-w`, `data-d`, `data-html` elements). Buttons use `data-action`, handled in `run()` in `js/main.js`.
-- Player-facing text goes in `js/strings.js` or `data/tutorial.json`.
-- Tests go in `tests/tests.js`; run them at `/tests/` on a local static server.
+- Rules and numbers go in `desktop/scripts/core/game.gd` (no nodes). Add tunables as constants at the top.
+- UI goes in `desktop/scripts/ui/` (one script per tab in `tabs/`); each tab has `sig()`, and any state a tab shows must be in `sig()` or live callables (`TabPanel.built_sig`).
+- Player-facing text goes in `desktop/scripts/core/strings.gd` or `data/tutorial-desktop.json`.
+- Tests go in `desktop/tests/run_tests.gd`; run them headless: `godot --headless --path desktop --script res://tests/run_tests.gd`.
 
 ## 4. Update the tutorial
 
@@ -41,7 +41,7 @@ Mandatory per `.claude/rules/tutorial.md`: add or change steps in the tutorial d
 - Tests for the new rules and numbers, including an offline-simulation case (long absence gives the same result as live ticking).
 - If it changes economy numbers, rerun the pacing simulation against the GDD pacing targets (first sale < 1 min, first employee 3–5 min, full automation 45–90 min).
 - Load an old save and confirm nothing breaks.
-- Play it in the browser once.
+- Play it in the desktop game once (or review `--shots` screenshots).
 
 ## 6. Close out
 

@@ -29,14 +29,14 @@ godot --headless --path desktop --script res://tests/run_tests.gd
 
 The first line builds the editor cache once. The second prints `N passed, 0 failed` and exits with code 0 when all checks pass. In the Godot editor you can also open `tests/run_tests.gd` and use **File > Run** (Ctrl+Shift+X).
 
-The market checks compare against `tests/ref/market_ref.json`, made by the web build. After a change to `js/market.js`, `js/data.js` or a collection JSON, regenerate it from the repo root with Node 22+ (the cloud container has it): `node desktop/tests/ref/dump_market.mjs`.
+The market checks compare against `tests/ref/market_ref.json` and `tests/ref/sim_ref.json`, made by the web build (removed 2026-11-29). They are frozen: the script that made them, `tests/ref/dump_market.mjs`, and the web code it ran are in git history before commit removing `js/`.
 
 ## Folders
 
 | Folder | Contents |
 | --- | --- |
 | `scenes/` | Godot scenes (`main.tscn` is the entry point) |
-| `scripts/core/` | Game rules ported from `js/` (no nodes, no drawing) |
+| `scripts/core/` | Game rules (no nodes, no drawing) |
 | `scripts/ui/` | Panels, tabs and the shop floor |
 | `art/src/` | Hand-drawn palette-indexed text grids: `font.txt` (pixel font), `shop.txt` (shop floor), `ui.txt` (icons) |
 | `art/sheets/` | PNG sheets built from `art/src` by `python tools/build_art.py` (the game only loads these), plus the customer sheets |
