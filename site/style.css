@@ -1,31 +1,9 @@
-/* IdleCardShop landing page: warm browns and dark yellow, like the game. */
-:root, [data-theme="midnight"] {
+/* IdleCardShop landing page: Midnight (navy and gold), also a game theme. */
+:root {
   --bg: #0e1120; --panel: #171b2e; --line: #2a3050; --text: #eef0fb; --muted: #9aa3c7;
   --gold: #f5c451; --gold-dark: #c99a2e; --blue: #7cc4ff; --on-gold: #1a1405; --gold-hover: #ffd36e;
   --hero: radial-gradient(ellipse at top, #1e2546, #0e1120 70%);
 }
-[data-theme="light"] {
-  --bg: #fafaf7; --panel: #ffffff; --line: #e4e2da; --text: #1c1b22; --muted: #6b6878;
-  --gold: #6d5dfc; --gold-dark: #5446d9; --blue: #6d5dfc; --on-gold: #ffffff; --gold-hover: #7f71ff;
-  --hero: radial-gradient(ellipse at top, #efedff, #fafaf7 70%);
-}
-[data-theme="holo"] {
-  --bg: #0b0b10; --panel: #15151d; --line: #2a2a38; --text: #f2f1f7; --muted: #a19fb3;
-  --gold: #5eead4; --gold-dark: #2bb3a0; --blue: #e879f9; --on-gold: #0b0b10; --gold-hover: #8ef3e2;
-  --hero: radial-gradient(ellipse at 30% 0%, rgba(232,121,249,.25), transparent 55%), radial-gradient(ellipse at 70% 0%, rgba(94,234,212,.22), transparent 55%), #0b0b10;
-}
-[data-theme="sage"] {
-  --bg: #0f1a17; --panel: #16241f; --line: #25392f; --text: #ecf4ee; --muted: #9db5a7;
-  --gold: #7ee0b5; --gold-dark: #4fb58a; --blue: #f4c95d; --on-gold: #0b1712; --gold-hover: #9ae9c6;
-  --hero: radial-gradient(ellipse at top, #1d3329, #0f1a17 70%);
-}
-[data-theme="light"] .shot img { box-shadow: 0 8px 30px rgba(30,20,80,.08); }
-[data-theme="holo"] .btn.primary { background: linear-gradient(90deg, #5eead4, #a78bfa, #e879f9); border-color: transparent; }
-[data-theme="holo"] h2 { background: linear-gradient(90deg, #5eead4, #e879f9); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.themes { position: absolute; top: 1rem; right: 1rem; display: flex; gap: .4rem; }
-.themes button { width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; padding: 0; }
-.themes button[aria-pressed="true"] { border-color: var(--text); }
-.themes button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
 a { color: var(--gold); }

@@ -15,21 +15,6 @@
     }).catch(function () {});
   }
 
-  // Color theme picker, remembered in this browser.
-  var root = document.documentElement;
-  var picks = document.querySelectorAll('.themes button');
-  function mark() {
-    picks.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.t === root.dataset.theme)); });
-  }
-  picks.forEach(function (b) {
-    b.addEventListener('click', function () {
-      root.dataset.theme = b.dataset.t;
-      try { localStorage.setItem('idlecardshop.siteTheme', b.dataset.t); } catch (e) {}
-      mark();
-    });
-  });
-  mark();
-
   // Latest desktop version.
   fetch('https://api.github.com/repos/NicolasCunha/idle-card-shop/releases/latest')
     .then(function (r) { return r.ok ? r.json() : null; })
