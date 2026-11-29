@@ -1,7 +1,8 @@
 extends SceneTree
-## Copies the shared game data from the repo root into res://content/ before an
-## export: collections.json, every collection JSON it lists, and data/*.json.
-## Card images are not copied; they ship as card packs (tools/pack_cards.gd).
+## Copies the game data from the repo root into res://content/ before an
+## export: data/*.json, and an empty collections.json. Collections are not
+## part of the build since 3.0.0: the player downloads them as collection packs
+## (docs/sdd/collection-packs.md).
 ## godot --headless --path desktop --script res://tools/sync_content.gd
 
 
@@ -9,8 +10,10 @@ func _initialize() -> void:
 	var src := ProjectSettings.globalize_path("res://").path_join("..").simplify_path() + "/"
 	var dst := ProjectSettings.globalize_path("res://content/")
 	DirAccess.make_dir_recursive_absolute(dst + "data")
-	var files := ["collections.json"]
-	files.append_array(GameData.collection_files(src))
+	var list := FileAccess.open(dst + "collections.json", FileAccess.WRITE)
+	list.store_string('{"collections": []}')
+	list.close()
+	var files := []
 	for f in DirAccess.get_files_at(src + "data"):
 		if f.ends_with(".json"):
 			files.append("data/" + f)

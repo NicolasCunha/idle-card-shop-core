@@ -164,6 +164,34 @@ func quit_game() -> void:
 	get_tree().quit()
 
 
+## Starts the game again with the same arguments (after collections change),
+## so every collection pack is mounted and loaded from scratch.
+func restart_game() -> void:
+	if not state.is_empty():
+		save_game()
+	_finish_thread()
+	PerfLog.stop()
+	var args := OS.get_cmdline_args()
+	var user := OS.get_cmdline_user_args()
+	if user.size():
+		args.append("--")
+		args.append_array(user)
+	OS.create_process(OS.get_executable_path(), args)
+	get_tree().quit()
+
+
+## Settings > Collections: pick, download and remove collections, then restart.
+func show_collections() -> void:
+	var picker := CollectionPicker.new()
+	picker.can_cancel = true
+	picker.finished.connect(func(changed):
+		if changed:
+			restart_game()
+		else:
+			close_overlay())
+	_modal([picker], 310)
+
+
 ## Static references to resources must go before the engine shuts down.
 func _exit_tree() -> void:
 	_finish_thread()
@@ -270,6 +298,13 @@ func _on_loaded(ok: bool) -> void:
 	if not ok:
 		for c in _loading.get_children():
 			c.queue_free()
+		if order.is_empty():
+			# No collection installed (first start, or all removed): pick some.
+			var picker := CollectionPicker.new()
+			picker.preselect_all = FileAccess.file_exists(SaveData.SAVE_PATH)
+			picker.finished.connect(func(_changed): restart_game())
+			_loading.add_child(picker)
+			return
 		_loading.add_child(U.label(Strings.LOAD_FAILED))
 		return
 	Tutorial.set_data(tutorial)

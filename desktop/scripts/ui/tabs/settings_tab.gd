@@ -73,6 +73,7 @@ func build() -> void:
 	var saved := live_text(U.label("", "Muted"), func(): return App.main.last_saved_text())
 	right_col.add_child(U.box([U.label("System", "Head"), U.flow([
 		U.btn("Save now", func(): App.main.save_game(), "", Strings.TIPS.saveNow),
+		U.btn("Collections", func(): App.main.show_collections(), "", Strings.TIPS.collections),
 		U.btn("Export", func(): App.main.export_save(), "", Strings.TIPS.export),
 		U.btn("Import", func(): App.main.import_save(), "", Strings.TIPS.import),
 		U.btn("Open save folder", func(): OS.shell_open(ProjectSettings.globalize_path("user://")), "", Strings.TIPS.saveFolder),
