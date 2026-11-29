@@ -1,5 +1,8 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+2.8.2
+- The game has its own icon: a gold holo card (window, taskbar and the Windows .exe).
+
 2.8.1
 - Phone search: fast typing no longer drops letters or the focus.
 - The money you earn floats next to Today.
