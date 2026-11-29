@@ -1,5 +1,10 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+2.8.1
+- Phone search: fast typing no longer drops letters or the focus.
+- The money you earn floats next to Today.
+- Very large cash shows as T, Qa, Qi... and then 1.23e45.
+
 2.8.0
 - Search boxes keep taking text after Enter (Binder, Phone and every other field).
 - Phone: search across all collections at the top; the list keeps only collections with a matching card.

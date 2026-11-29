@@ -535,11 +535,13 @@ func _shots26() -> void:
 	await snap.call("b10-counter")
 	# 2.8.0: Phone search, warehouse rows, bulk in the card view.
 	App.ui.marketQuery = "char"
+	_panel("market").search.text = "char"
 	switch_tab("market")
 	await get_tree().create_timer(1.0).timeout
 	redraw(true)
 	await snap.call("b11-phone-search")
 	App.ui.marketQuery = ""
+	_panel("market").search.text = ""
 	for i in 3:
 		Game.buy_warehouse(state)
 	Game.upgrade_warehouse(state, state.properties.warehouses[1].id)
@@ -1362,7 +1364,12 @@ func _float_money(v: float) -> void:
 	if prefs.reduceMotion or v <= 0 or _money == null:
 		return
 	var l := U.label("+" + Fmt.money(v), "Up")
-	l.position = _money.global_position + Vector2(_money.size.x + 4, 0)
+	# 2.8.1: right after the Today value (it sat between Cash and Today).
+	var at: Label = _kpi.get("today", _money)
+	var f := at.get_theme_font("font")
+	var w := f.get_string_size(at.text, HORIZONTAL_ALIGNMENT_LEFT, -1, at.get_theme_font_size("font_size")).x
+	var x := at.global_position.x + (at.size.x + w) / 2.0 if at.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER else at.global_position.x + w
+	l.position = Vector2(x + 4, at.global_position.y)
 	_floaters.add_child(l)
 	var tw := create_tween().set_parallel()
 	tw.tween_property(l, "position:y", l.position.y + 10, 1.4)

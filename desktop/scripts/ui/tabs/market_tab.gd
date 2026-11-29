@@ -239,8 +239,6 @@ func build() -> void:
 	# 2.8.0: the search covers every collection; the list keeps only the
 	# collections with a matching card.
 	var q: String = ui.marketQuery
-	if search.text != q and not search.has_focus():
-		search.text = q
 	if q != "":
 		rel = _matching(rel, q)
 	if not ui.phoneSel in rel:

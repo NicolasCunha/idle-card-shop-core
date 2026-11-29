@@ -17,6 +17,13 @@ static func num(n) -> String:
 static func money(v: float) -> String:
 	var sign := "-" if v < 0 else ""
 	v = absf(v)
+	# 2.8.1: past billions, T, Qa, Qi... then 1.23e45 (debug cash overflowed "B").
+	if v >= 1e12:
+		var units := ["T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"]
+		var e := int(floor((log(v) / log(10.0) + 1e-9) / 3.0))
+		if e - 4 < units.size():
+			return "%s$%.2f%s" % [sign, v / pow(10.0, e * 3), units[e - 4]]
+		return "%s$%.2fe%d" % [sign, v / pow(10.0, floor(log(v) / log(10.0))), int(floor(log(v) / log(10.0)))]
 	if v >= 1e9:
 		return "%s$%.2fB" % [sign, v / 1e9]
 	if v >= 1e6:

@@ -11,3 +11,9 @@ Nicolas's feedback of 2026-11-29 (with perf logs). No save change; tutorial rev 
 - **Binder stars.** `_take_from_binder` bumps `_ownVer` when the last copy of a card leaves (listing, bulk, staff); the star memo keys on `_binderVer` and `_ownVer`. Before, a listing did not bump `_binderVer`, so the star waited for an unrelated change.
 - **Counter.** Thumbnails are 15x21 and vertically centred (they were stretched to the row height and lost their right border); the collection line sits 2 px below the name row in Showcase and Customers.
 - Tutorial rev 20: `binder-tools` (bulk), `market-cards` (search) and `properties-warehouses` (Upgrade max) texts.
+
+## 2.8.1 (2026-11-29)
+
+- Phone search: 2.8.0 copied `ui.marketQuery` back into the box on every build when the box had no focus, and a box always loses focus while the tab rebuilds. A rebuild from the price worker while typing reset the text to the last debounced query. The copy is gone (the shots set the box text directly).
+- The `+$` floater starts right after the Today value's text, not after the Cash cell.
+- `Fmt.money` above $1T: T, Qa, Qi, Sx, Sp, Oc, No, Dc, then `$1.23e45`.
