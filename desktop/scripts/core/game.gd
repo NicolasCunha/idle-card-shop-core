@@ -33,6 +33,7 @@ const BASE_STORAGE := 20
 const BASE_SHOWCASE := 40
 const BASE_CUSTOMER_INTERVAL := 6.0
 const LOG_SIZE := 40
+const GUIDED_INTERVAL := 8.0 # seconds between tutorial customers
 const INBOX_SIZE := 60
 
 const SKILLS := {"buy": {"base": 8.0}, "open": {"base": 10.0}, "price": {"base": 3.0}}
@@ -301,6 +302,8 @@ static func new_state(sets: Dictionary, order: Array, now: int = -1) -> Dictiona
 			"priceLevel": 0,
 		},
 		"setupDone": false,
+		"shopOpen": false,
+		"closedMs": 0,
 		"day": 0,
 		"firstDay": null,
 		"releaseDelay": {},
@@ -334,8 +337,35 @@ static func new_state(sets: Dictionary, order: Array, now: int = -1) -> Dictiona
 
 # ---------- Market access ----------
 
-static func day_at(_state: Dictionary, now: int) -> int:
-	return Market.day_number(now)
+static func day_at(state: Dictionary, now: int) -> int:
+	return Market.day_number(game_now(state, now))
+
+
+## Open and close the shop (desktop 2.4.0, save v9): time only runs while the
+## shop is open. The game clock is real time minus all the time it was closed,
+## so market days, releases, customers, staff and fees all wait.
+static func game_now(state: Dictionary, now: int) -> int:
+	return now - int(JS.num(state.get("closedMs")))
+
+
+static func is_open(state: Dictionary) -> bool:
+	return bool(state.get("shopOpen", true))
+
+
+static func set_open(state: Dictionary, open: bool) -> void:
+	if is_open(state) == open:
+		return
+	state.shopOpen = open
+	_log(state, "info", "Shop open" if open else "Shop closed")
+
+
+## Time that passed with the shop closed, without simulating it.
+static func pass_closed(state: Dictionary, now: int) -> void:
+	var ms: int = now - int(state.lastTick)
+	if ms > 0:
+		state.closedMs = int(JS.num(state.get("closedMs"))) + ms
+		state.stats.playTime += ms / 1000.0
+	state.lastTick = now
 
 
 ## Per-card memo of today's market value.
@@ -1117,22 +1147,24 @@ static func _tell_scene(ev: Dictionary) -> void:
 
 static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 	state.stats.customers += 1
-	if state.shelf.size() and _r() < SEALED_SHARE:
+	var guided: bool = state.get("_guided", false)
+	if not guided and state.shelf.size() and _r() < SEALED_SHARE:
 		_sealed_visit(state, sets)
 		return
 	if state.showcase.is_empty():
 		_tell_scene({"looks": [], "empty": true})
 		return
-	var want = wanted_set(state, sets)
+	var want = wanted_set(state, sets) if not guided else null
 	var only = want.set.id if want != null and _r() < want.share else null
 	if only != null and not state.showcase.any(func(it): return it.s == only):
 		_remember_miss(state, only)
 		_tell_scene({"looks": [], "miss": only})
 		return
 	var looks := []
-	var budget := customer_budget(state)
-	var rich := _is_rich(budget, state)
+	var budget := customer_budget(state) if not guided else INF
+	var rich := _is_rich(budget, state) if not guided else false
 	var lenience := RICH_LENIENCE if rich else 0.0
+	var looks_max := 1 if guided else CUSTOMER_LOOKS
 	var looked := {} # showcase entries already seen (by identity)
 	# Each entry's weight once per visit (same numbers as computing it per look):
 	# -1 marks entries with no card. Kept in step with the showcase on a sale.
@@ -1144,7 +1176,7 @@ static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 		var card = cset.by_id.get(it.c) if cset != null else null
 		base[j] = _weigh(rich, market_value(state, cset, card)) if card != null else -1.0
 	var i := 0
-	while i < CUSTOMER_LOOKS and state.showcase.size():
+	while i < looks_max and state.showcase.size():
 		i += 1
 		var total := 0.0
 		var weights := []
@@ -1187,7 +1219,7 @@ static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 		state.stats.cardsSold += 1
 		if sale_listener.is_valid() and not quiet:
 			sale_listener.call(paid)
-	_tell_scene({"looks": looks})
+	_tell_scene({"looks": looks, "guided": guided})
 
 
 ## Identity of a showcase or shelf entry (JS compares objects by reference).
@@ -1611,9 +1643,9 @@ static func _check_unlocks(state: Dictionary, sets: Dictionary) -> void:
 	if not u.priceList and state.stats.boostersOpened > 0:
 		u.priceList = true
 		u.binder = true
-	if not u.showcase and state.stats.cardsSold > 0:
+	if not u.showcase and (state.stats.cardsSold > 0 or state.stats.cardsPriced > 0 or state.stats.cardsListed > 0):
 		u.showcase = true
-	if not u.finances and u.showcase:
+	if not u.finances and state.stats.cardsSold > 0:
 		u.finances = true
 	if not u.storage and u.market:
 		u.storage = true
@@ -1647,6 +1679,9 @@ static func _check_unlocks(state: Dictionary, sets: Dictionary) -> void:
 # ---------- Loop ----------
 
 static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> void:
+	var closed := not is_open(state)
+	if closed:
+		state.closedMs = int(JS.num(state.get("closedMs"))) + int(round(dt * 1000.0))
 	state.lastTick = now
 	state.stats.playTime += dt
 	var day := day_at(state, now)
@@ -1660,13 +1695,25 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 		if not first:
 			_log(state, "day", "New market day: %s" % Market.day_label(day, int(state.firstDay)))
 		advance_supply(state, sets)
+	if closed:
+		# Closed: the clock stands still (the day only changes on the first tick).
+		_check_unlocks(state, sets)
+		return
 	state.customerTimer -= dt
 	var guard := 0
 	var t0 := Time.get_ticks_usec()
+	var guided: bool = state.get("_guided", false)
 	while state.customerTimer <= 0 and guard < 1000:
 		guard += 1
-		_customer_visit(state, sets)
-		state.customerTimer += customer_interval(state) * (0.5 + _r())
+		if guided:
+			# Tutorial (desktop 2.4.0): one customer at a time, only with cards
+			# in the showcase, looking at one card.
+			if state.showcase.size():
+				_customer_visit(state, sets)
+			state.customerTimer += GUIDED_INTERVAL
+		else:
+			_customer_visit(state, sets)
+			state.customerTimer += customer_interval(state) * (0.5 + _r())
 	var t1 := Time.get_ticks_usec()
 	for emp in state.staff.duplicate():
 		var te := Time.get_ticks_usec()

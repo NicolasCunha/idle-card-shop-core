@@ -83,9 +83,9 @@ func _tile(g: String) -> PanelContainer:
 		v.add_child(U.hbox([bb, ob], 2))
 	elif info.kind == "a":
 		var acc: Dictionary = info.acc
-		var b1 := U.small("Buy " + Fmt.money(acc.cost), func(): App.main.act(func(): return Game.buy_accessory(App.state, acc.id, 1), "coin"))
+		var b1 := U.small("Buy " + Fmt.money(acc.cost), func(): App.main.act(func(): return Game.buy_accessory(App.state, acc.id, 1), "coin"), Strings.TIPS.accessory)
 		cost_btn(b1, acc.cost)
-		var b10 := U.small("Buy 10", func(): App.main.act(func(): return Game.buy_accessory(App.state, acc.id, 10), "coin"))
+		var b10 := U.small("Buy 10", func(): App.main.act(func(): return Game.buy_accessory(App.state, acc.id, 10), "coin"), Strings.TIPS.accessory)
 		cost_btn(b10, acc.cost * 10)
 		v.add_child(U.hbox([b1, b10], 2))
 	return bx
@@ -102,8 +102,9 @@ func build() -> void:
 	var extra: Array = [live_text(U.label(""), func():
 		return "%s / %s" % [Fmt.num(Game.shelf_count(App.state)), Fmt.num(Game.shelf_capacity(App.state))]), U.grow()]
 	if App.state.shelf.size():
-		extra.append(U.small("Recall all", func(): App.main.act(func(): Game.recall_shelf(App.state))))
+		extra.append(U.small("Recall all", func(): App.main.act(func(): Game.recall_shelf(App.state)), Strings.TIPS.recallShelf))
 	var shelf := U.fold("storage-shelf", "Shelf", extra, Strings.TIPS.shelf)
+	U.tag(shelf, "shelf")
 	var sv := U.inner(shelf)
 	if App.state.shelf.is_empty():
 		sv.add_child(U.label("Empty", "Muted"))
@@ -117,7 +118,7 @@ func build() -> void:
 			g.add_child(U.label(Fmt.money(it.p)))
 			g.add_child(live_text(U.label("", "Muted"), func():
 				return pct_text(it.p, Game.good_value(App.state, App.sets, it.g))))
-			g.add_child(U.small("Recall", func(): App.main.act(func(): Game.recall_shelf_item(App.state, idx))))
+			g.add_child(U.small("Recall", func(): App.main.act(func(): Game.recall_shelf_item(App.state, idx)), Strings.TIPS.recallShelf))
 		sv.add_child(g)
 	add_child(shelf)
 	var first := true

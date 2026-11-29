@@ -26,4 +26,4 @@ func build() -> void:
 		var b := U.btn(Fmt.money(d.cost), func(): App.main.act(func(): return Game.start_campaign(App.state, k), "coin"))
 		live_dis(b, func(): return App.state.get("campaign") != null or App.state.money < d.cost)
 		g.add_child(b)
-	add_child(U.box([g]))
+	add_child(U.tag(U.box([g]), "campaigns"))

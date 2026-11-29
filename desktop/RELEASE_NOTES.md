@@ -1,5 +1,10 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+2.4.0
+- Open and close your shop. Time only runs while it is open; every save starts closed.
+- New tutorial: a welcome screen, a spotlight on each section, and a short tour of every tab the first time it opens. One customer at a time while you learn.
+- Tooltips on every tab and on many more buttons.
+
 2.3.0
 - $100 bonus for finishing or skipping the tutorial.
 - New collections wait while the game is closed: only time you play counts toward the next release.

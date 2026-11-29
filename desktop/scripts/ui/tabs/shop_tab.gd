@@ -51,6 +51,7 @@ func build() -> void:
 		if floor_view.get_parent():
 			floor_view.get_parent().remove_child(floor_view)
 		add_child(floor_view)
+		U.tag(floor_view, "floor")
 	var stages := U.hbox([], 4)
 	stages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(stages)
@@ -63,16 +64,17 @@ func build() -> void:
 		bv.add_child(U.tag(U.option(App.set_items(), sid, func(v):
 			App.ui.shopSet = v
 			App.main.redraw(true), ""), "shop-set"))
+	var fields := U.vbox([], 1)
+	U.tag(fields, "buy-fields")
+	bv.add_child(fields)
 	var price := live_text(U.label(""), func(): return Fmt.money(Game.booster_price(App.state, _st())) + " each")
-	price.tooltip_text = Strings.TIPS.buy
-	price.mouse_filter = Control.MOUSE_FILTER_PASS
-	bv.add_child(price)
-	bv.add_child(U.kv("Supply", live_text(U.label(""), func():
+	fields.add_child(U.kv("Price", price, Strings.TIPS.buy))
+	fields.add_child(U.kv("Supply", live_text(U.label(""), func():
 		var st := _st()
 		return "sold out" if Game.sold_out(App.state, st) else Fmt.num(Game.supply(App.state, st).left)), Strings.TIPS.supply))
-	bv.add_child(U.kv("Sealed", live_text(U.label(""), func():
+	fields.add_child(U.kv("Sealed", live_text(U.label(""), func():
 		return "%s / %s%s" % [Fmt.num(Game.storage_used(App.state)), Fmt.num(Game.stock_capacity(App.state)),
-			" · to warehouse" if Game.room_for(App.state) == "warehouse" else ""])))
+			" · to warehouse" if Game.room_for(App.state) == "warehouse" else ""]), Strings.TIPS.sealed))
 	var nxt = Game.next_release(App.state, App.sets)
 	if nxt:
 		bv.add_child(U.hbox([U.label("Next set: " + nxt.name, "Muted", Strings.TIPS.nextSet), U.grow(), live_text(U.label("", "Muted", Strings.TIPS.nextSet), func():
@@ -84,7 +86,7 @@ func build() -> void:
 	var buttons := U.flow()
 	for n in [[1, "Buy booster"], [5, "Buy 5"], [10, "Buy 10"], [100, "Buy 100"], [0, "Buy all"]]:
 		var count: int = n[0]
-		var b := U.btn(n[1], func(): App.main.act_buy(_st(), count), "", Strings.TIPS.buyAll if count == 0 else "")
+		var b := U.btn(n[1], func(): App.main.act_buy(_st(), count), "", Strings.TIPS.buyAll if count == 0 else Strings.TIPS.buy if count == 1 else Strings.TIPS.buyN)
 		live_dis(b, func():
 			var st := _st()
 			return Game.room_for(App.state) == "" or not Game.set_unlocked(App.state, st) or Game.sold_out(App.state, st) \
@@ -99,6 +101,7 @@ func build() -> void:
 
 	# Open
 	var op := U.box([U.label("Open", "Head")])
+	U.tag(op, "stage-open")
 	var ov := U.inner(op)
 	var sealed := live_text(U.label(""), func(): return Fmt.num(App.state.stock.get(_st().id, 0)) + " sealed")
 	sealed.tooltip_text = Strings.TIPS.open
@@ -107,7 +110,7 @@ func build() -> void:
 	var ob := U.flow()
 	for n in [[1, "Open 1"], [10, "Open 10"], [100, "Open 100"], [0, "Open all"]]:
 		var count: int = n[0]
-		var b := U.btn(n[1], func(): App.main.act_open(_st(), count))
+		var b := U.btn(n[1], func(): App.main.act_open(_st(), count), "", Strings.TIPS.open1 if count == 1 else Strings.TIPS.openN)
 		live_dis(b, func(): return not (float(App.state.stock.get(_st().id, 0)) > 0))
 		if count == 1:
 			U.tag(b, "open-1")
@@ -122,14 +125,14 @@ func build() -> void:
 		var pr := U.box([U.label("Price", "Head")])
 		U.tag(pr, "stage-price")
 		var pv := U.inner(pr)
-		pv.add_child(live_text(U.label(""), func(): return Fmt.num(_avail()) + " in binder"))
+		pv.add_child(live_text(U.label("", "", Strings.TIPS.open), func(): return Fmt.num(_avail()) + " in binder"))
 		pv.add_child(U.kv("Showcase", live_text(U.label(""), func():
 			return "%s / %s" % [Fmt.num(App.state.showcase.size()), Fmt.num(Game.showcase_capacity(App.state))]), Strings.TIPS.customers))
-		pv.add_child(U.flow([
-			U.option([["1", "1"], ["10", "10"], ["100", "100"], ["all", "All"]], ui.priceQty, func(v): App.ui.priceQty = v),
+		pv.add_child(U.tag(U.flow([
+			U.option([["1", "1"], ["10", "10"], ["100", "100"], ["all", "All"]], ui.priceQty, func(v): App.ui.priceQty = v, Strings.TIPS.priceQty),
 			U.option(App.level_items(), ui.priceLevel, func(v): App.ui.priceLevel = v, Strings.TIPS.priceLevel),
 			U.option([["0", "Keep 0"], ["1", "Keep 1"]], ui.priceKeep, func(v): App.ui.priceKeep = v, Strings.TIPS.priceKeep),
-		]))
+		]), "price-opts"))
 		var pb := U.btn("Price", func(): App.main.act_price(), "Primary", Strings.TIPS.price)
 		U.tag(pb, "price")
 		live_dis(pb, func(): return _avail() == 0 or Game.free_slots(App.state) <= 0)
@@ -146,6 +149,7 @@ func build() -> void:
 	# Recent and staff
 	var lower := U.hbox([], 4)
 	var log_box := U.box([U.label("Recent", "Head")])
+	U.tag(log_box, "recent")
 	log_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var log_list := U.vbox([], 1)
 	U.inner(log_box).add_child(log_list)

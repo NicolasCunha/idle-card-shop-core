@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_test_foil()
 	_test_routines()
 	_test_v8()
+	_test_v9()
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -176,15 +177,21 @@ func _test_ui_helpers() -> void:
 	var g := GameData.card_filter(base.name.split(" ")[0])
 	ok(base.cards.all(func(c): return g.call(c, base)), "market search by collection name")
 	ok(GameData.celebration(base, base.cards[0]) == "big", "holo pull is a big reveal")
-	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial.json"))
+	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
 	var s := Game.new_state(data.sets, data.order, 1795800001000)
 	ok(Tutorial.current_step(s) == null, "no tutorial before the shop opens")
 	s.setupDone = true
 	var step = Tutorial.current_step(s)
-	ok(step != null and step.id == "buy", "tutorial starts at Buy a booster")
+	ok(step != null and step.id == "shop-tab" and Tutorial.is_info(step), "tutorial starts with the Shop tab tour")
+	ok(Tutorial.guided(s), "guided intro while core steps are open")
 	s.stats.boostersBought = 1
 	step = Tutorial.current_step(s)
-	ok(step != null and step.id == "open" and "buy" in s.tutorial.done, "tutorial moves on when the step is done")
+	ok(step != null and step.id == "shop-tab" and not "buy" in s.tutorial.done, "a later step never finishes before it is shown")
+	Tutorial.ack(s, "shop-tab")
+	Tutorial.ack(s, "distributor")
+	Tutorial.ack(s, "distributor-fields")
+	step = Tutorial.current_step(s)
+	ok(step != null and step.id == "open-stage" and "buy" in s.tutorial.done, "action step done when shown and its condition holds", str(step.id if step else null))
 	Tutorial.skip(s)
 	ok(Tutorial.current_step(s) == null and s.tutorial.skipped, "skip tutorial")
 	ok(not DebugTools.check_code("") and not DebugTools.check_code("wrong code"), "debug code rejects wrong codes")
@@ -273,7 +280,7 @@ func _test_routines() -> void:
 	ok(back is Dictionary and back.routines.size() == 2 and back.staff[0].routine == r3.id and back.routines[0].steps.size() == 3, "v7 save keeps routines")
 	Routines.remove(s, r3)
 	ok(emp.routine == null, "deleting a routine sends its staff back to jobs")
-	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial.json"))
+	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
 	ok(Tutorial.data.steps.any(func(x): return x.id == "routine"), "tutorial has the routine step")
 
 
@@ -287,6 +294,7 @@ func _test_v8() -> void:
 	var now := 1795800001000
 	var s := Game.new_state(sets, data.order, now)
 	s.setupDone = true
+	s.shopOpen = true
 	Game.tick(s, sets, 0, now)
 	var second: Dictionary = sets[data.order[1]]
 	var day0: int = s.day
@@ -317,7 +325,7 @@ func _test_v8() -> void:
 	var m = SaveData.restore(v7, sets, data.order)
 	ok(m is Dictionary and m.releaseDelay.is_empty() and m.tutorial.bonus == false, "v7 save: no delay, bonus unpaid")
 	# Bonus: once per save.
-	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial.json"))
+	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
 	var b := Game.new_state(sets, data.order, now)
 	b.setupDone = true
 	Game.tick(b, sets, 0, now)
@@ -333,3 +341,67 @@ func _test_v8() -> void:
 	m.tutorial.done = Tutorial.data.steps.map(func(x): return x.id)
 	Tutorial.current_step(m)
 	ok(m.money == mm + 100, "old finished save gets the bonus on load")
+
+
+## Save v9 (desktop 2.4.0): open and close the shop; the tutorial rework.
+func _test_v9() -> void:
+	var data := GameData.load_collections()
+	var sets: Dictionary = data.sets
+	var now := 1795800001000
+	var s := Game.new_state(sets, data.order, now)
+	s.setupDone = true
+	ok(not s.shopOpen, "a new shop starts closed")
+	Game.tick(s, sets, 0, now)
+	var day0: int = s.day
+	var cust: int = s.stats.customers
+	Game.catch_up_slice(s, sets, now, 3 * Market.DAY_MS / 1000, 0, Time.get_ticks_usec() + 60_000_000, false)
+	ok(s.day == day0 and s.stats.customers == cust and s.closedMs == 3 * Market.DAY_MS, "closed: no days, no customers", "day +%d, closed %d ms" % [s.day - day0, s.closedMs])
+	var t := now + 3 * Market.DAY_MS
+	Game.set_open(s, true)
+	Game.catch_up_slice(s, sets, t, Market.DAY_MS / 1000, 0, Time.get_ticks_usec() + 60_000_000, false)
+	ok(s.day == day0 + 1, "open: market days run on shop time", str(s.day - day0))
+	Game.set_open(s, false)
+	t += Market.DAY_MS + 5000
+	Game.pass_closed(s, t)
+	ok(s.day == day0 + 1 and s.lastTick == t and s.closedMs == 3 * Market.DAY_MS + 5000, "time away with the shop closed is skipped")
+	# Guided intro: one customer looking at one card, only with cards out.
+	var g := Game.new_state(sets, data.order, now)
+	g.setupDone = true
+	g.shopOpen = true
+	g["_guided"] = true
+	Game.tick(g, sets, 0, now)
+	var c0: int = g.stats.customers
+	Game.catch_up_slice(g, sets, now, 60, 0, Time.get_ticks_usec() + 60_000_000, false)
+	ok(g.stats.customers == c0, "guided: no customers with an empty showcase")
+	var base: Dictionary = sets[data.order[0]]
+	DebugTools.add_cards(g, sets, base, 3)
+	Game.price_spares(g, sets, 30, 0.0, 0.0)
+	var listed: int = g.showcase.size()
+	Game.catch_up_slice(g, sets, now + 60000, 80, 0, Time.get_ticks_usec() + 60_000_000, false)
+	ok(g.stats.customers - c0 == 10 and listed - g.showcase.size() <= 10, "guided: one customer every 8 s, one card each", "%d customers, %d sold" % [g.stats.customers - c0, listed - g.showcase.size()])
+	# Migration: old saves start closed after their catch-up, no closed time;
+	# a finished old tutorial shows only the new step and future tours.
+	SaveData.closed_on_load = false
+	var v8 := {"game": "idlecardshop", "saveVersion": 8, "state": {"money": 5, "setupDone": true, "unlocked": {"staff": true},
+		"tutorial": {"rev": 14, "done": ["buy", "open"], "skipped": false, "bonus": true}}}
+	var m = SaveData.restore(v8, sets, data.order)
+	ok(m is Dictionary and m.shopOpen == true and m.closedMs == 0 and SaveData.closed_on_load, "v8 save: open until its catch-up, then closed")
+	SaveData.closed_on_load = false
+	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
+	var step = Tutorial.current_step(m)
+	ok(step != null and step.id == "shop-toggle-new" and not Tutorial.guided(m), "old tutorial: only the new step, no guided intro", str(step.id if step else null))
+	ok("staff-go" in m.tutorial.done and not "market-go" in m.tutorial.done, "old tutorial: tours wait for tabs not unlocked yet")
+	var fresh := Game.new_state(sets, data.order, now)
+	fresh.setupDone = true
+	ok(Tutorial.current_step(fresh).id == "shop-tab", "a new player does not see the upgrade note first")
+	var ids := {}
+	var tags_ok := true
+	for st in Tutorial.data.steps:
+		if ids.has(st.id):
+			tags_ok = false
+		ids[st.id] = true
+		if not (st.get("next", false) or st.get("done")):
+			tags_ok = false
+	ok(tags_ok, "tutorial steps: unique ids, each is info or action")
+	var back = SaveData.restore(JSON.parse_string(SaveData.to_json(s)), sets, data.order)
+	ok(back is Dictionary and back.shopOpen == false and back.closedMs == s.closedMs, "v9 save keeps shopOpen and closedMs")

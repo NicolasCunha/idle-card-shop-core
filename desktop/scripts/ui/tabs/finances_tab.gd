@@ -47,6 +47,7 @@ func build() -> void:
 	var net := tin - tout
 	add_child(U.hbox([U.label("Finances", "Head"), U.label(Market.day_label(s.day, s.firstDay), "Muted")]))
 	var inc := U.box([U.label("Income", "Head"), _cats(today.in, "Total", tin, true)])
+	U.tag(inc, "fin-income")
 	var exp := U.box([U.label("Expenses", "Head"), _cats(today.out, "Total", tout, false)])
 	inc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	exp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -59,6 +60,7 @@ func build() -> void:
 	for e in past:
 		mx = maxf(mx, absf(sum_of(e.in) - sum_of(e.out)))
 	var pb := U.box([U.label("Past days", "Head")])
+	U.tag(pb, "fin-past")
 	var g := U.grid(5, [], 10)
 	for h in ["Day", "Income", "Expenses", "Net", ""]:
 		g.add_child(U.label(h, "Muted"))

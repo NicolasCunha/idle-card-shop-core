@@ -7,6 +7,7 @@ const BASE := Vector2i(640, 360)
 const TICK_S := 0.25
 const AUTOSAVE_S := 10.0
 const LIVE_MAX_DT := 2.0
+const TIP_W := 300
 
 const TABS := {
 	"shop": preload("res://scripts/ui/tabs/shop_tab.gd"),
@@ -48,6 +49,8 @@ var _bg: ColorRect
 var _shell: VBoxContainer
 var _money: Label
 var _day: Label
+var _open_btn: Button
+var _header: PanelContainer
 var _awards_btn: Button
 var _news_btn: Button
 var _tab_bar: HBoxContainer
@@ -60,9 +63,15 @@ var _last_sig := ""
 var _last_render := 0
 var _tip: PanelContainer
 var _tip_text: Label
+var _tip_title: Label
+var _tip_count: Label
+var _tip_next: Button
 var _tip_id := ""
-var _hl: Control
+var _tip_step = null
+var _tip_go := false
+var _hl: Spotlight
 var _hl_target: Control
+var _hl_whole := false
 var _toast: PanelContainer
 var _toast_label: Label
 var _toast_tw: Tween
@@ -279,10 +288,12 @@ func _on_loaded(ok: bool) -> void:
 	if not state.get("setupDone", false):
 		_show_setup()
 	else:
-		run_catch_up(Game.now_ms(), true)
+		run_catch_up(Game.now_ms(), true, func(): _close_migrated())
 	redraw(true)
 	if "--shots" in OS.get_cmdline_user_args():
 		_shots()
+	elif "--tutorial-shots" in OS.get_cmdline_user_args():
+		_tutorial_shots()
 	elif "--perf-staff" in OS.get_cmdline_user_args():
 		_perf_staff()
 	elif "--perf" in OS.get_cmdline_user_args():
@@ -307,6 +318,7 @@ func _shots() -> void:
 		get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
 	await snap.call("00-setup")
 	state.setupDone = true
+	state.shopOpen = true
 	state.lastTick = Game.now_ms()
 	close_overlay()
 	await snap.call("01-shop-new")
@@ -417,10 +429,67 @@ func _shots() -> void:
 	get_tree().quit()
 
 
+## Walks the guided intro step by step with a throwaway save, one PNG per
+## step (godot --path desktop -- --tutorial-shots), for review.
+func _tutorial_shots() -> void:
+	var dir := OS.get_environment("SHOTS_DIR")
+	if dir == "":
+		dir = ProjectSettings.globalize_path("user://shots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var snap := func(name: String):
+		await get_tree().create_timer(0.5).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
+	await snap.call("t00-welcome")
+	state.setupDone = true
+	state.lastTick = Game.now_ms()
+	close_overlay()
+	redraw(true)
+	var n := 1
+	var guard := 0
+	while guard < 60:
+		guard += 1
+		redraw(true)
+		var step = Tutorial.current_step(state)
+		if step == null or not step.get("core", false):
+			break
+		await snap.call("t%02d-%s" % [n, step.id])
+		n += 1
+		if step.get("tab") and step.tab != _active:
+			switch_tab(step.tab)
+			continue
+		if Tutorial.is_info(step):
+			_tutorial_next()
+			continue
+		match str(step.done):
+			"boostersBought": act_buy(sets[order[0]], 1)
+			"boostersOpened":
+				open_one(sets[order[0]])
+				await snap.call("t%02d-opening" % n)
+				n += 1
+				close_overlay()
+			"cardsPriced": act_price()
+			"shopOpen": toggle_shop()
+			"customers", "cardsSold":
+				for i in 40:
+					Game.tick(state, sets, 1, Game.now_ms())
+					if Tutorial.check(step.done, state):
+						break
+				await get_tree().create_timer(2.0).timeout
+			_:
+				var d: String = str(step.done)
+				if d.begins_with("visited:"):
+					switch_tab(d.substr(8))
+	await snap.call("t%02d-end" % n)
+	print("tutorial shots: ", dir)
+	get_tree().quit()
+
+
 ## Frame times per tab with a busy shop (godot --path desktop -- --perf), for
 ## tuning. Uses a throwaway save like --shots.
 func _perf() -> void:
 	state.setupDone = true
+	state.shopOpen = true
 	state.lastTick = Game.now_ms()
 	close_overlay()
 	DebugTools.set_money(state, 2e7)
@@ -454,6 +523,7 @@ func _perf() -> void:
 ## times each step and prints the perf log lines.
 func _perf_staff() -> void:
 	state.setupDone = true
+	state.shopOpen = true
 	state.lastTick = Game.now_ms()
 	close_overlay()
 	DebugTools.set_money(state, 2e7)
@@ -522,13 +592,18 @@ func _build_shell() -> void:
 	hb.add_child(_money)
 	_day = U.label("", "Muted", Strings.TIPS.day)
 	hb.add_child(_day)
+	_open_btn = U.small("Open shop", func(): toggle_shop())
+	U.tag(_open_btn, "shop-toggle")
+	hb.add_child(_open_btn)
 	hb.add_child(U.grow())
-	_awards_btn = U.small("Achievements", func(): show_awards())
+	_awards_btn = U.small("Achievements", func(): show_awards(), Strings.TIPS.awards)
 	hb.add_child(_awards_btn)
-	_news_btn = U.small("News", func(): show_news())
+	_news_btn = U.small("News", func(): show_news(), Strings.TIPS.news)
 	U.tag(_news_btn, "news-btn")
 	hb.add_child(_news_btn)
 	_shell.add_child(header)
+	_header = header
+	U.tag(header, "header")
 	_tab_bar = U.hbox([], 1)
 	var tabs_wrap := MarginContainer.new()
 	tabs_wrap.add_theme_constant_override("margin_left", 4)
@@ -537,7 +612,7 @@ func _build_shell() -> void:
 	_shell.add_child(tabs_wrap)
 	for k in Strings.TAB_ORDER:
 		var key: String = k
-		var b := U.btn(Strings.TABS[key], func(): switch_tab(key), "Tab")
+		var b := U.btn(Strings.TABS[key], func(): switch_tab(key), "Tab", Strings.TAB_TIPS.get(key, ""))
 		_tab_btns[key] = b
 		_tab_bar.add_child(b)
 	var body := PanelContainer.new()
@@ -556,29 +631,29 @@ func _build_shell() -> void:
 	floor_view = ShopFloor.new()
 	floor_view.on_paid = func(v): _sale_feedback(v)
 
+	# Tutorial: the spotlight dims everything but the step's target, and the
+	# tip box sits above it, centred, away from the target.
+	_hl = Spotlight.new()
+	_hl.scroll = _scroll
+	_hl.visible = false
+	add_child(_hl)
 	_tip = PanelContainer.new()
 	_tip.theme_type_variation = "Tip"
+	_tip.mouse_filter = Control.MOUSE_FILTER_STOP
+	_tip_title = U.label("", "Head")
 	_tip_text = U.label("")
 	_tip_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tip_text.custom_minimum_size.x = 260
+	_tip_text.custom_minimum_size.x = TIP_W
+	_tip_count = U.label("", "Muted")
 	var skip := U.btn("Skip tutorial", func():
 		confirm_box(Strings.SKIP_TUTORIAL, "Skip", func():
 			Tutorial.skip(state)
 			_bonus_paid()
 			redraw()), "Link")
-	_tip.add_child(U.hbox([_tip_text, skip], 6))
-	_tip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_tip.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_tip.position.y -= 6
+	_tip_next = U.btn("Next", func(): _tutorial_next(), "Primary", Strings.TIPS.tutorialNext)
+	_tip.add_child(U.vbox([_tip_title, _tip_text, U.hbox([_tip_count, U.grow(), skip, _tip_next], 6)], 4))
 	_tip.visible = false
 	add_child(_tip)
-	_hl = Control.new()
-	_hl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var hl := _hl
-	_hl.draw.connect(func(): _draw_highlight(hl))
-	add_child(_hl)
 	_floaters = Control.new()
 	_floaters.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_floaters.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -786,7 +861,11 @@ func _loop() -> void:
 
 func _update_header() -> void:
 	_set_money(state.money)
-	var t := (Market.day_label(state.day, state.firstDay) if state.get("day") != null else "") + " · next " + Fmt.clock(Market.ms_until_next_day(Game.now_ms()))
+	var open := Game.is_open(state)
+	var t := (Market.day_label(state.day, state.firstDay) if state.get("day") != null else "") + (" · next " + Fmt.clock(Market.ms_until_next_day(Game.game_now(state, Game.now_ms()))) if open else " · closed")
+	_open_btn.text = "Close shop" if open else "Open shop"
+	_open_btn.theme_type_variation = "Small" if open else "Primary"
+	_open_btn.tooltip_text = Strings.TIPS.closeShop if open else Strings.TIPS.openShop
 	if _day.text != t:
 		_day.text = t
 	_awards_btn.text = "Achievements %d/%d" % [state.achievements.size(), Achievements.list(sets).size()]
@@ -862,47 +941,105 @@ func _update_tutorial() -> void:
 func _update_tutorial_body() -> void:
 	var paid: bool = state.tutorial.get("bonus", false)
 	var step = Tutorial.current_step(state)
+	state["_guided"] = Tutorial.guided(state)
 	if not paid and state.tutorial.get("bonus", false):
 		_bonus_paid()
 	if step == null or _overlay.visible:
 		_tip.visible = false
+		_hl.visible = false
 		_hl_target = null
-		_hl.queue_redraw()
+		_tip_step = null
 		return
-	if _tip_id != step.id:
-		_tip_id = step.id
-		_tip_text.text = step.text
+	var go_tab := ""
+	if step.get("tab") and step.tab != _active and tab_visible(step.tab):
+		go_tab = step.tab
+	var key: String = step.id + "|" + go_tab
+	if _tip_id != key:
+		_tip_id = key
+		_tip_step = step
+		_tip_go = go_tab != ""
+		if go_tab != "":
+			_tip_title.text = step.get("title", Strings.TABS[go_tab])
+			_tip_text.text = Strings.TUTORIAL_GO % Strings.TABS[go_tab]
+		else:
+			_tip_title.text = step.get("title", "")
+			_tip_text.text = step.text
+		_tip_title.visible = _tip_title.text != ""
+		_tip_next.visible = go_tab == "" and Tutorial.is_info(step)
+		_tip_count.text = _core_count(step)
 		_tip.reset_size()
-		_tip.position = Vector2((size.x - _tip.size.x) / 2, size.y - _tip.size.y - 6)
+		_hl_target = null
+		var t := _tut_target(step, go_tab)
+		if t and _scroll.is_ancestor_of(t):
+			_scroll.ensure_control_visible(t)
 	_tip.visible = true
-	var target: Control = null
-	var sel: String = step.get("target", "")
-	var tab_sel := RegEx.create_from_string("^\\[data-tab='(\\w+)'\\]$").search(sel)
-	if step.get("tab") and step.tab != _active:
-		target = _tab_btns.get(step.tab)
-	elif tab_sel:
-		target = _tab_btns.get(tab_sel.get_string(1))
-	elif TUT_TARGETS.has(step.id):
-		var t = U.tags.get(TUT_TARGETS[step.id])
-		target = t if is_instance_valid(t) and t.is_visible_in_tree() else null
+	var target := _tut_target(step, go_tab)
 	_hl_target = target
-	_hl.queue_redraw()
+	_hl_whole = target == null and (go_tab == "" and Tutorial.is_info(step))
+	_update_highlight()
 
 
+## Step count of the guided intro, "3 / 22".
+func _core_count(step: Dictionary) -> String:
+	if not step.get("core", false):
+		return ""
+	var core: Array = Tutorial.data.steps.filter(func(st): return st.get("core", false))
+	return "%d / %d" % [core.find(step) + 1, core.size()]
+
+
+## The control a step points at: "tab:<tab>", a U.tag name, or the tab button
+## when the player has to go to another tab first.
+func _tut_target(step: Dictionary, go_tab: String) -> Control:
+	if go_tab != "":
+		return _tab_btns.get(go_tab)
+	var sel: String = str(step.get("target", "")) if step.get("target") != null else ""
+	if sel == "":
+		return null
+	if sel.begins_with("tab:"):
+		return _tab_btns.get(sel.substr(4))
+	var t = U.tags.get(sel)
+	return t if t is Control and is_instance_valid(t) and t.is_visible_in_tree() else null
+
+
+func _tutorial_next() -> void:
+	if _tip_step != null:
+		Tutorial.ack(state, _tip_step.id)
+		_tip_id = ""
+		save_game(true)
+		redraw()
+
+
+## Every frame: follow the target (layouts move), place the tip away from it.
 func _update_highlight() -> void:
-	if _hl_target and not prefs.reduceMotion:
-		_hl.queue_redraw()
-
-
-func _draw_highlight(hl: Control) -> void:
-	if hl != _hl:
+	if _hl == null or not _tip.visible:
 		return
-	if _hl_target == null or not is_instance_valid(_hl_target) or not _hl_target.is_visible_in_tree():
-		return
-	var r := _hl_target.get_global_rect().grow(2)
-	var a := 1.0 if prefs.reduceMotion else 0.55 + 0.45 * sin(Time.get_ticks_msec() / 220.0)
-	_hl.draw_rect(r, Color(Palette.c.accent, a), false, 1)
-	_hl.draw_rect(r.grow(1), Color(Palette.c.accent, a * 0.4), false, 1)
+	var t := _hl_target
+	var info: bool = _tip_next.visible
+	if t != null and is_instance_valid(t) and t.is_visible_in_tree():
+		_hl.pulse = not prefs.reduceMotion
+		# Info steps, tab changes and the guided intro hold the player to the
+		# step; later action steps (tours) only dim, so nothing can lock up.
+		var hold: bool = info or _tip_step == null or _tip_step.get("core", false) or _tip_go
+		_hl.show_hole(t.get_global_rect(), hold)
+	elif _hl_whole:
+		_hl.pulse = false
+		_hl.show_hole(Rect2(), true)
+	else:
+		# Target not on screen: no spotlight, nothing blocked.
+		_hl.visible = false
+	_tip.reset_size()
+	var w := _tip.size.x
+	var h := _tip.size.y
+	var y := (size.y - h) / 2.0
+	if _hl.visible and _hl.has_hole:
+		var r := _hl.hole
+		if r.get_center().y > size.y / 2.0:
+			y = maxf(4.0, r.position.y - h - 10.0)
+		else:
+			y = minf(size.y - h - 4.0, r.end.y + 10.0)
+	_tip.position = Vector2(roundf((size.x - w) / 2.0), roundf(y))
+	if not info and not _hl.visible:
+		_tip.position.y = size.y - h - 6
 
 
 func _bonus_paid() -> void:
@@ -1000,7 +1137,9 @@ func _import_path(path: String) -> void:
 	_clear_release_all()
 	Game.prepare(next, sets)
 	_set_state(next)
-	run_catch_up(Game.now_ms(), true, func(): if not _overlay.visible: message("Save imported."))
+	run_catch_up(Game.now_ms(), true, func():
+		_close_migrated()
+		if not _overlay.visible: message("Save imported."))
 
 
 func _set_state(s: Dictionary) -> void:
@@ -1041,6 +1180,12 @@ func run_catch_up(now: int, show_overlay: bool, after: Callable = Callable()) ->
 	# Time the game was closed (or asleep) holds back releases; a debug skip does not.
 	var offline := not _debug_skip
 	_debug_skip = false
+	if not Game.is_open(state):
+		# A closed shop waits: nothing to simulate.
+		Game.pass_closed(state, now)
+		if after.is_valid():
+			after.call()
+		return
 	var seconds: float = (now - state.lastTick) / 1000.0
 	if seconds < 1:
 		state.lastTick = now
@@ -1195,9 +1340,9 @@ func message(text: String) -> void:
 
 
 func _show_setup() -> void:
-	var title := U.label("IdleCardShop", "Head")
+	var title := U.label(Strings.WELCOME_TITLE, "Head")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_modal([title, U.gap(6), U.hbox([U.grow(), U.btn("Open the shop", func():
+	_modal([title, U.gap(4), U.wrap(Strings.WELCOME, "", 260), U.gap(6), U.hbox([U.grow(), U.btn("Start", func():
 		state.setupDone = true
 		var now := Game.now_ms()
 		state.lastTick = now
@@ -1205,7 +1350,7 @@ func _show_setup() -> void:
 		Game.tick(state, sets, 0, now)
 		close_overlay()
 		save_game()
-		redraw(true), "Primary"), U.grow()])], 180)
+		redraw(true), "Primary"), U.grow()])], 280)
 
 
 # ---------- News and awards ----------
@@ -1418,7 +1563,7 @@ func _show_list_form_body(st: Dictionary, c: Dictionary) -> void:
 		upd.call()
 	var info := U.vbox([U.label(c.name, "Head"), U.kv("Market", U.label(Fmt.money(now))), U.kv("In binder", U.label(str(have))),
 		U.hbox([U.label("Quantity", "Muted"), U.grow(), U.small("−", func(): set_n.call(_lf.n - 1)), qty,
-			U.small("+", func(): set_n.call(_lf.n + 1)), U.small("Max", func(): set_n.call(mx))]),
+			U.small("+", func(): set_n.call(_lf.n + 1)), U.small("Max", func(): set_n.call(mx), Strings.TIPS.listMax)]),
 		U.hbox([U.label("Price", "Muted"), U.grow(), off, price, U.small("Market", func():
 			_lf.price = Game.tag_price(now, 0)
 			price.text = "%.2f" % _lf.price
@@ -1587,12 +1732,38 @@ func ask_fire(e: Dictionary) -> void:
 		redraw(true))
 
 
+## Saves from before v9 start closed, once their time away is simulated.
+func _close_migrated() -> void:
+	if SaveData.closed_on_load:
+		SaveData.closed_on_load = false
+		Game.set_open(state, false)
+		save_game()
+		redraw(true)
+
+
+func toggle_shop() -> void:
+	if App.catching_up:
+		return
+	var now := Game.now_ms()
+	# Settle the time so far under the current state before switching.
+	if Game.is_open(state):
+		var dt: float = (now - state.lastTick) / 1000.0
+		if dt > 0 and dt <= LIVE_MAX_DT:
+			Game.tick(state, sets, dt, now)
+	else:
+		Game.pass_closed(state, now)
+	Game.set_open(state, not Game.is_open(state))
+	save_game()
+	redraw(true)
+
+
 func debug_skip(days: int) -> void:
 	if App.catching_up:
 		return
-	var ms := DebugTools.ms_to_next_set(state, sets, Game.now_ms()) if days < 0 else days * Market.DAY_MS
+	var ms := DebugTools.ms_to_next_set(state, sets, Game.game_now(state, Game.now_ms())) if days < 0 else days * Market.DAY_MS
 	if ms <= 0:
 		return
+	Game.set_open(state, true)
 	Game.clock_offset += ms
 	prefs_changed()
 	_debug_skip = true

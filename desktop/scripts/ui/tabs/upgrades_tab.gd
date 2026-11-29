@@ -26,4 +26,4 @@ func build() -> void:
 		else:
 			var cost := Game.upgrade_cost(k, lvl)
 			g.add_child(cost_btn(U.btn(Fmt.money(cost), func(): App.main.act(func(): return Game.buy_upgrade(App.state, k), "coin")), cost))
-	add_child(U.box([g]))
+	add_child(U.tag(U.box([g]), "upgrades-list"))
