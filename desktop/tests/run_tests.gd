@@ -201,7 +201,8 @@ func _test_ui_helpers() -> void:
 	ok(p != null and p.get_string_size("Hello", HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x > 10, "pixel font builds from the sheet")
 	for t in Palette.THEMES:
 		Palette.use(t)
-	ok(Palette.c.has("accent") and Palette.dark, "11 themes load", str(Palette.THEMES.size()))
+	ok(Palette.c.has("accent") and Palette.dark, "%d themes load" % Palette.THEMES.size())
+	ok(Strings.THEMES.all(func(t): return t[0] == "system" or Palette.THEMES.has(t[0])) and Strings.DARK_THEMES.all(func(t): return Palette.THEMES.has(t)), "every theme in Settings has colours")
 	Palette.font = null
 
 

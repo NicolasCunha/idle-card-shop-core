@@ -474,6 +474,9 @@ func _shots26() -> void:
 	if OS.get_environment("SHOT_DARK") != "":
 		prefs.theme = "dark"
 		apply_theme()
+	if OS.get_environment("SHOT_THEME") != "":
+		prefs.theme = OS.get_environment("SHOT_THEME")
+		apply_theme()
 	state.shopOpen = true
 	DebugTools.set_money(state, 2e6)
 	DebugTools.release_all(state, sets, prefs)

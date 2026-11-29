@@ -17,3 +17,8 @@ Nicolas's feedback of 2026-11-29 (with perf logs). No save change; tutorial rev 
 - Phone search: 2.8.0 copied `ui.marketQuery` back into the box on every build when the box had no focus, and a box always loses focus while the tab rebuilds. A rebuild from the price worker while typing reset the text to the last debounced query. The copy is gone (the shots set the box text directly).
 - The `+$` floater starts right after the Today value's text, not after the Cash cell.
 - `Fmt.money` above $1T: T, Qa, Qi, Sx, Sp, Oc, No, Dc, then `$1.23e45`.
+
+## 2.8.2 and 2.9.0 (2026-11-29)
+
+- 2.8.2: game icon, a gold holo card with a blue diagonal shine (Nicolas's pick). `desktop/icon.png` is the window icon (`config/icon`), `desktop/icon.ico` the Windows exe icon (`application/icon`, `modify_resources=true`; Godot 4.7 writes it without rcedit) and `config/windows_native_icon`. Only a fresh download gets the new exe icon; the auto-update replaces the game pack, not the exe.
+- 2.9.0: the download page's four palettes are game themes (`Palette.THEMES`, `Strings.THEMES`): Midnight now uses the page's navy and gold (it was blue), plus Violet (light), Holo and Sage (dark). Themes are a device preference, so no save change; no tutorial impact.

@@ -1,5 +1,8 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+2.9.0
+- New themes from the download page: Midnight (navy and gold, replaces the old blue Midnight), Violet, Holo and Sage. Settings, Theme.
+
 2.8.2
 - The game has its own icon: a gold holo card (window, taskbar and the Windows .exe).
 

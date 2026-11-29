@@ -1,5 +1,5 @@
 class_name Palette
-## The 11 colour themes of the web game (css/style.css) and the Godot Theme
+## The colour themes of the web game (css/style.css) and the Godot Theme
 ## built from them: flat pixel boxes, 1 px borders, the hand-drawn pixel font.
 
 const THEMES := {
@@ -11,7 +11,11 @@ const THEMES := {
 	"sepia": ["#ede3cf", "#f7f0e1", "#e3d5bb", "#3f3222", "#7d6a51", "#d6c4a4", "#8c6a3a", "#e8d6b4", "#fffaf0", "#56804a", "#a8523f"],
 	"mint": ["#e2f1ea", "#f4fbf7", "#d2e8dd", "#23443a", "#5c8275", "#bfdccf", "#2f9273", "#cdeee0", "#f3fffa", "#2f8a4f", "#b3544a"],
 	"forest": ["#18221b", "#202d24", "#29382d", "#e2eedf", "#9cb39f", "#34473a", "#8fbf6a", "#34502f", "#14200f", "#9fd38f", "#e8957f"],
-	"midnight": ["#141826", "#1c2233", "#252c40", "#e3e7f3", "#9aa3bd", "#323a52", "#7f9cf0", "#2d3a66", "#0f1526", "#8cc9a0", "#ee9a8c"],
+	# 2.9.0: Midnight, Violet, Holo and Sage match the download page's themes.
+	"midnight": ["#0e1120", "#171b2e", "#20263d", "#eef0fb", "#9aa3c7", "#2a3050", "#f5c451", "#3a3420", "#1a1405", "#8cc9a0", "#ee9a8c"],
+	"violet": ["#f4f3ef", "#ffffff", "#ecebe5", "#1c1b22", "#6b6878", "#dedbd2", "#6d5dfc", "#e6e2ff", "#ffffff", "#3f8a5a", "#b3544a"],
+	"holo": ["#0b0b10", "#15151d", "#1d1d28", "#f2f1f7", "#a19fb3", "#2a2a38", "#5eead4", "#1c3a3a", "#0b0b10", "#8cd9a0", "#f0979a"],
+	"sage": ["#0f1a17", "#16241f", "#1d2e27", "#ecf4ee", "#9db5a7", "#25392f", "#7ee0b5", "#1f3d31", "#0b1712", "#9fd38f", "#e8957f"],
 	"ember": ["#211614", "#2c1d1a", "#382622", "#f3e2d9", "#bd9a8c", "#4a332d", "#e8814f", "#5a3022", "#26130b", "#9bcf8a", "#f0978a"],
 }
 const KEYS := ["bg", "surface", "surface2", "text", "muted", "border", "accent", "accent_soft", "accent_text", "up", "down"]

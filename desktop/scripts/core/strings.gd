@@ -105,8 +105,9 @@ const CAMPAIGN_TEXT := {
 const THEMES := [
 	["system", "System"], ["light", "Light"], ["dark", "Dark"], ["forest", "Forest"], ["ocean", "Ocean"],
 	["lavender", "Lavender"], ["rose", "Rose"], ["sepia", "Sepia"], ["midnight", "Midnight"], ["mint", "Mint"], ["ember", "Ember"],
+	["violet", "Violet"], ["holo", "Holo"], ["sage", "Sage"],
 ]
-const DARK_THEMES := ["dark", "forest", "midnight", "ember"]
+const DARK_THEMES := ["dark", "forest", "midnight", "ember", "holo", "sage"]
 
 const SKILL_NAMES := {"buy": "Buy", "open": "Open", "price": "Price", "list": "List"}
 
