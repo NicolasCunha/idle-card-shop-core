@@ -471,6 +471,9 @@ func _shots26() -> void:
 	redraw(true)
 	await snap.call("a00-new")
 	Tutorial.skip(state)
+	if OS.get_environment("SHOT_DARK") != "":
+		prefs.theme = "dark"
+		apply_theme()
 	state.shopOpen = true
 	DebugTools.set_money(state, 2e6)
 	DebugTools.release_all(state, sets, prefs)
@@ -520,6 +523,16 @@ func _shots26() -> void:
 	close_overlay()
 	switch_tab("shop")
 	await snap.call("b08-shop-later")
+	var rt := Routines.create(state, "Long routine")
+	for e in state.staff:
+		Routines.assign(e, rt)
+	RoutineEditor.open(rt)
+	await snap.call("b09-routine")
+	close_overlay()
+	for i in 30:
+		Game._customer_visit(state, sets)
+	switch_tab("showcase")
+	await snap.call("b10-counter")
 	print("shots: ", dir)
 	get_tree().quit()
 
@@ -1113,7 +1126,7 @@ func _build_ticker() -> void:
 	_ticker.tooltip_text = Strings.TIPS.ticker
 	_ticker.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			show_news("market"))
+			switch_tab("market"))
 	U.tag(_ticker, "ticker")
 	_ticker_clip = Control.new()
 	_ticker_clip.clip_contents = true
@@ -1135,10 +1148,6 @@ func _build_ticker() -> void:
 	_ticker_clip.custom_minimum_size.y = 11
 	_shell.add_child(_ticker)
 	_ticker_text()
-
-
-func _news_text(n: Dictionary) -> String:
-	return String(n.text).replace("{card}", n.card.name)
 
 
 ## One ticker item (desktop 2.6.0): card, collection and number, then the day's
@@ -1214,22 +1223,26 @@ var _kpi_memo := {}
 
 func _build_kpis() -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Palette.box(Palette.c.surface, Palette.c.border, 1, Vector4(6, 2, 6, 2)))
-	var h := U.hbox([], 6)
+	p.add_theme_stylebox_override("panel", Palette.box(Palette.c.surface, Palette.c.border, 1, Vector4(4, 3, 4, 3)))
+	var h := U.hbox([], 4)
 	p.add_child(h)
 	U.tag(p, "kpis")
 	_kpi.clear()
+	# 2.7.0: label on top, value below, each centred in an equal share.
 	for k in [["cash", "Cash"], ["today", "Today"], ["sealed", "Sealed"], ["spares", "Spares"], ["onsale", "On sale"], ["staff", "Staff"]]:
 		var v := U.label("", "Strong")
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if k[0] == "cash":
 			_money = v
 			_money.tooltip_text = "Cash"
 			_money.mouse_filter = Control.MOUSE_FILTER_PASS
 		_kpi[k[0]] = v
-		var pair := U.hbox([U.label(k[1], "Muted", Strings.KPI_TIPS.get(k[0], "")), v], 3)
-		h.add_child(pair)
-		if k[0] != "staff":
-			h.add_child(U.grow())
+		var l := U.label(k[1], "Muted", Strings.KPI_TIPS.get(k[0], ""))
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var col := U.vbox([l, v], 1)
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(col)
 	return p
 
 
@@ -1792,7 +1805,7 @@ func show_news(open_tab := "") -> void:
 		if not seen.has(n.id):
 			upd += 1
 	_news_tab = "updates" if Game.unread_notices(state) == 0 and upd > 0 else "game"
-	if open_tab != "":
+	if open_tab in ["game", "updates"]:
 		_news_tab = open_tab
 	Game.mark_notices_read(state)
 	for n in _visible_notes():
@@ -1845,14 +1858,6 @@ func _render_news() -> void:
 				extra = rn.text if rn else ""
 			var text := " ".join([extra, n.get("detail", "")].filter(func(x): return x != null and x != ""))
 			return _note(n.text, Market.day_label(n.day, state.firstDay) if n.get("day") else "", text, u), body, has_next)
-	elif _news_tab == "market":
-		if _ticker_items.is_empty():
-			body.add_child(U.label("—", "Muted"))
-		for n in _ticker_items:
-			var own := 0
-			var cards: Dictionary = state.binder.get(n.set.id, {})
-			own = int(cards.get(n.card.id, 0))
-			body.add_child(_note(_news_text(n), Market.day_label(n.day, state.firstDay), ("%s · you own %d" % [n.set.name, own]) if own else n.set.name, false))
 	else:
 		_news_list("updates", notes, upd_unread, func(n, u):
 			var meta: String = (n.version + " · " if n.get("version") else "") + String(n.get("date", ""))
@@ -1864,9 +1869,6 @@ func _render_news() -> void:
 		U.btn("Game news" + count.call(state.inbox, game_unread), func():
 			_news_tab = "game"
 			_render_news(), "TabOn" if _news_tab == "game" else "Tab"),
-		U.btn("Market", func():
-			_news_tab = "market"
-			_render_news(), "TabOn" if _news_tab == "market" else "Tab"),
 		U.btn("Updates" + count.call(notes, upd_unread), func():
 			_news_tab = "updates"
 			_render_news(), "TabOn" if _news_tab == "updates" else "Tab")], 1)

@@ -1,6 +1,13 @@
 {
   "items": [
     {
+      "id": "2026-11-29-counter",
+      "date": "2026-11-29",
+      "version": "2.7.0",
+      "title": "Counter in two columns",
+      "text": "The Counter shows the showcase on the left and customers on the right, with each card's collection and number. Sold cards fade out after a moment. Stars in the Binder now need every card in your binder."
+    },
+    {
       "id": "2026-11-29-bento",
       "date": "2026-11-29",
       "version": "2.6.0",

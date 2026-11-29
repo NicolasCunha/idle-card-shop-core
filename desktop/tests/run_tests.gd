@@ -431,12 +431,20 @@ func _test_26() -> void:
 			if BT.in_base(tr, c):
 				seen[c.id] = 1
 		s.seen["team-rocket"] = seen
-		ok(BT.star_text(BT.stars(s, tr)) == "☆", "base set only: outline star")
+		ok(BT.star_text(BT.stars(s, tr)) == "", "seen is not enough for a star")
+		var have := {}
 		for c in tr.cards:
-			seen[c.id] = 1
-		ok(BT.star_text(BT.stars(s, tr)) == "★", "every card: filled star")
+			if BT.in_base(tr, c):
+				have[c.id] = 1
+		s.binder["team-rocket"] = have
+		ok(BT.star_text(BT.stars(s, tr)) == "☆", "base set in the binder: outline star")
+		for c in tr.cards:
+			have[c.id] = 1
+		ok(BT.star_text(BT.stars(s, tr)) == "★", "every card in the binder: filled star")
+		have[secret[0].id] = 0
+		ok(BT.star_text(BT.stars(s, tr)) == "☆", "selling a secret takes the filled star away")
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
-	ok(int(Tutorial.data.revision) == 17, "tutorial rev 17")
+	ok(int(Tutorial.data.revision) == 18, "tutorial rev 18")
 	var m := Game.new_state(sets, data.order, 1795800001000)
 	m.setupDone = true
 	m.tutorial = {"rev": 16, "done": Tutorial.data.steps.filter(func(x): return int(x.get("rev", 0)) < 17).map(func(x): return x.id), "skipped": false, "bonus": true}

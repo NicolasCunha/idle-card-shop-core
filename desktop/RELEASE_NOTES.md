@@ -1,5 +1,16 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+2.7.0
+- The column is centred with room on both sides, as in the mock.
+- Numbers bar: taller, label on top and value below, each centred.
+- Shop: step cards narrower with one action per row, wider Pending.
+- Button and tab text centred.
+- Binder: the yellow star sits in the collection list and counts only cards in your binder; selling one takes it away.
+- Routine editor fits the window; Delete and Done always show.
+- Phone and Back room: the collection list sits in its own card.
+- Counter: Showcase on the left, Customers on the right with each card's collection and number. A card that sells shows Sold, fades and leaves after 3 seconds.
+- News: the Market tab is gone (the ticker shows the market). Clicking the ticker opens the Phone.
+
 2.6.0
 - One centred column: your numbers (cash, today, sealed, spares, on sale, staff) above the shop floor, and the places on the panel they open.
 - Shop: the four step cards line up, a faint >>> shows the flow, each step shows only its staff count (click it for the list), Pending lists what waits on you, Recent scrolls in its own box.

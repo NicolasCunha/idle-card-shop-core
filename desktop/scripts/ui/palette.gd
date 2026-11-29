@@ -83,6 +83,28 @@ static func pixel_font() -> FontFile:
 	return f
 
 
+## Yellow star icons for the Binder collection picker (2.7.0): filled for a
+## master set, outline for a base set. Drawn from the font's ★ and ☆.
+const STAR_ROWS := {
+	true: ["..#..", "..#..", "#####", ".###.", ".###.", ".#.#.", "#...#"],
+	false: ["..#..", ".#.#.", "##.##", "#...#", ".#.#.", ".#.#.", "#...#"],
+}
+static var _stars := {}
+
+
+static func star_icon(filled: bool) -> ImageTexture:
+	if _stars.has(filled):
+		return _stars[filled]
+	var rows: Array = STAR_ROWS[filled]
+	var img := Image.create_empty(5, 7, false, Image.FORMAT_RGBA8)
+	for y in rows.size():
+		for x in 5:
+			if rows[y][x] == "#":
+				img.set_pixel(x, y, Color("#e0b030"))
+	_stars[filled] = ImageTexture.create_from_image(img)
+	return _stars[filled]
+
+
 ## A transparent icon: holds the place of an unticked mark (a
 ## PlaceholderTexture2D draws a magenta pixel).
 static func blank(w: int, h: int) -> ImageTexture:
@@ -111,10 +133,14 @@ static func empty(pad := 0) -> StyleBoxEmpty:
 
 
 static func _button(t: Theme, type: String, bg: Color, fg: Color, hover: Color, edge: Color, pad: Vector4) -> void:
+	# 2.7.0: the pixel font's 2 px of descent sit under the caps, so one pixel
+	# moves from the bottom pad to the top and the text looks centred.
+	if pad.w >= 1:
+		pad = Vector4(pad.x, pad.y + 1, pad.z, pad.w - 1)
 	t.set_stylebox("normal", type, box(bg, edge, 1, pad, 2))
 	t.set_stylebox("hover", type, box(hover, edge, 1, pad, 2))
-	t.set_stylebox("pressed", type, box(hover.darkened(0.06), edge, 1, Vector4(pad.x, pad.y + 1, pad.z, pad.w - 1), 1))
-	t.set_stylebox("hover_pressed", type, box(hover.darkened(0.06), edge, 1, Vector4(pad.x, pad.y + 1, pad.z, pad.w - 1), 1))
+	t.set_stylebox("pressed", type, box(hover.darkened(0.06), edge, 1, Vector4(pad.x, pad.y + (1 if pad.w >= 1 else 0), pad.z, maxf(0, pad.w - 1)), 1))
+	t.set_stylebox("hover_pressed", type, box(hover.darkened(0.06), edge, 1, Vector4(pad.x, pad.y + (1 if pad.w >= 1 else 0), pad.z, maxf(0, pad.w - 1)), 1))
 	t.set_stylebox("disabled", type, box(c.surface, c.border, 1, pad, 1))
 	var focus := box(Color(0, 0, 0, 0), c.accent, 1, pad)
 	focus.draw_center = false
@@ -142,15 +168,15 @@ static func build_theme() -> Theme:
 	t.set_type_variation("Danger", "Button")
 	_button(t, "Danger", c.danger, c.accent_text if not dark else c.bg, c.danger.lightened(0.1), c.danger.darkened(0.3), pad)
 	t.set_type_variation("Small", "Button")
-	_button(t, "Small", c.surface2, c.text, c.accent_soft, edge, Vector4(3, 1, 3, 1))
+	_button(t, "Small", c.surface2, c.text, c.accent_soft, edge, Vector4(3, 1, 3, 2))
 	# 2.6.0: lit segment, and list + detail rows.
 	t.set_type_variation("SmallOn", "Button")
-	_button(t, "SmallOn", c.accent_soft, c.text, c.accent_soft, c.accent, Vector4(3, 1, 3, 1))
+	_button(t, "SmallOn", c.accent_soft, c.text, c.accent_soft, c.accent, Vector4(3, 1, 3, 2))
 	t.set_type_variation("Pick", "Button")
-	_button(t, "Pick", c.surface, c.text, c.surface2, c.surface, Vector4(3, 1, 3, 1))
-	t.set_stylebox("normal", "Pick", box(c.surface, c.surface, 0, Vector4(3, 1, 3, 1)))
+	_button(t, "Pick", c.surface, c.text, c.surface2, c.surface, Vector4(3, 1, 3, 2))
+	t.set_stylebox("normal", "Pick", box(c.surface, c.surface, 0, Vector4(3, 2, 3, 1)))
 	t.set_type_variation("PickOn", "Button")
-	_button(t, "PickOn", c.accent_soft, c.text, c.accent_soft, c.accent, Vector4(3, 1, 3, 1))
+	_button(t, "PickOn", c.accent_soft, c.text, c.accent_soft, c.accent, Vector4(3, 1, 3, 2))
 	t.set_type_variation("Link", "Button")
 	for k in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		t.set_stylebox(k, "Link", empty(1))
@@ -160,13 +186,13 @@ static func build_theme() -> Theme:
 	t.set_color("font_disabled_color", "Link", c.muted)
 	# Tabs: flat until active.
 	t.set_type_variation("Tab", "Button")
-	_button(t, "Tab", c.bg, c.muted, c.surface2, c.bg, Vector4(4, 2, 4, 2))
-	t.set_stylebox("normal", "Tab", box(c.bg, c.bg, 0, Vector4(4, 2, 4, 3)))
+	_button(t, "Tab", c.bg, c.muted, c.surface2, c.bg, Vector4(4, 3, 4, 2))
+	t.set_stylebox("normal", "Tab", box(c.bg, c.bg, 0, Vector4(4, 4, 4, 1)))
 	t.set_color("font_color", "Tab", c.muted)
 	t.set_color("font_hover_color", "Tab", c.text)
 	t.set_type_variation("TabOn", "Button")
-	_button(t, "TabOn", c.surface, c.text, c.surface, c.border, Vector4(4, 2, 4, 2))
-	var on := box(c.surface, c.border, 1, Vector4(4, 2, 4, 3), 0)
+	_button(t, "TabOn", c.surface, c.text, c.surface, c.border, Vector4(4, 3, 4, 2))
+	var on := box(c.surface, c.border, 1, Vector4(4, 4, 4, 1), 0)
 	t.set_stylebox("normal", "TabOn", on)
 	t.set_stylebox("hover", "TabOn", on)
 

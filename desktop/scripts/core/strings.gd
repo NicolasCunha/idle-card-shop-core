@@ -137,7 +137,7 @@ const TIPS := {
 	"spares": "Binder copies beyond the ones you keep.",
 	"counter": "Go to the Counter.",
 	"help": "About this screen",
-	"ticker": "Today's card news. Click for the full list.",
+	"ticker": "Today's biggest card price moves. Click for the Phone.",
 	"board": "News board",
 	"routine": "Steps run top to bottom, then start again. A step that can't run is skipped.",
 	"routinePick": "Jobs, or a routine for this employee.",

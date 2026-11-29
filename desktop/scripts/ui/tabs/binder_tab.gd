@@ -12,6 +12,7 @@ const MAX_PER_SET := 60
 
 func _init() -> void:
 	super()
+	refresh_ms = 500
 	search = LineEdit.new()
 	search.placeholder_text = "Search"
 	search.tooltip_text = Strings.TIPS.binderSearch
@@ -33,8 +34,21 @@ func sig() -> String:
 	App.ui.binderSet = App.released_or(App.ui.binderSet)
 	var st: Dictionary = App.sets[App.ui.binderSet]
 	var q: String = App.ui.binderQuery
-	return "%s|%d|%d|%s|%s|%s" % [App.ui.binderSet, Game.collection_progress(App.state, st).seen, App.lock_sig(), q, App.ui.binderRarity,
-		_seen_total() if q != "" else 0]
+	return "%s|%d|%d|%s|%s|%s|%s" % [App.ui.binderSet, Game.collection_progress(App.state, st).seen, App.lock_sig(), q, App.ui.binderRarity,
+		_seen_total() if q != "" else 0, _star_sig()]
+
+
+## Every collection's star, so the picker and the stars follow sales; worked
+## out again only when the binder changes.
+var _star_memo := {"v": -1, "s": ""}
+
+
+func _star_sig() -> String:
+	var v: int = App.state.get("_binderVer", 0)
+	if _star_memo.v != v:
+		_star_memo.v = v
+		_star_memo.s = "".join(App.released().map(func(id): return star_text(stars(App.state, App.sets[id])) + ","))
+	return _star_memo.s
 
 
 func _seen_total() -> int:
@@ -70,35 +84,52 @@ static func in_base(st: Dictionary, c: Dictionary) -> bool:
 	return parts.size() == 2 and parts[0].is_valid_int() and int(parts[0]) <= x and int(parts[1]) == x
 
 
-## {found, total, base_found, base_total} counted on cards seen.
+## {found, total, bf, bt}: cards found (seen) for the progress line, and
+## owned / base owned for the stars. A set counts only while every card is in
+## the binder (Nicolas, 2026-11-29): selling one takes the star away.
 static func stars(state: Dictionary, st: Dictionary) -> Dictionary:
 	var seen: Dictionary = state.seen.get(st.id, {})
-	var r := {"found": 0, "total": st.cards.size(), "bf": 0, "bt": 0}
+	var have: Dictionary = state.binder.get(st.id, {})
+	var r := {"found": 0, "total": st.cards.size(), "bf": 0, "bt": 0, "owned": 0}
 	for c in st.cards:
 		var b := in_base(st, c)
-		var s: bool = JS.truthy(seen.get(c.id))
+		var o: bool = JS.num(have.get(c.id)) > 0
 		if b:
 			r.bt += 1
-			if s:
+			if o:
 				r.bf += 1
-		if s:
+		if o:
+			r.owned += 1
+		if JS.truthy(seen.get(c.id)):
 			r.found += 1
 	return r
 
 
 static func star_text(r: Dictionary) -> String:
-	if r.total and r.found >= r.total:
+	if r.total and r.owned >= r.total:
 		return "★"
 	if r.bt and r.bf >= r.bt:
 		return "☆"
 	return ""
 
 
-func _star(r: Dictionary) -> Label:
+## Puts the star icon on each collection of a picker.
+static func star_items(o: OptionButton) -> void:
+	for i in o.item_count:
+		var t := star_text(stars(App.state, App.sets[o.get_item_metadata(i)]))
+		if t != "":
+			o.set_item_icon(i, Palette.star_icon(t == "★"))
+
+
+func _star(r: Dictionary) -> Control:
 	var t := star_text(r)
-	var l := U.label(t, "", Strings.TIPS.masterSet if t == "★" else Strings.TIPS.baseSet)
-	l.add_theme_color_override("font_color", Color("#e0b030"))
-	return l
+	if t == "":
+		return U.gap(0)
+	var tr := TextureRect.new()
+	tr.texture = Palette.star_icon(t == "★")
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	tr.tooltip_text = Strings.TIPS.masterSet if t == "★" else Strings.TIPS.baseSet
+	return tr
 
 
 func build() -> void:
@@ -118,17 +149,16 @@ func build() -> void:
 			break
 	var head := U.hbox([search], 4)
 	if App.released().size() > 1:
-		var items: Array = App.released().map(func(id):
-			var t := star_text(stars(App.state, App.sets[id]))
-			return [id, App.sets[id].name + (" " + t if t != "" else "")])
-		head.add_child(U.option(items, st.id, func(v):
+		var o := U.option(App.set_items(), st.id, func(v):
 			App.ui.binderSet = v
 			App.ui.binderRarity = ""
-			App.main.redraw(true)))
+			App.main.redraw(true))
+		star_items(o)
+		head.add_child(o)
 	else:
 		head.add_child(U.label(st.name, "Head"))
+		head.add_child(_star(stars(App.state, st)))
 	var sr := stars(App.state, st)
-	head.add_child(_star(sr))
 	head.add_child(U.grow())
 	var txt := ""
 	if bonus:
@@ -141,10 +171,13 @@ func build() -> void:
 	bar.value = prog.frac
 	bar.tooltip_text = Strings.TIPS.binderBar
 	bar.mouse_filter = Control.MOUSE_FILTER_PASS
-	var found := "Found %d / %d" % [sr.found, sr.total]
-	if sr.bt and sr.bt < sr.total:
-		found += " · base %d / %d" % [sr.bf, sr.bt]
-	add_child(U.tag(U.hbox([bar, U.label(found)]), "binder-progress"))
+	var found := live_text(U.label(""), func():
+		var r := stars(App.state, st)
+		var t := "Found %d / %d · in binder %d" % [r.found, r.total, r.owned]
+		if r.bt and r.bt < r.total:
+			t += " · base %d / %d" % [r.bf, r.bt]
+		return t)
+	add_child(U.tag(U.hbox([bar, found]), "binder-progress"))
 	add_child(U.tag(_rarity_row(st), "binder-rarity"))
 	var r: String = App.ui.binderRarity
 	var grid := _grid(st, st.cards.filter(func(c): return r == "" or c.rarity == r))

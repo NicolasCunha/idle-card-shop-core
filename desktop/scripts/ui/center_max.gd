@@ -3,7 +3,7 @@ extends Container
 ## Centres its children at most `max_w` wide (desktop 2.6.0): on a wide
 ## window the game keeps one column instead of stretching edge to edge.
 
-var max_w := 960
+var max_w := 720
 var pad := 6
 
 

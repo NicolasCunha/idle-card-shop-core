@@ -241,9 +241,13 @@ func build() -> void:
 	# List + detail: collections in release order.
 	var md := U.hbox([], 4)
 	add_child(md)
+	# 2.7.0: the collection list sits in its own card, as in the mock.
+	var lbox := U.box([U.label("Collections", "Head")])
+	lbox.custom_minimum_size.x = 140
+	lbox.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	md.add_child(lbox)
 	var list := U.vbox([], 0)
-	list.custom_minimum_size.x = 132
-	md.add_child(list)
+	U.inner(lbox).add_child(list)
 	for id in rel:
 		var sid: String = id
 		list.add_child(U.pick("%02d %s" % [App.order.find(sid) + 1, App.sets[sid].name], "", sel == sid, func():

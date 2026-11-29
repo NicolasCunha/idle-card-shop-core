@@ -82,7 +82,7 @@ static func _on_step_s(e: Dictionary, task: String) -> bool:
 ## a big number, a fixed-height info block and controls block so the four
 ## cards line up, then the staff row at the bottom.
 const INFO_H := 42
-const CTRL_H := 30
+const CTRL_H := 66
 
 
 func _stage(title: String, tag: String, big: Control, info: Array, ctrls: Array, task: String, flow := true) -> PanelContainer:
@@ -126,17 +126,12 @@ func _big(value: Label, unit: String, tip := "") -> HBoxContainer:
 	return h
 
 
-## Two buttons per row, so a narrow card still lines up.
+## One button per row, full width (2.7.0: the cards stack their actions).
 func _pairs(btns: Array) -> VBoxContainer:
 	var v := U.vbox([], 2)
-	var i := 0
-	while i < btns.size():
-		var row := U.hbox([], 2)
-		for b in btns.slice(i, i + 2):
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			row.add_child(b)
-		v.add_child(row)
-		i += 2
+	for b in btns:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(b)
 	return v
 
 
@@ -158,9 +153,14 @@ func build() -> void:
 	# Distributor
 	var info: Array = []
 	if App.released().size() > 1:
-		info.append(U.tag(U.option(App.set_items(), sid, func(v):
+		var pick := U.option(App.set_items(), sid, func(v):
 			App.ui.shopSet = v
-			App.main.redraw(true), ""), "shop-set"))
+			App.main.redraw(true), "")
+		# long names would widen the first card: clip them
+		pick.fit_to_longest_item = false
+		pick.clip_text = true
+		pick.custom_minimum_size.x = 40
+		info.append(U.tag(pick, "shop-set"))
 	var fields := U.vbox([], 0)
 	U.tag(fields, "buy-fields")
 	info.append(fields)
@@ -281,7 +281,7 @@ func build() -> void:
 	# Pending: what waits on the player, each with the button that does it.
 	var pend := U.box([U.label("Pending", "Head", Strings.TIPS.pending)])
 	U.tag(pend, "pending")
-	pend.custom_minimum_size.x = 104
+	pend.custom_minimum_size.x = 150
 	pend.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var pv := U.vbox([], 4)
 	U.inner(pend).add_child(pv)

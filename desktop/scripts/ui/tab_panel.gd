@@ -68,6 +68,7 @@ func live_text(l: Label, f: Callable) -> Label:
 		var t := str(f.call())
 		if l.text != t:
 			l.text = t)
+	l.text = str(f.call()) # filled at once, not only on the next refresh
 	return l
 
 

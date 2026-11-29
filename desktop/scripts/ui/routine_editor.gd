@@ -35,7 +35,7 @@ static func _render_body(scroll_at: int) -> void:
 	name.max_length = Routines.NAME_MAX
 	var staff: Array = Routines.staff_on(s, r).map(func(e): return e.name)
 	var head := U.hbox([U.label("Routine", "Head", Strings.TIPS.routine), name, U.grow(),
-		U.label(", ".join(staff) if staff.size() else "no staff", "Muted"),
+		U.label("%d staff" % staff.size() if staff.size() else "no staff", "Muted", ", ".join(staff)),
 		U.small("Delete", func(): App.main.confirm_box("Delete %s?" % r.name, "Delete", func():
 			Routines.remove(s, r)
 			App.main.redraw(true)))])
@@ -47,7 +47,9 @@ static func _render_body(scroll_at: int) -> void:
 		body.add_child(U.label("no steps", "Muted"))
 	var add := _add_menu(r, -1, "Add step")
 	var foot := U.hbox([add, U.grow(), U.btn("Done", func(): App.main.close_overlay(), "Primary")])
-	var box: PanelContainer = App.main._scroll_modal([head], body, [foot], W)
+	# never wider than the window (2.7.0: Delete and Done were cut off)
+	var w := mini(W, int(App.main.size.x) - 28)
+	var box: PanelContainer = App.main._scroll_modal([head], body, [foot], w)
 	_scroll = box.find_children("*", "ScrollContainer", true, false)[0]
 	_scroll.set_deferred("scroll_vertical", scroll_at)
 

@@ -1,5 +1,5 @@
 {
- "revision": 17,
+ "revision": 18,
  "steps": [
   {
    "id": "shop-tab",
@@ -138,7 +138,7 @@
   {
    "id": "showcase-list",
    "title": "Counter",
-   "text": "Every card for sale: your tag, today's market price and how they compare. ▼ cheap, ● fair, ▲ pricey.",
+   "text": "Every card for sale, your tag and what customers think of it: ▼ cheap, ● fair, ▲ pricey. A card that sells shows Sold, then leaves the list.",
    "target": "showcase-table",
    "tab": "showcase",
    "next": true,
@@ -147,7 +147,7 @@
   {
    "id": "showcase-customers",
    "title": "Counter",
-   "text": "What each customer thought of a tag, and if they bought. Use it to set better prices.",
+   "text": "Each customer, the card they looked at with its collection and number, and if they bought. Use it to set better prices.",
    "target": "customers",
    "tab": "showcase",
    "next": true,
@@ -409,12 +409,12 @@
   {
    "id": "ticker",
    "title": "Card news",
-   "text": "The day's biggest card price moves run along the bottom: green up, red down. Click it for the card news.",
+   "text": "The day's biggest card price moves run along the bottom: green up, red down. Click it for the Phone.",
    "target": "ticker",
    "tour": "market",
    "when": "visited:market",
    "next": true,
-   "rev": 17
+   "rev": 18
   },
   {
    "id": "market-cards",
@@ -533,12 +533,12 @@
   {
    "id": "binder-tools",
    "title": "Binder",
-   "text": "Search every collection by name, collection or number, or show one rarity. ★ is a full set, ☆ every card up to the set's number. Click a big card for full size.",
+   "text": "Search every collection by name, collection or number, or show one rarity. A filled star in the list is a full set in your binder, an outline star every card up to the set's number. Click a big card for full size.",
    "target": "binder-rarity",
    "tab": "binder",
    "when": "visited:binder",
    "next": true,
-   "rev": 17
+   "rev": 18
   }
  ]
 }
