@@ -444,7 +444,7 @@ func _test_26() -> void:
 		have[secret[0].id] = 0
 		ok(BT.star_text(BT.stars(s, tr)) == "☆", "selling a secret takes the filled star away")
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
-	ok(int(Tutorial.data.revision) == 18, "tutorial rev 18")
+	ok(int(Tutorial.data.revision) == 19, "tutorial rev 19")
 	var m := Game.new_state(sets, data.order, 1795800001000)
 	m.setupDone = true
 	m.tutorial = {"rev": 16, "done": Tutorial.data.steps.filter(func(x): return int(x.get("rev", 0)) < 17).map(func(x): return x.id), "skipped": false, "bonus": true}

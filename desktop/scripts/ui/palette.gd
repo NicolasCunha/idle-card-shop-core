@@ -83,24 +83,40 @@ static func pixel_font() -> FontFile:
 	return f
 
 
-## Yellow star icons for the Binder collection picker (2.7.0): filled for a
-## master set, outline for a base set. Drawn from the font's ★ and ☆.
-const STAR_ROWS := {
-	true: ["..#..", "..#..", "#####", ".###.", ".###.", ".#.#.", "#...#"],
-	false: ["..#..", ".#.#.", "##.##", "#...#", ".#.#.", ".#.#.", "#...#"],
-}
+## Star icons for the Binder collection picker (2.7.1): a 9x9 pixel star,
+## filled yellow with a dark rim for a master set, the rim alone in yellow for
+## a base set.
+const STAR_MASK := [
+	"....#....",
+	"...###...",
+	"...###...",
+	"#########",
+	".#######.",
+	"..#####..",
+	"..#####..",
+	".###.###.",
+	".##...##.",
+]
 static var _stars := {}
 
 
 static func star_icon(filled: bool) -> ImageTexture:
 	if _stars.has(filled):
 		return _stars[filled]
-	var rows: Array = STAR_ROWS[filled]
-	var img := Image.create_empty(5, 7, false, Image.FORMAT_RGBA8)
-	for y in rows.size():
-		for x in 5:
-			if rows[y][x] == "#":
-				img.set_pixel(x, y, Color("#e0b030"))
+	var img := Image.create_empty(9, 9, false, Image.FORMAT_RGBA8)
+	var on := func(x: int, y: int) -> bool:
+		return x >= 0 and y >= 0 and x < 9 and y < 9 and STAR_MASK[y][x] == "#"
+	var gold := Color("#f0c040")
+	var rim := Color("#a87418")
+	for y in 9:
+		for x in 9:
+			if not on.call(x, y):
+				continue
+			var edge: bool = not (on.call(x - 1, y) and on.call(x + 1, y) and on.call(x, y - 1) and on.call(x, y + 1))
+			if filled:
+				img.set_pixel(x, y, rim if edge else gold)
+			elif edge:
+				img.set_pixel(x, y, gold)
 	_stars[filled] = ImageTexture.create_from_image(img)
 	return _stars[filled]
 

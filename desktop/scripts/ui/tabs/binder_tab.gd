@@ -117,8 +117,7 @@ static func star_text(r: Dictionary) -> String:
 static func star_items(o: OptionButton) -> void:
 	for i in o.item_count:
 		var t := star_text(stars(App.state, App.sets[o.get_item_metadata(i)]))
-		if t != "":
-			o.set_item_icon(i, Palette.star_icon(t == "★"))
+		o.set_item_icon(i, Palette.star_icon(t == "★") if t != "" else Palette.blank(9, 9))
 
 
 func _star(r: Dictionary) -> Control:

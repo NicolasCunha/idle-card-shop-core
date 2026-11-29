@@ -50,8 +50,10 @@ func _ready() -> void:
 	hint = Label.new()
 	hint.add_theme_color_override("font_color", Color(0.94, 0.89, 0.81, 0.7))
 	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	hint.position.y -= 14
-	hint.text = cset.name
+	hint.text = cset.name + (" · " + Strings.OPEN_HINT_PACK if Tutorial.guided(App.state) else "")
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(hint)
 	_show_pack()
@@ -143,7 +145,7 @@ func _tear() -> void:
 		cards[0].scale = Vector2(0.9, 0.9)
 		create_tween().tween_property(cards[0], "scale", Vector2.ONE, 0.15)
 	phase = "stack"
-	hint.text = "%d / %d" % [1, cards.size()]
+	hint.text = "%d / %d" % [1, cards.size()] + _guide()
 
 
 func _advance() -> void:
@@ -164,7 +166,7 @@ func _advance() -> void:
 		tw.tween_property(top, "modulate:a", 0.0, 0.22)
 		tw.chain().tween_callback(top.queue_free)
 	idx += 1
-	hint.text = "%d / %d" % [idx + 1, cards.size()]
+	hint.text = "%d / %d" % [idx + 1, cards.size()] + _guide()
 	var cur: CardView = cards[idx]
 	var tier := GameData.celebration(cset, result[idx].card)
 	if tier == "highlight":
@@ -194,3 +196,13 @@ func _summary() -> void:
 	done = true
 	App.main.sfx("click")
 	finished.emit()
+
+
+## During the guided intro: what to click, and what the rarity letters mean.
+func _guide() -> String:
+	if not Tutorial.guided(App.state):
+		return ""
+	var parts: Array = []
+	for k in cset.rarities:
+		parts.append("%s %s" % [cset.rarities[k].short, String(cset.rarities[k].name).to_lower()])
+	return " · " + Strings.OPEN_HINT_CARD + "\n" + ", ".join(parts)

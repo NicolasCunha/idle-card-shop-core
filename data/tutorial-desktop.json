@@ -1,5 +1,5 @@
 {
- "revision": 18,
+ "revision": 19,
  "steps": [
   {
    "id": "shop-tab",
@@ -13,7 +13,7 @@
   {
    "id": "shop-steps",
    "title": "Shop",
-   "text": "The four steps of the shop: buy, open, put on sale, sell. The count at the bottom of a step is its staff.",
+   "text": "The four steps of the shop: buy sealed boosters from the distributor, open them for cards, put your spare cards on sale, and customers buy them at the counter. The count at the bottom of a step is its staff.",
    "target": "loop",
    "tab": "shop",
    "next": true,
@@ -93,8 +93,17 @@
   {
    "id": "binder-cards",
    "title": "Binder",
-   "text": "Each card you own shows its copies. ??? is a card you have not found yet. Click a card to see it up close or list copies at your own price.",
+   "text": "Each card you own shows its copies. ??? is a card you have not found yet. Click a card to see it up close or list copies at your own price, then click the big card for full size.",
    "target": "binder-grid",
+   "tab": "binder",
+   "next": true,
+   "core": true
+  },
+  {
+   "id": "rarity-letters",
+   "title": "Rarity",
+   "text": "The letter on each card is its rarity: C common, U uncommon, R rare, H holo rare. Rarer cards are worth more. Show one rarity here.",
+   "target": "binder-rarity",
    "tab": "binder",
    "next": true,
    "core": true

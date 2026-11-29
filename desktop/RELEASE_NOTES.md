@@ -1,5 +1,11 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+2.7.1
+- Binder: a drawn pixel star, centred on the collection name (filled for a full set, outline for the base set).
+- Tutorial: Next works again after opening News or a card.
+- Tutorial: the highlight stays on its control while a list scrolls.
+- Tutorial: clearer shop step, click hints while opening a booster, what C / U / R / H mean, and the full-size card view.
+
 2.7.0
 - The column is centred with room on both sides, as in the mock.
 - Numbers bar: taller, label on top and value below, each centred.

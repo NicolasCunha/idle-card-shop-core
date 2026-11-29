@@ -603,7 +603,14 @@ func _tutorial_shots() -> void:
 			switch_tab(step.tab)
 			continue
 		if Tutorial.is_info(step):
-			_tutorial_next()
+			# open and close an overlay first: Next must still work (2.7.1)
+			show_news()
+			close_overlay()
+			_update_tutorial()
+			_tip_next.pressed.emit()
+			if Tutorial.current_step(state) != null and Tutorial.current_step(state).id == step.id:
+				print("TUTORIAL STUCK at ", step.id)
+				_tutorial_next()
 			continue
 		match str(step.done):
 			"boostersBought": act_buy(sets[order[0]], 1)
@@ -1369,6 +1376,9 @@ func _update_tutorial_body() -> void:
 		_hl.visible = false
 		_hl_target = null
 		_tip_step = null
+		# 2.7.1: forget the shown step too, so it is set up again (with its
+		# Next button wired to it) when the overlay closes.
+		_tip_id = ""
 		return
 	var go_tab := ""
 	if step.get("tab") and step.tab != _active and tab_visible(step.tab):
@@ -1440,7 +1450,12 @@ func _update_highlight() -> void:
 		# Info steps, tab changes and the guided intro hold the player to the
 		# step; later action steps (tours) only dim, so nothing can lock up.
 		var hold: bool = info or _tip_step == null or _tip_step.get("core", false) or _tip_go
-		_hl.show_hole(t.get_global_rect(), hold)
+		var r := t.get_global_rect()
+		# A target inside the scrolling panel is cut to the visible part, so
+		# the spotlight stays right while the player scrolls (2.7.1).
+		if _scroll.is_ancestor_of(t):
+			r = r.intersection(_scroll.get_global_rect())
+		_hl.show_hole(r, hold)
 	elif _hl_whole:
 		_hl.pulse = false
 		_hl.show_hole(Rect2(), true)

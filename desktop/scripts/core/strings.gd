@@ -50,6 +50,9 @@ const PLACES := [
 	{"id": "office", "name": "Office", "tabs": ["finances", "upgrades", "marketing"]},
 	{"id": "settings", "name": "Settings", "tabs": ["settings"]},
 ]
+## Booster opening hints during the guided intro (2.7.1).
+const OPEN_HINT_PACK := "click the pack to open it"
+const OPEN_HINT_CARD := "click for the next card"
 ## KPI strip above the floor (desktop 2.6.0).
 const KPI_TIPS := {
 	"today": "Income today.",
