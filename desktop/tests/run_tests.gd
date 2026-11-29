@@ -1,0 +1,475 @@
+extends SceneTree
+## Headless test runner: godot --headless --path desktop --script res://tests/run_tests.gd
+## Exits with code 0 when every check passes, 1 otherwise.
+
+var _passed := 0
+var _failed := 0
+
+
+func ok(cond: bool, name: String, detail: String = "") -> void:
+	if cond:
+		_passed += 1
+		print("ok    %s  %s" % [name, detail])
+	else:
+		_failed += 1
+		printerr("FAIL  %s  %s" % [name, detail])
+
+
+func _initialize() -> void:
+	_test_project_settings()
+	_test_main_scene()
+	_test_collections()
+	_test_market()
+	_test_golden_sim()
+	_test_ui_helpers()
+	_test_foil()
+	_test_routines()
+	_test_v8()
+	_test_v9()
+	_test_26()
+	print("%d passed, %d failed" % [_passed, _failed])
+	quit(1 if _failed > 0 else 0)
+
+
+func _test_project_settings() -> void:
+	ok(ProjectSettings.get_setting("display/window/size/viewport_width") == 640, "base width 640")
+	ok(ProjectSettings.get_setting("display/window/size/viewport_height") == 360, "base height 360")
+	ok(ProjectSettings.get_setting("display/window/stretch/mode") == "disabled", "stretch done by PixelScale")
+	var fits := {Vector2i(800, 600): 1, Vector2i(1024, 768): 1, Vector2i(1280, 720): 2, Vector2i(1440, 900): 2, Vector2i(1920, 1032): 2,
+		Vector2i(1920, 1080): 3, Vector2i(2560, 1440): 4, Vector2i(1366, 768): 2, Vector2i(500, 300): 1}
+	for sz in fits:
+		ok(PixelScale.factor_for(sz) == fits[sz], "whole-step zoom %s" % sz, str(PixelScale.factor_for(sz)))
+	ok(ProjectSettings.get_setting("rendering/textures/canvas_textures/default_texture_filter") == 0, "nearest filter")
+	ok(ProjectSettings.get_setting("application/config/version") == SaveData.GAME_VERSION, "project version matches the save's game version",
+		"%s vs %s" % [ProjectSettings.get_setting("application/config/version"), SaveData.GAME_VERSION])
+
+
+func _test_main_scene() -> void:
+	ok(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/boot.tscn", "launcher is the first scene")
+	ok(load("res://scenes/boot.tscn") is PackedScene, "launcher scene loads")
+	ok(load("res://scripts/boot.gd").get_script_constant_map().has("API"), "launcher script compiles")
+	var path := "res://scenes/main.tscn"
+	var packed := load(path) as PackedScene
+	ok(packed != null, "main scene loads", path)
+	if packed:
+		var node := packed.instantiate()
+		ok(node is Control, "main scene root is a Control")
+		ok(node.get_node_or_null("Background") is ColorRect, "background present")
+		node.free()
+
+
+var _data := {}
+
+
+func _test_collections() -> void:
+	_data = GameData.load_collections()
+	var ref = GameData.read_json("res://tests/ref/market_ref.json")
+	ok(ref is Dictionary, "reference file loads")
+	if not ref is Dictionary:
+		return
+	ok(_data.order.size() == int(ref.collections), "every collection loads", "%d of %d" % [_data.order.size(), int(ref.collections)])
+	var count := 0
+	var bad := 0
+	for id in _data.order:
+		for card in _data.sets[id].cards:
+			count += 1
+			var want = ref["values"].get("%s:%s" % [id, card.id])
+			if want == null or not _close(card.value, want):
+				bad += 1
+				if bad <= 3:
+					printerr("  value %s:%s = %s, JS %s" % [id, card.id, card.value, want])
+	ok(count == int(ref.cards), "every card loads", "%d of %d" % [count, int(ref.cards)])
+	ok(bad == 0, "card values match JS (reprints included)", "%d differ" % bad)
+	var a: Dictionary = _data.sets[_data.order[0]]
+	ok(a.release_index == 0 and a.prev == null and a.next_id == _data.order[1], "release order linked")
+	_ref = ref
+
+
+var _ref := {}
+
+
+func _close(a: float, b: float) -> bool:
+	return absf(a - b) <= 1e-11 * maxf(1.0, absf(b))
+
+
+func _test_market() -> void:
+	if _ref.is_empty():
+		return
+	var bad_rand := 0
+	for r in _ref.rands:
+		Market.set_seed(r.seed)
+		var parts := []
+		for p in r.parts:
+			parts.append(int(p) if p is float else p)
+		var got := int(Market.rand(parts) * 9007199254740992.0)
+		if got != int(r.hash):
+			bad_rand += 1
+			printerr("  hash %s %s = %d, JS %d" % [r.seed, r.parts, got, int(r.hash)])
+	ok(bad_rand == 0, "seeded hash matches JS bit for bit", "%d of %d differ" % [bad_rand, _ref.rands.size()])
+	var day0 := int(_ref.day0)
+	var days := int(_ref.days)
+	for run in _ref.runs:
+		Market.set_seed(run.seed)
+		var checked := 0
+		var bad := 0
+		var worst := 0.0
+		for key in run.cards.keys():
+			var parts: PackedStringArray = key.split(":")
+			var cset: Dictionary = _data.sets[parts[0]]
+			var card: Dictionary = cset.by_id[parts[1]]
+			var want: Array = run.cards[key]
+			for i in days:
+				var got := Market.card_multiplier(cset, card, day0 + i)
+				checked += 1
+				var rel: float = absf(got - want[i]) / want[i]
+				worst = maxf(worst, rel)
+				if rel > 1e-11:
+					bad += 1
+					if bad <= 3:
+						printerr("  %s day %d: %s, JS %s" % [key, day0 + i, got, want[i]])
+		ok(bad == 0 and checked > 0, "prices match JS over %d days (%s seed, %d values)" % [days,
+			"legacy" if run.seed == Market.LEGACY_SEED else "per-save", checked], "%d differ, worst %s" % [bad, worst])
+	Market.set_seed(Market.LEGACY_SEED)
+	var news := []
+	for n in _ref.news:
+		news.append(n)
+	var got_news := []
+	for id in _data.order.slice(0, 5):
+		for card in _data.sets[id].cards.slice(0, 20):
+			for d in range(day0, day0 + days):
+				for n in Market.news_for(_data.sets[id], card, d):
+					got_news.append(["%s:%s" % [id, card.id], d, n.day, n.kind, n.text])
+	var same := got_news.size() == news.size()
+	if same:
+		for i in news.size():
+			var w: Array = news[i]
+			var g: Array = got_news[i]
+			if w[0] != g[0] or int(w[1]) != g[1] or int(w[2]) != g[2] or w[3] != g[3] or w[4] != g[4]:
+				same = false
+				printerr("  news %s vs JS %s" % [g, w])
+				break
+	ok(same, "market news match JS", "%d vs %d" % [got_news.size(), news.size()])
+	ok(Market.day_number(1795800000000) == 2993000, "market day number")
+	ok(Market.day_label(2993004, 2993000) == "Day 5", "day label")
+	ok(Fmt.num(1234567) == "1,234,567", "thousands separator")
+
+
+func _test_golden_sim() -> void:
+	var acc = GameData.read_json(GameData.content_root() + "data/accessories.json")
+	var res := GoldenSim.run(_data.sets, _data.order, acc.items)
+	for t in res.keys():
+		var d: Array = res[t]
+		ok(d.is_empty(), "golden simulation matches JS at %ds" % t, "" if d.is_empty() else "\n    " + "\n    ".join(PackedStringArray(d)))
+
+
+## Formatting, search, tutorial and debug helpers used by the UI (S13-S17).
+func _test_ui_helpers() -> void:
+	ok(Fmt.money(1234.5) == "$1,234.50" and Fmt.money(12400) == "$12.4K" and Fmt.money(-3) == "-$3.00" and Fmt.money(2.5e6) == "$2.50M",
+		"money format like format.js", "%s %s %s %s" % [Fmt.money(1234.5), Fmt.money(12400), Fmt.money(-3), Fmt.money(2.5e6)])
+	ok(Fmt.pct(0.123) == "+12.3%" and Fmt.pct(-0.05) == "-5.0%" and Fmt.pct(0) == "0.0%", "percent format", Fmt.pct(0.123))
+	ok(Fmt.duration(3700) == "1h 1m" and Fmt.duration(59) == "59s" and Fmt.duration(90061) == "1d 1h", "duration format")
+	ok(Fmt.clock(65000) == "1:05" and Fmt.clock(3725000) == "1:02:05", "clock format", Fmt.clock(3725000))
+	ok(Fmt.sec(0.5) == "500ms" and Fmt.sec(6.24) == "6.2s" and Fmt.sec(10) == "10s", "seconds format", Fmt.sec(6.24))
+	var data := GameData.load_collections()
+	var base: Dictionary = data.sets[data.order[0]]
+	var f := GameData.card_filter("alakazam 1")
+	var hits: Array = base.cards.filter(func(c): return f.call(c, base))
+	ok(hits.size() == 1 and hits[0].name == "Alakazam", "market search by name and number", str(hits.size()))
+	var g := GameData.card_filter(base.name.split(" ")[0])
+	ok(base.cards.all(func(c): return g.call(c, base)), "market search by collection name")
+	ok(GameData.celebration(base, base.cards[0]) == "big", "holo pull is a big reveal")
+	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
+	var s := Game.new_state(data.sets, data.order, 1795800001000)
+	ok(Tutorial.current_step(s) == null, "no tutorial before the shop opens")
+	s.setupDone = true
+	var step = Tutorial.current_step(s)
+	ok(step != null and step.id == "shop-tab" and Tutorial.is_info(step), "tutorial starts with the Shop tab tour")
+	ok(Tutorial.guided(s), "guided intro while core steps are open")
+	s.stats.boostersBought = 1
+	step = Tutorial.current_step(s)
+	ok(step != null and step.id == "shop-tab" and not "buy" in s.tutorial.done, "a later step never finishes before it is shown")
+	Tutorial.ack(s, "shop-tab")
+	Tutorial.ack(s, "shop-steps")
+	Tutorial.ack(s, "distributor")
+	Tutorial.ack(s, "distributor-fields")
+	step = Tutorial.current_step(s)
+	ok(step != null and step.id == "open-stage" and "buy" in s.tutorial.done, "action step done when shown and its condition holds", str(step.id if step else null))
+	Tutorial.skip(s)
+	ok(Tutorial.current_step(s) == null and s.tutorial.skipped, "skip tutorial")
+	ok(not DebugTools.check_code("") and not DebugTools.check_code("wrong code"), "debug code rejects wrong codes")
+	var p := Palette.pixel_font()
+	ok(p != null and p.get_string_size("Hello", HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x > 10, "pixel font builds from the sheet")
+	for t in Palette.THEMES:
+		Palette.use(t)
+	ok(Palette.c.has("accent") and Palette.dark, "%d themes load" % Palette.THEMES.size())
+	ok(Strings.THEMES.all(func(t): return t[0] == "system" or Palette.THEMES.has(t[0])) and Strings.DARK_THEMES.all(func(t): return Palette.THEMES.has(t)), "every theme in Settings has colours")
+	Palette.font = null
+
+
+func _test_foil() -> void:
+	ok(load("res://shaders/card_foil.gdshader") is Shader, "foil shader loads")
+	ok(Foil.mode_of("holo") == 1 and Foil.mode_of("star") == 4 and Foil.mode_of("rare") == 0, "foil modes by rarity")
+	var rects = GameData.read_json("res://data/foil_rects.json")
+	ok(rects is Dictionary, "foil rects load")
+	if not rects is Dictionary:
+		return
+	var missing := 0
+	var bad := 0
+	var n := 0
+	for id in _data.order:
+		for c in _data.sets[id].cards:
+			if Foil.mode_of(c.rarity) == 0 or c.get("image", "") == "":
+				continue
+			n += 1
+			var r = rects.get(id, {}).get(c.id)
+			if r == null:
+				missing += 1
+			elif r.size() != 4 or r[0] < 0 or r[1] < 0 or r[2] < 0.5 or r[3] < 0.25 or r[0] + r[2] > 1 or r[1] + r[3] > 1:
+				bad += 1
+	ok(missing == 0, "every foil card has an artwork window", "%d of %d missing" % [missing, n])
+	ok(bad == 0, "artwork windows inside the card", "%d bad" % bad)
+
+
+## Staff routines (docs/sdd/staff-routines.md).
+func _test_routines() -> void:
+	var data := GameData.load_collections()
+	var sets: Dictionary = data.sets
+	var now := 1795800001000
+	var s := Game.new_state(sets, data.order, now)
+	s.setupDone = true
+	Game.tick(s, sets, 0, now)
+	var base: Dictionary = sets[data.order[0]]
+	ok(Routines.pick(s, sets, {}, "@least") == base.id and Routines.pick(s, sets, {}, "@next") == base.id, "pickers: only Base Set is out")
+	s.money = 100000.0
+	s.rules.cashReserve = 0
+	var emp = Game.hire(s)
+	for k in Game.SKILL_KEYS:
+		emp.skills[k].lvl = 10
+	var r := Routines.create(s, "Sets")
+	Routines.assign(emp, r)
+	ok(emp.routine == r.id and Routines.staff_on(s, r).size() == 1, "employee runs a routine")
+	var t := 0.0
+	while t < 600.0:
+		Game._tick_employee(s, sets, emp, 1.0)
+		t += 1.0
+	ok(s.stats.boostersBought > 0 and s.stats.boostersOpened > 0 and s.stats.cardsPriced > 0, "routine buys, opens and prices",
+		"%d bought, %d opened, %d priced" % [s.stats.boostersBought, s.stats.boostersOpened, s.stats.cardsPriced])
+	var over := 0
+	for cid in s.binder.get(base.id, {}):
+		if s.binder[base.id][cid] > 1:
+			over += 1
+	ok(over == 0 or s.showcase.size() >= Game.showcase_capacity(s), "Keep 1 sends duplicates to the showcase", "%d cards with spares" % over)
+	ok(emp.task == null, "jobs untouched while on a routine")
+	# Tree: If / Else / End jump forward; nesting and a missing End.
+	var r2 := {"id": 999, "name": "t", "steps": [
+		{"do": "if"}, {"do": "buy"}, {"do": "if"}, {"do": "open"}, {"do": "end"}, {"do": "else"}, {"do": "price"}, {"do": "end"}, {"do": "if"}, {"do": "bulk"}]}
+	var j := Routines.jumps(r2)
+	ok(j.jump[0] == 6 and j.jump[2] == 5 and j.jump[5] == 8 and j.jump[8] == 10, "If / Else / End jumps", str(j.jump))
+	ok(j.depth[3] == 2 and j.depth[5] == 0 and j.depth[6] == 1 and j.depth[9] == 1, "tree indent levels", str(j.depth))
+	# A routine that can't do anything waits and comes back.
+	var r3 := Routines.create(s, "Bulk")
+	r3.steps = [{"do": "if", "cond": "money", "val": 1e12, "set": "@same"}, {"do": "buy", "set": "@same", "rep": 1}, {"do": "end"}]
+	Routines.changed(s, r3)
+	Routines.assign(emp, r3)
+	var bought: int = s.stats.boostersBought
+	for i in 50:
+		Game._tick_employee(s, sets, emp, 1.0)
+	ok(s.stats.boostersBought == bought and emp.status == "waiting", "false If skips its block, employee waits", emp.status)
+	# Save: v6 saves keep jobs and get no routines; v7 round trip keeps routines.
+	var old := {"game": "idlecardshop", "saveVersion": 6, "state": {"money": 5, "staff": [{"id": 1, "name": "Ada", "task": "buy", "set": null, "task2": null, "set2": null, "skills": {}}]}}
+	var st = SaveData.restore(old, sets, data.order)
+	ok(st is Dictionary and st.routines.is_empty() and st.staff[0].task == "buy" and st.staff[0].routine == null, "v6 save: jobs kept, no routines")
+	var back = SaveData.restore(JSON.parse_string(SaveData.to_json(s)), sets, data.order)
+	ok(back is Dictionary and back.routines.size() == 2 and back.staff[0].routine == r3.id and back.routines[0].steps.size() == 3, "v7 save keeps routines")
+	Routines.remove(s, r3)
+	ok(emp.routine == null, "deleting a routine sends its staff back to jobs")
+	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
+	ok(Tutorial.data.steps.any(func(x): return x.id == "routine"), "tutorial has the routine step")
+
+
+## Save v8: offline time holds back releases; the $100 tutorial bonus.
+func _test_v8() -> void:
+	var data := GameData.load_collections()
+	var sets: Dictionary = data.sets
+	if data.order.size() < 3:
+		ok(false, "v8 tests need 3 collections")
+		return
+	var now := 1795800001000
+	var s := Game.new_state(sets, data.order, now)
+	s.setupDone = true
+	s.shopOpen = true
+	Game.tick(s, sets, 0, now)
+	var second: Dictionary = sets[data.order[1]]
+	var day0: int = s.day
+	ok(Supply.release_day(s, second) == day0 + Supply.RELEASE_EVERY_DAYS, "second set out 12 days after the first")
+	# Live: 5 days pass, then 20 days offline.
+	var t := now
+	var five := 5 * Market.DAY_MS
+	Game.catch_up_slice(s, sets, t, five / 1000, 0, Time.get_ticks_usec() + 60_000_000, false)
+	t += five
+	ok(s.day == day0 + 5 and s.releaseDelay.is_empty(), "live days hold nothing back")
+	var twenty := 20 * Market.DAY_MS
+	Game.catch_up_slice(s, sets, t, twenty / 1000, 0, Time.get_ticks_usec() + 60_000_000, true)
+	t += twenty
+	ok(s.day == day0 + 25 and not Supply.is_released(s, second), "offline days do not release a set", "day %d, out on %d" % [s.day, Supply.release_day(s, second)])
+	ok(Supply.release_day(s, second) - s.day == 7, "countdown resumes where it stopped", str(Supply.release_day(s, second) - s.day))
+	Game.catch_up_slice(s, sets, t, 7 * Market.DAY_MS / 1000, 0, Time.get_ticks_usec() + 60_000_000, false)
+	t += 7 * Market.DAY_MS
+	ok(Supply.is_released(s, second), "set comes out after 12 days of play")
+	var out_day := Supply.release_day(s, second)
+	Game.catch_up_slice(s, sets, t, 3 * Market.DAY_MS / 1000, 0, Time.get_ticks_usec() + 60_000_000, true)
+	ok(Supply.release_day(s, second) == out_day and Supply.is_released(s, second), "a released set never moves")
+	ok(Supply.release_day(s, sets[data.order[2]]) == out_day + Supply.RELEASE_EVERY_DAYS + 3, "later sets keep waiting offline")
+	ok(Supply.release_day(s, sets[data.order[0]]) == day0, "first set never moves")
+	# Save round trip and v7 migration.
+	var back = SaveData.restore(JSON.parse_string(SaveData.to_json(s)), sets, data.order)
+	ok(back is Dictionary and back.releaseDelay.get(second.id) == 20, "releaseDelay saved", str(back.releaseDelay if back is Dictionary else back))
+	var v7 := {"game": "idlecardshop", "saveVersion": 7, "state": {"money": 5, "tutorial": {"rev": 13, "done": ["buy"], "skipped": true}}}
+	var m = SaveData.restore(v7, sets, data.order)
+	ok(m is Dictionary and m.releaseDelay.is_empty() and m.tutorial.bonus == false, "v7 save: no delay, bonus unpaid")
+	# Bonus: once per save.
+	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
+	var b := Game.new_state(sets, data.order, now)
+	b.setupDone = true
+	Game.tick(b, sets, 0, now)
+	var money: float = b.money
+	Tutorial.skip(b)
+	ok(b.money == money + 100 and b.tutorial.bonus, "skipping pays the $100 bonus")
+	Tutorial.restart(b)
+	Tutorial.skip(b)
+	Tutorial.current_step(b)
+	ok(b.money == money + 100, "bonus paid only once")
+	m.setupDone = true
+	var mm: float = m.money
+	m.tutorial.done = Tutorial.data.steps.map(func(x): return x.id)
+	Tutorial.current_step(m)
+	ok(m.money == mm + 100, "old finished save gets the bonus on load")
+
+
+## Save v9 (desktop 2.4.0): open and close the shop; the tutorial rework.
+func _test_v9() -> void:
+	var data := GameData.load_collections()
+	var sets: Dictionary = data.sets
+	var now := 1795800001000
+	var s := Game.new_state(sets, data.order, now)
+	s.setupDone = true
+	ok(not s.shopOpen, "a new shop starts closed")
+	Game.tick(s, sets, 0, now)
+	var day0: int = s.day
+	var cust: int = s.stats.customers
+	Game.catch_up_slice(s, sets, now, 3 * Market.DAY_MS / 1000, 0, Time.get_ticks_usec() + 60_000_000, false)
+	ok(s.day == day0 and s.stats.customers == cust and s.closedMs == 3 * Market.DAY_MS, "closed: no days, no customers", "day +%d, closed %d ms" % [s.day - day0, s.closedMs])
+	var t := now + 3 * Market.DAY_MS
+	Game.set_open(s, true)
+	Game.catch_up_slice(s, sets, t, Market.DAY_MS / 1000, 0, Time.get_ticks_usec() + 60_000_000, false)
+	ok(s.day == day0 + 1, "open: market days run on shop time", str(s.day - day0))
+	Game.set_open(s, false)
+	t += Market.DAY_MS + 5000
+	Game.pass_closed(s, t)
+	ok(s.day == day0 + 1 and s.lastTick == t and s.closedMs == 3 * Market.DAY_MS + 5000, "time away with the shop closed is skipped")
+	# Guided intro: one customer looking at one card, only with cards out.
+	var g := Game.new_state(sets, data.order, now)
+	g.setupDone = true
+	g.shopOpen = true
+	g["_guided"] = true
+	Game.tick(g, sets, 0, now)
+	var c0: int = g.stats.customers
+	Game.catch_up_slice(g, sets, now, 60, 0, Time.get_ticks_usec() + 60_000_000, false)
+	ok(g.stats.customers == c0, "guided: no customers with an empty showcase")
+	var base: Dictionary = sets[data.order[0]]
+	DebugTools.add_cards(g, sets, base, 3)
+	Game.price_spares(g, sets, 30, 0.0, 0.0)
+	var listed: int = g.showcase.size()
+	Game.catch_up_slice(g, sets, now + 60000, 80, 0, Time.get_ticks_usec() + 60_000_000, false)
+	ok(g.stats.customers - c0 == 10 and listed - g.showcase.size() <= 10, "guided: one customer every 8 s, one card each", "%d customers, %d sold" % [g.stats.customers - c0, listed - g.showcase.size()])
+	# Migration: old saves start closed after their catch-up, no closed time;
+	# a finished old tutorial shows only the new step and future tours.
+	SaveData.closed_on_load = false
+	var v8 := {"game": "idlecardshop", "saveVersion": 8, "state": {"money": 5, "setupDone": true, "unlocked": {"staff": true},
+		"tutorial": {"rev": 14, "done": ["buy", "open"], "skipped": false, "bonus": true}}}
+	var m = SaveData.restore(v8, sets, data.order)
+	ok(m is Dictionary and m.shopOpen == true and m.closedMs == 0 and SaveData.closed_on_load, "v8 save: open until its catch-up, then closed")
+	SaveData.closed_on_load = false
+	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
+	var step = Tutorial.current_step(m)
+	ok(step != null and step.id == "layout-new" and not Tutorial.guided(m), "old tutorial: only the new steps, no guided intro", str(step.id if step else null))
+	Tutorial.ack(m, "layout-new")
+	step = Tutorial.current_step(m)
+	while step != null and step.id in ["kpis", "pending"]: # 2.6.0 steps come first
+		Tutorial.ack(m, step.id)
+		step = Tutorial.current_step(m)
+	ok(step != null and step.id == "shop-toggle-new", "old tutorial: then the open and close step", str(step.id if step else null))
+	ok("staff-go" in m.tutorial.done and not "market-go" in m.tutorial.done, "old tutorial: tours wait for tabs not unlocked yet")
+	var fresh := Game.new_state(sets, data.order, now)
+	fresh.setupDone = true
+	ok(Tutorial.current_step(fresh).id == "shop-tab", "a new player does not see the upgrade note first")
+	var ids := {}
+	var tags_ok := true
+	for st in Tutorial.data.steps:
+		if ids.has(st.id):
+			tags_ok = false
+		ids[st.id] = true
+		if not (st.get("next", false) or st.get("done")):
+			tags_ok = false
+	ok(tags_ok, "tutorial steps: unique ids, each is info or action")
+	var back = SaveData.restore(JSON.parse_string(SaveData.to_json(s)), sets, data.order)
+	ok(back is Dictionary and back.shopOpen == false and back.closedMs == s.closedMs, "v9 save keeps shopOpen and closedMs")
+
+
+## Desktop 2.6.0: base and master set stars, tutorial rev 17 for old players.
+func _test_26() -> void:
+	var data := GameData.load_collections()
+	var sets: Dictionary = data.sets
+	var BT := preload("res://scripts/ui/tabs/binder_tab.gd")
+	var tr: Dictionary = sets.get("team-rocket", {})
+	if not tr.is_empty():
+		ok(BT.printed_total(tr) == 82, "Team Rocket prints /82", str(BT.printed_total(tr)))
+		var secret = tr.cards.filter(func(c): return String(c.number).begins_with("83/"))
+		ok(secret.size() == 1 and not BT.in_base(tr, secret[0]), "83/82 is outside the base set")
+		var s := Game.new_state(sets, data.order, 1795800001000)
+		var seen := {}
+		for c in tr.cards:
+			if BT.in_base(tr, c):
+				seen[c.id] = 1
+		s.seen["team-rocket"] = seen
+		ok(BT.star_text(BT.stars(s, tr)) == "", "seen is not enough for a star")
+		var have := {}
+		for c in tr.cards:
+			if BT.in_base(tr, c):
+				have[c.id] = 1
+		s.binder["team-rocket"] = have
+		ok(BT.star_text(BT.stars(s, tr)) == "☆", "base set in the binder: outline star")
+		for c in tr.cards:
+			have[c.id] = 1
+		ok(BT.star_text(BT.stars(s, tr)) == "★", "every card in the binder: filled star")
+		have[secret[0].id] = 0
+		ok(BT.star_text(BT.stars(s, tr)) == "☆", "selling a secret takes the filled star away")
+	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
+	ok(int(Tutorial.data.revision) == 20, "tutorial rev 20")
+	ok(Fmt.money(1.5e12) == "$1.50T" and Fmt.money(1e15) == "$1.00Qa" and Fmt.money(2e40).contains("e40"), "big money uses T, Qa and e", Fmt.money(1e15) + " " + Fmt.money(2e40))
+	# 2.8.0: bulk one card, ownership version, tutorial bonus once, warehouse upgrades.
+	var bk := Game.new_state(sets, data.order, 1795800001000)
+	var bs: Dictionary = sets[data.order[0]]
+	var bc: Dictionary = bs.cards[0]
+	bk.binder[bs.id] = {bc.id: 2}
+	var m0: float = bk.money
+	var ov: int = bk.get("_ownVer", 0)
+	ok(Game.bulk_card(bk, bs, bc, 1) > 0 and int(bk.binder[bs.id][bc.id]) == 1 and bk.money > m0 and int(bk.get("_ownVer", 0)) == ov, "bulk one copy keeps ownership")
+	Game.bulk_card(bk, bs, bc, 5)
+	ok(not bk.binder[bs.id].has(bc.id) and int(bk.get("_ownVer", 0)) == ov + 1, "bulking the last copy bumps the ownership version")
+	ok(_close(bk.money - m0, 2 * Game.market_value(bk, bs, bc) * Game.BULK_RATE), "bulk pays 30% of market per copy")
+	bk.tutorial.bonus = false
+	var mb: float = bk.money
+	ok(Tutorial.skip(bk) and not Tutorial.skip(bk) and _close(bk.money - mb, Game.TUTORIAL_BONUS), "skipping twice pays the bonus once")
+	bk.money = 1e9
+	Game.buy_warehouse(bk)
+	var wid = bk.properties.warehouses[0].id
+	var ups := 0
+	while Game.upgrade_warehouse(bk, wid):
+		ups += 1
+	ok(int(bk.properties.warehouses[0].level) == int(Game.WAREHOUSE.maxLevel) and ups == int(Game.WAREHOUSE.maxLevel) - 1, "upgrade max stops at the top level")
+	var m := Game.new_state(sets, data.order, 1795800001000)
+	m.setupDone = true
+	m.tutorial = {"rev": 16, "done": Tutorial.data.steps.filter(func(x): return int(x.get("rev", 0)) < 17).map(func(x): return x.id), "skipped": false, "bonus": true}
+	var step = Tutorial.current_step(m)
+	ok(step != null and step.id == "kpis" and not Tutorial.guided(m), "rev 16 player sees the new numbers step first", str(step.id if step else null))

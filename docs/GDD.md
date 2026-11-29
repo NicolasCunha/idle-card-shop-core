@@ -334,7 +334,7 @@ Boosters are not infinite. Each collection has a print run, and the booster pric
 
 **Release calendar**
 
-- The game starts with the Base Set only. Each next collection comes out 12 market days (2 real hours) after the previous one, counted from the save's first day, in `collections.json` order: Jungle, Fossil, Base Set 2, Team Rocket (`RELEASE_EVERY_DAYS`).
+- The game starts with the Base Set only. Each next collection comes out 12 market days (2 real hours) after the previous one, counted from the save's first day, in `collections.json` order: Jungle, Fossil, Base Set 2, Team Rocket (`RELEASE_EVERY_DAYS`). Desktop 2.3.0: days that pass while the game is closed do not count toward the next release (docs/sdd/desktop-2.3.md).
 - An unreleased collection does not appear anywhere.
 
 **Print run**
@@ -391,6 +391,8 @@ Every money change is booked by category (card sales, bulk, Storage sales, Marke
 Awards for milestones (first sale, 100/1,000/10,000 cards sold, boosters opened, money earned, first hire, full team, a level 10 skill, maxed upgrades, Fame 20, first sealed sale, first box opened), one per completed collection and one for completing every collection. No reward: the list is the record. The header **Awards** button shows earned / total and opens the list. Older saves get what they already qualify for on load.
 
 ## 9. Offline progress and save
+
+**Open and closed shop** (desktop 2.4.0, Nicolas 2026-11-29): the shop has an Open / Close button in the top bar. Time only runs while the shop is open: market days, releases, customers, staff, salaries, warehouse fees and campaigns all wait while it is closed. The player can still buy, open and price by hand. A new shop starts closed; the guided intro opens it after the first cards are priced. Quitting with the shop open simulates the time away as below; quitting with it closed simulates nothing.
 
 On load, the game simulates 100% of the time since the last save, with no cap and no penalty, behind a progress bar; the save lives in localStorage and can be exported and imported as versioned JSON.
 
@@ -481,18 +483,22 @@ The tutorial teaches the loop in the first game, step by step, and is updated wi
 
 **Format**
 
+- Desktop 2.4.0 (Nicolas, 2026-11-29): a welcome screen with the goal of the game, then a guided intro that explains where the player is (which tab), what each section and field does, and only then asks for the action. A spotlight dims everything but the section being explained; the tip box is large and centred, away from the spotlight. Info steps wait for Next; action steps wait for the action. Steps finish only in order, so nothing in the background skips a message.
+- During the guided intro events are controlled: one customer at a time, the same one, looking at one card, and only while the showcase has cards. No sealed-goods or new-set customers.
+- Each tab gets a short tour the first time it unlocks: "New tab: X. Open it.", then one step per section.
 - Short steps that highlight the right button and wait for the player to act (e.g. "Buy a booster" only moves on after the purchase).
 - Can be skipped and restarted in Settings.
-- The content is one data file (`data/tutorial.json`), separate from the UI code, with a revision number. Players on an older revision see only the new or changed steps.
+- The content is one data file (`data/tutorial-desktop.json` for the desktop game, `data/tutorial.json` for the frozen web game), separate from the UI code, with a revision number. Players on an older revision see only the new or changed steps, plus the tours of tabs they have not unlocked yet.
 - Each new mechanic gets a step or tip the first time it unlocks.
 
 **Progressive reveal** (as in Cookie Clicker, the screen grows with the player)
 
 | Appears when | What |
 | --- | --- |
-| Start | Shop (Buy and Open only), Settings |
+| Start | Welcome screen; Shop (Buy and Open only), Settings; the shop is closed (desktop 2.4.0) |
 | First card opened | Price step, Binder tab |
-| First sale | Showcase tab, Finances tab |
+| First card priced (desktop 2.4.0; web: first sale) | Showcase tab ("showcase" tour) |
+| First sale | Finances tab (tour after the guided intro) |
 | Cash reaches $40 | Upgrades tab |
 | Cash reaches $50 | Staff tab ("hire" tutorial step) |
 | First new market day, or first card above $5 | Market tab ("market" step) |

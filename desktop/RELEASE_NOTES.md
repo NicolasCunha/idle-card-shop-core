@@ -1,0 +1,82 @@
+IdleCardShop for Windows and Linux, built with Godot 4.7.2.
+
+2.9.0
+- New themes from the download page: Midnight (navy and gold, replaces the old blue Midnight), Violet, Holo and Sage. Settings, Theme.
+
+2.8.2
+- The game has its own icon: a gold holo card (window, taskbar and the Windows .exe).
+
+2.8.1
+- Phone search: fast typing no longer drops letters or the focus.
+- The money you earn floats next to Today.
+- Very large cash shows as T, Qa, Qi... and then 1.23e45.
+
+2.8.0
+- Search boxes keep taking text after Enter (Binder, Phone and every other field).
+- Phone: search across all collections at the top; the list keeps only collections with a matching card.
+- Binder card: Bulk sells one copy (or all) for 30% of market.
+- Warehouses: one per row, with Upgrade (max). Upgrading or buying a warehouse no longer stalls.
+- Switching back to a tab you already opened is instant when nothing changed (Back room, Properties, Staff room).
+- The tutorial bonus message shows only when the bonus is paid, once per save.
+- Binder stars update as soon as the last copy of a card leaves.
+- Counter: bigger card thumbnails with their full border; collection lines no longer touch the rarity letter.
+
+2.7.1
+- Binder: a drawn pixel star, centred on the collection name (filled for a full set, outline for the base set).
+- Tutorial: Next works again after opening News or a card.
+- Tutorial: the highlight stays on its control while a list scrolls.
+- Tutorial: clearer shop step, click hints while opening a booster, what C / U / R / H mean, and the full-size card view.
+
+2.7.0
+- The column is centred with room on both sides, as in the mock.
+- Numbers bar: taller, label on top and value below, each centred.
+- Shop: step cards narrower with one action per row, wider Pending.
+- Button and tab text centred.
+- Binder: the yellow star sits in the collection list and counts only cards in your binder; selling one takes it away.
+- Routine editor fits the window; Delete and Done always show.
+- Phone and Back room: the collection list sits in its own card.
+- Counter: Showcase on the left, Customers on the right with each card's collection and number. A card that sells shows Sold, fades and leaves after 3 seconds.
+- News: the Market tab is gone (the ticker shows the market). Clicking the ticker opens the Phone.
+
+2.6.0
+- One centred column: your numbers (cash, today, sealed, spares, on sale, staff) above the shop floor, and the places on the panel they open.
+- Shop: the four step cards line up, a faint >>> shows the flow, each step shows only its staff count (click it for the list), Pending lists what waits on you, Recent scrolls in its own box.
+- Market ticker: each card's name, collection and number with today's change, green up, red down.
+- Back room: collections in release order, then accessories. Put on sale 5 / 10 / 100 / Max and Open box. Two-column shelf.
+- Phone: buy and sell boosters 5 / 10 / 100 / Max per collection, buy booster boxes, and the collection's card prices with a rarity filter.
+- Binder: search every collection by name, collection or number, rarity filter, a filled star for a full set and an outline star for the base set. Click the big card for full size with tilt and foil.
+- Staff room: Team, Routines and Shop rules. The team table filters, sorts, selects all and gives work or training to everyone selected.
+- Search boxes keep their focus while you type.
+
+2.5.0
+- New shop layout: the shop floor is the menu. Click the counter, shelves, desk, staff poster or news board, or use the places bar.
+- Shop place: four big cards, Distributor > Open > Put on sale > Showcase, each with its staff.
+- Market news runs along the bottom of every screen.
+- A ? button on every screen.
+- Sharp text in dropdown lists and tooltips; no more purple dots in the lists.
+- Buy 5 / 10 / 100 and Open 10 / 100 light up only when the whole amount goes through. "All" buttons are now "Max".
+- Bigger Skip button on the booster opening, and a Skip opening setting.
+- Routines list each routine's name and staff count.
+- Reset goes back to the Shop.
+
+2.4.0
+- Open and close your shop. Time only runs while it is open; every save starts closed.
+- New tutorial: a welcome screen, a spotlight on each section, and a short tour of every tab the first time it opens. One customer at a time while you learn.
+- Tooltips on every tab and on many more buttons.
+
+2.3.0
+- $100 bonus for finishing or skipping the tutorial.
+- New collections wait while the game is closed: only time you play counts toward the next release.
+- Every window size fills the window, without black bars.
+- Market, Storage and Properties lists fold.
+- Quit button in Settings. "Awards" is now "Achievements".
+- Clearer tooltips for routine collection pickers; rarity letters centred.
+
+2.1.0
+- Updates itself: the game checks for a new version at start and downloads only what changed.
+- Window, borderless or fullscreen, and window sizes from 800x600 to 1920x1080 (Settings).
+- Card detail: the card turns with the mouse.
+- Bigger, sharper cards in the Binder.
+- Smoother Staff tab and job bars; the Market computes prices in the background.
+
+Unzip and run `IdleCardShop.exe` (Windows) or `IdleCardShop.x86_64` (Linux). Keep the `packs` folder next to the game: it holds the card images. Import your browser save in Settings.

@@ -1,11 +1,32 @@
 {
   "items": [
     {
-      "id": "2026-11-28-desktop",
+      "id": "2026-11-29-counter",
+      "date": "2026-11-29",
+      "version": "2.7.0",
+      "title": "Counter in two columns",
+      "text": "The Counter shows the showcase on the left and customers on the right, with each card's collection and number. Sold cards fade out after a moment. Stars in the Binder now need every card in your binder."
+    },
+    {
+      "id": "2026-11-29-bento",
+      "date": "2026-11-29",
+      "version": "2.6.0",
+      "title": "Tidier shop",
+      "text": "Your numbers sit above the shop floor and the places sit on the panel they open. The Shop lists what waits on you. The Back room and the Phone list collections in release order. The Binder has search, a rarity filter and stars for finished sets, and a card opens full size. The Staff room has a team table with select all."
+    },
+    {
+      "id": "2026-11-29-layout",
+      "date": "2026-11-29",
+      "version": "2.5.0",
+      "title": "New shop layout",
+      "text": "The shop floor is your map: click the counter, the desk or the news board, or use the places bar. The Shop shows the four steps of the loop with their staff. Card news runs along the bottom, and ? explains each screen."
+    },
+    {
+      "id": "2026-11-28-routines",
       "date": "2026-11-28",
-      "version": "1.9.8",
-      "title": "Desktop game",
-      "text": "IdleCardShop is now a desktop game for Windows and Linux. The browser version closes on Dec 5, 2026. Export your save in Settings and import it in the desktop game."
+      "version": "2.2.0",
+      "title": "Staff routines",
+      "text": "Build routines in the Staff tab: steps your staff repeat in order, with If and Else. Pick the least complete collection, keep new cards and sell the rest."
     },
     {
       "id": "2026-11-28-loading",
