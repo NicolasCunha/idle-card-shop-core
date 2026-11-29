@@ -35,6 +35,8 @@ static func foil_path(id: String) -> String:
 ## order. A zip without its collection JSON is skipped with a warning.
 static func mount_installed() -> Array:
 	var d := dir()
+	if not DirAccess.dir_exists_absolute(d):
+		return []
 	var files := Array(DirAccess.get_files_at(d))
 	files.sort()
 	var paths := []
