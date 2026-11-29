@@ -1,0 +1,485 @@
+{
+ "revision": 15,
+ "steps": [
+  {
+   "id": "shop-tab",
+   "title": "Shop tab",
+   "text": "This is your counter. Here you buy boosters, open them and price the cards. Customers walk around the shop floor above.",
+   "target": "floor",
+   "tab": "shop",
+   "next": true,
+   "core": true
+  },
+  {
+   "id": "distributor",
+   "title": "Distributor",
+   "text": "The distributor is the wholesaler. It sells sealed boosters to every shop in town, yours too.",
+   "target": "stage-buy",
+   "tab": "shop",
+   "next": true,
+   "core": true
+  },
+  {
+   "id": "distributor-fields",
+   "title": "Distributor",
+   "text": "Price: what one booster costs today.\nSupply: boosters the distributor has left. Rival shops buy too. Less supply, higher price.\nSealed: boosters in your shop, out of the room you have.",
+   "target": "buy-fields",
+   "tab": "shop",
+   "next": true,
+   "core": true
+  },
+  {
+   "id": "buy",
+   "title": "Buy a booster",
+   "text": "Buy one booster. You start with $20.",
+   "target": "buy-1",
+   "tab": "shop",
+   "done": "boostersBought",
+   "core": true
+  },
+  {
+   "id": "open-stage",
+   "title": "Open",
+   "text": "Your sealed boosters wait here. Opening one shows its cards one by one, the rarest last.",
+   "target": "stage-open",
+   "tab": "shop",
+   "next": true,
+   "core": true
+  },
+  {
+   "id": "open",
+   "title": "Open it",
+   "text": "Open your booster.",
+   "target": "open-1",
+   "tab": "shop",
+   "done": "boostersOpened",
+   "core": true
+  },
+  {
+   "id": "binder-go",
+   "title": "Binder",
+   "text": "Your new cards are in the Binder. Open the Binder tab.",
+   "target": "tab:binder",
+   "done": "visited:binder",
+   "core": true
+  },
+  {
+   "id": "binder-page",
+   "title": "Binder tab",
+   "text": "Your collection, one page per set. Find 25%, 50%, 75% and 100% of a set for a bonus on its sale prices.",
+   "target": "binder-progress",
+   "tab": "binder",
+   "next": true,
+   "core": true
+  },
+  {
+   "id": "binder-cards",
+   "title": "Binder tab",
+   "text": "Each card you own shows its copies. ??? is a card you have not found yet. Click a card to see it up close or list copies at your own price.",
+   "target": "binder-grid",
+   "tab": "binder",
+   "next": true,
+   "core": true
+  },
+  {
+   "id": "price-stage",
+   "title": "Price",
+   "text": "Here you tag binder copies with a price and put them in the showcase, where customers can buy them.",
+   "target": "stage-price",
+   "tab": "shop",
+   "next": true,
+   "core": true
+  },
+  {
+   "id": "price-options",
+   "title": "Price",
+   "text": "Amount: how many copies to tag.\nTag: price against today's market. Below market sells faster, above earns more.\nKeep: copies that stay in your binder.",
+   "target": "price-opts",
+   "tab": "shop",
+   "next": true,
+   "core": true
+  },
+  {
+   "id": "price",
+   "title": "Price your cards",
+   "text": "Press Price to tag your cards.",
+   "target": "price",
+   "tab": "shop",
+   "done": "cardsPriced",
+   "core": true
+  },
+  {
+   "id": "showcase-go",
+   "title": "Showcase",
+   "text": "Your cards are for sale. Open the Showcase tab.",
+   "target": "tab:showcase",
+   "when": "unlocked:showcase",
+   "done": "visited:showcase",
+   "core": true
+  },
+  {
+   "id": "showcase-list",
+   "title": "Showcase tab",
+   "text": "Every card for sale: your tag, today's market price and how they compare. ▼ cheap, ● fair, ▲ pricey.",
+   "target": "showcase-table",
+   "tab": "showcase",
+   "next": true,
+   "core": true
+  },
+  {
+   "id": "showcase-customers",
+   "title": "Showcase tab",
+   "text": "What each customer thought of a tag, and if they bought. Use it to set better prices.",
+   "target": "customers",
+   "tab": "showcase",
+   "next": true,
+   "core": true
+  },
+  {
+   "id": "open-shop",
+   "title": "Open the shop",
+   "text": "Your shop is closed and time is stopped. Open it: customers come in, market days pass and, later, your staff work.",
+   "target": "shop-toggle",
+   "tab": "shop",
+   "done": "shopOpen",
+   "core": true
+  },
+  {
+   "id": "customer",
+   "title": "First customer",
+   "text": "A customer is on the way. Watch the shop floor.",
+   "target": "floor",
+   "tab": "shop",
+   "done": "customers",
+   "core": true
+  },
+  {
+   "id": "customer-why",
+   "title": "Customers",
+   "text": "Customers look at a card in your showcase. At market price 9 in 10 buy. The higher the tag, the fewer buy.",
+   "target": "floor",
+   "tab": "shop",
+   "next": true,
+   "core": true
+  },
+  {
+   "id": "sale",
+   "title": "First sale",
+   "text": "Keep the shop open until a card sells. A cheaper tag sells sooner.",
+   "target": "stage-price",
+   "tab": "shop",
+   "done": "cardsSold",
+   "core": true
+  },
+  {
+   "id": "top-bar",
+   "title": "Top bar",
+   "text": "Your cash, the market day and the time to the next one. Card prices change every market day.",
+   "target": "header",
+   "next": true,
+   "core": true
+  },
+  {
+   "id": "close-shop",
+   "title": "Open and close",
+   "text": "Close the shop whenever you like. Time stops until you open it again. Quit with it open and it keeps running while you are away.",
+   "target": "shop-toggle",
+   "next": true,
+   "core": true
+  },
+  {
+   "id": "intro-done",
+   "title": "You are set",
+   "text": "That is the loop: buy, open, price, sell. New tabs open as the shop grows, and each one gets a short tour. Here is $100 to get going.",
+   "next": true,
+   "core": true
+  },
+  {
+   "id": "shop-toggle-new",
+   "title": "New: open and close",
+   "text": "Open and close the shop here. Time, customers and staff run only while it is open.",
+   "target": "shop-toggle",
+   "next": true,
+   "rev": 15,
+   "upgradeOnly": true
+  },
+  {
+   "id": "finances-go",
+   "title": "Finances",
+   "text": "New tab: Finances. Open it.",
+   "target": "tab:finances",
+   "when": "unlocked:finances",
+   "done": "visited:finances",
+   "tour": "finances"
+  },
+  {
+   "id": "finances-today",
+   "title": "Finances tab",
+   "text": "Money in and out today, by kind. A market day lasts 10 minutes.",
+   "tour": "finances",
+   "target": "fin-income",
+   "tab": "finances",
+   "when": "visited:finances",
+   "next": true
+  },
+  {
+   "id": "finances-past",
+   "title": "Finances tab",
+   "text": "Totals of the last market days.",
+   "tour": "finances",
+   "target": "fin-past",
+   "tab": "finances",
+   "when": "visited:finances",
+   "next": true
+  },
+  {
+   "id": "upgrades-go",
+   "title": "Upgrades",
+   "text": "New tab: Upgrades. Open it.",
+   "target": "tab:upgrades",
+   "when": "unlocked:upgrades",
+   "done": "visited:upgrades",
+   "tour": "upgrades"
+  },
+  {
+   "id": "upgrades-list",
+   "title": "Upgrades tab",
+   "text": "Each upgrade grows one part of the shop. Every level costs more than the last.",
+   "tour": "upgrades",
+   "target": "upgrades-list",
+   "tab": "upgrades",
+   "when": "visited:upgrades",
+   "next": true
+  },
+  {
+   "id": "staff-go",
+   "title": "Staff",
+   "text": "New tab: Staff. Open it.",
+   "target": "tab:staff",
+   "when": "unlocked:staff",
+   "done": "visited:staff",
+   "tour": "staff"
+  },
+  {
+   "id": "staff-head",
+   "title": "Staff tab",
+   "text": "Staff run the shop for you. Each one costs a hiring fee, then a salary every market day. Unpaid staff wait; they never quit.",
+   "tour": "staff",
+   "target": "staff-head",
+   "tab": "staff",
+   "when": "visited:staff",
+   "next": true
+  },
+  {
+   "id": "hire",
+   "title": "Hire",
+   "text": "Hire your first employee.",
+   "tour": "staff",
+   "target": "hire",
+   "done": "hasStaff",
+   "tab": "staff",
+   "when": "visited:staff"
+  },
+  {
+   "id": "staff-skills",
+   "title": "Staff tab",
+   "text": "Three skills: Buy, Open and Price. Each level is faster. Skills grow with practice, or train them for money.",
+   "tour": "staff",
+   "target": "emp",
+   "when": "hasStaff",
+   "tab": "staff",
+   "next": true
+  },
+  {
+   "id": "task",
+   "title": "Jobs",
+   "text": "Pick a main job for them.",
+   "tour": "staff",
+   "target": "emp-job",
+   "when": "hasStaff",
+   "done": "staffHasTask",
+   "tab": "staff"
+  },
+  {
+   "id": "staff-rules",
+   "title": "Staff tab",
+   "text": "Shop rules guide your staff: how many sealed boosters to keep, the cash they never spend, and which cards go to bulk.",
+   "tour": "staff",
+   "target": "shop-rules",
+   "when": "hasStaff",
+   "tab": "staff",
+   "next": true
+  },
+  {
+   "id": "backup",
+   "title": "Backup job",
+   "text": "Give them a backup job for when the main one has nothing to do.",
+   "tour": "staff",
+   "target": "backup-job",
+   "when": "twoStaff",
+   "done": "hasBackupJob",
+   "tab": "staff"
+  },
+  {
+   "id": "routine",
+   "title": "Routines",
+   "text": "Build a routine: steps your staff repeat in order.",
+   "tour": "staff",
+   "target": "new-routine",
+   "when": "twoStaff",
+   "done": "hasRoutine",
+   "tab": "staff"
+  },
+  {
+   "id": "routine-staff",
+   "title": "Routines",
+   "text": "Put an employee on it. They leave their jobs and run the routine.",
+   "tour": "staff",
+   "target": "emp-routine",
+   "when": "hasRoutine",
+   "done": "staffOnRoutine",
+   "tab": "staff"
+  },
+  {
+   "id": "market-go",
+   "title": "Market",
+   "text": "New tab: Market. Open it.",
+   "target": "tab:market",
+   "when": "unlocked:market",
+   "done": "visited:market",
+   "tour": "market"
+  },
+  {
+   "id": "market-boosters",
+   "title": "Market tab",
+   "text": "Second-hand booster prices. Buy from rival shops or sell to them. Less supply, higher price.",
+   "tour": "market",
+   "target": "boosters",
+   "tab": "market",
+   "when": "visited:market",
+   "next": true
+  },
+  {
+   "id": "market-news",
+   "title": "Market tab",
+   "text": "Card news moves a card's price for a few days.",
+   "tour": "market",
+   "target": "market-news",
+   "tab": "market",
+   "when": "visited:market",
+   "next": true
+  },
+  {
+   "id": "market-cards",
+   "title": "Market tab",
+   "text": "Every card's price today and its change over 1 and 7 days. Buy singles you are missing.",
+   "tour": "market",
+   "target": "market-cards",
+   "tab": "market",
+   "when": "visited:market",
+   "next": true
+  },
+  {
+   "id": "storage-go",
+   "title": "Storage",
+   "text": "New tab: Storage. Open it.",
+   "target": "tab:storage",
+   "when": "unlocked:storage",
+   "done": "visited:storage",
+   "tour": "storage"
+  },
+  {
+   "id": "storage-shelf",
+   "title": "Storage tab",
+   "text": "The shelf holds sealed goods for sale. Customers buy them like cards.",
+   "tour": "storage",
+   "target": "shelf",
+   "tab": "storage",
+   "when": "visited:storage",
+   "next": true
+  },
+  {
+   "id": "storage-goods",
+   "title": "Storage tab",
+   "text": "Sealed boosters, boxes and accessories you own. Set a price and list them on the shelf.",
+   "tour": "storage",
+   "target": "goods",
+   "tab": "storage",
+   "when": "visited:storage",
+   "next": true
+  },
+  {
+   "id": "marketing-go",
+   "title": "Marketing",
+   "text": "New tab: Marketing. Open it.",
+   "target": "tab:marketing",
+   "when": "unlocked:marketing",
+   "done": "visited:marketing",
+   "tour": "marketing"
+  },
+  {
+   "id": "marketing-campaigns",
+   "title": "Marketing tab",
+   "text": "A campaign brings more customers for a few market days. One at a time.",
+   "tour": "marketing",
+   "target": "campaigns",
+   "tab": "marketing",
+   "when": "visited:marketing",
+   "next": true
+  },
+  {
+   "id": "properties-go",
+   "title": "Properties",
+   "text": "New tab: Properties. Open it.",
+   "target": "tab:properties",
+   "when": "unlocked:properties",
+   "done": "visited:properties",
+   "tour": "properties"
+  },
+  {
+   "id": "properties-warehouses",
+   "title": "Properties tab",
+   "text": "Warehouses hold far more stock and restock the shop. Purchases go there once the shop is full. Each level has a daily fee; unpaid, shipments wait.",
+   "tour": "properties",
+   "target": "warehouses",
+   "tab": "properties",
+   "when": "visited:properties",
+   "next": true
+  },
+  {
+   "id": "properties-ships",
+   "title": "Properties tab",
+   "text": "Goods on the way to the shop. Bigger shipments take more days.",
+   "tour": "properties",
+   "target": "ships",
+   "tab": "properties",
+   "when": "visited:properties",
+   "next": true
+  },
+  {
+   "id": "news",
+   "title": "News",
+   "text": "New collections, reprints, rival shops and game updates show up in News.",
+   "target": "news-btn",
+   "when": "hasStaff",
+   "next": true
+  },
+  {
+   "id": "settings",
+   "title": "Settings",
+   "text": "Theme, sound, saves and this tutorial are in Settings.",
+   "target": "tab:settings",
+   "when": "hasStaff",
+   "next": true
+  },
+  {
+   "id": "nextset",
+   "title": "New collection",
+   "text": "A new collection is out. Some customers come only for it, so put a few in the showcase.",
+   "target": "shop-set",
+   "tab": "shop",
+   "when": "nextSetOpen",
+   "done": "boughtNextSet"
+  }
+ ]
+}

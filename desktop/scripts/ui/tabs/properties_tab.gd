@@ -79,7 +79,7 @@ func build() -> void:
 		var unpaid := live_text(U.label("", "Down"), func(): return "unpaid" if App.state.get("_feesUnpaid") else "")
 		head.add_child(unpaid)
 	head.add_child(U.grow())
-	var buy := U.btn("Buy warehouse " + Fmt.money(Game.WAREHOUSE.cost), func(): App.main.act(func(): return Game.buy_warehouse(App.state), "coin"), "Primary")
+	var buy := U.btn("Buy warehouse " + Fmt.money(Game.WAREHOUSE.cost), func(): App.main.act(func(): return Game.buy_warehouse(App.state), "coin"), "Primary", Strings.TIPS.whNew)
 	cost_btn(buy, Game.WAREHOUSE.cost)
 	head.add_child(buy)
 	add_child(head)
@@ -87,6 +87,7 @@ func build() -> void:
 		add_child(U.label("No warehouses", "Muted"))
 		return
 	var wb := U.fold("properties-warehouses", "Warehouses")
+	U.tag(wb, "warehouses")
 	var whs := U.flow()
 	for i in p.warehouses.size():
 		var w: Dictionary = p.warehouses[i]
@@ -96,7 +97,7 @@ func build() -> void:
 			row.add_child(U.label("Max", "Muted"))
 		else:
 			var c := Game.upgrade_warehouse_cost(w.level)
-			row.add_child(cost_btn(U.small("Upgrade " + Fmt.money(c), func(): App.main.act(func(): return Game.upgrade_warehouse(App.state, w.id), "coin")), c))
+			row.add_child(cost_btn(U.small("Upgrade " + Fmt.money(c), func(): App.main.act(func(): return Game.upgrade_warehouse(App.state, w.id), "coin"), Strings.TIPS.whUpgrade), c))
 		whs.add_child(U.box([row], "Inset"))
 	U.inner(wb).add_child(whs)
 	add_child(wb)
@@ -111,6 +112,7 @@ func build() -> void:
 		add_child(gb)
 
 	var sb := U.fold("properties-ships", "Shipments")
+	U.tag(sb, "ships")
 	if p.ships.is_empty():
 		U.inner(sb).add_child(U.label("None", "Muted"))
 	for sh in p.ships:

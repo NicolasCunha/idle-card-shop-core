@@ -1,11 +1,20 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
-Next
+2.5.0
+- New shop layout: the shop floor is the menu. Click the counter, shelves, desk, staff poster or news board, or use the places bar.
+- Shop place: four big cards, Distributor > Open > Put on sale > Showcase, each with its staff.
+- Market news runs along the bottom of every screen.
+- A ? button on every screen.
 - Sharp text in dropdown lists and tooltips; no more purple dots in the lists.
 - Buy 5 / 10 / 100 and Open 10 / 100 light up only when the whole amount goes through. "All" buttons are now "Max".
 - Bigger Skip button on the booster opening, and a Skip opening setting.
 - Routines list each routine's name and staff count.
 - Reset goes back to the Shop.
+
+2.4.0
+- Open and close your shop. Time only runs while it is open; every save starts closed.
+- New tutorial: a welcome screen, a spotlight on each section, and a short tour of every tab the first time it opens. One customer at a time while you learn.
+- Tooltips on every tab and on many more buttons.
 
 2.3.0
 - $100 bonus for finishing or skipping the tutorial.

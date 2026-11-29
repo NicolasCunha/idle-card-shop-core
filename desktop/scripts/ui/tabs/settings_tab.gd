@@ -69,15 +69,15 @@ func build() -> void:
 				App.main.prefs_changed()
 				App.main.redraw(true), Strings.TIPS.skipOpening)])]))
 	left.add_child(U.box([U.label("Sound", "Head"), _vol("master", "Master"), _vol("music", "Music"), _vol("effects", "Effects")]))
-	left.add_child(U.box([U.label("Tutorial", "Head"), U.hbox([U.btn("Restart tutorial", func(): App.main.restart_tutorial())])]))
+	left.add_child(U.box([U.label("Tutorial", "Head"), U.hbox([U.btn("Restart tutorial", func(): App.main.restart_tutorial(), "", Strings.TIPS.restartTutorial)])]))
 	var saved := live_text(U.label("", "Muted"), func(): return App.main.last_saved_text())
 	right_col.add_child(U.box([U.label("System", "Head"), U.flow([
-		U.btn("Save now", func(): App.main.save_game()),
-		U.btn("Export", func(): App.main.export_save()),
-		U.btn("Import", func(): App.main.import_save()),
-		U.btn("Open save folder", func(): OS.shell_open(ProjectSettings.globalize_path("user://"))),
-		U.btn("Reset", func(): App.main.ask_reset(), "Danger"),
-		U.btn("Quit", func(): App.main.quit_game())]), saved]))
+		U.btn("Save now", func(): App.main.save_game(), "", Strings.TIPS.saveNow),
+		U.btn("Export", func(): App.main.export_save(), "", Strings.TIPS.export),
+		U.btn("Import", func(): App.main.import_save(), "", Strings.TIPS.import),
+		U.btn("Open save folder", func(): OS.shell_open(ProjectSettings.globalize_path("user://")), "", Strings.TIPS.saveFolder),
+		U.btn("Reset", func(): App.main.ask_reset(), "Danger", Strings.TIPS.reset),
+		U.btn("Quit", func(): App.main.quit_game(), "", Strings.TIPS.quit)]), saved]))
 	right_col.add_child(_debug())
 	right_col.add_child(U.wrap("IdleCardShop %s · %s" % [SaveData.GAME_VERSION, Strings.FOOT], "Muted"))
 

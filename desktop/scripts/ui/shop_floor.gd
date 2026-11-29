@@ -83,7 +83,7 @@ func customer(ev: Dictionary) -> bool:
 	var lane := LANE_Y + roundf(randf_range(-3, 3))
 	var look: float = LOOK_Y + roundf(randf_range(-1, 1)) + int(spot.row) * 9
 	var p := {
-		"sheet": randi() % SHEETS, "x": DOOR.x, "y": DOOR.y, "dir": 0, "t": 0.0, "frac": spot.frac, "row": spot.row,
+		"sheet": 0 if ev.get("guided", false) else randi() % SHEETS, "x": DOOR.x, "y": DOOR.y, "dir": 0, "t": 0.0, "frac": spot.frac, "row": spot.row,
 		"look": look, "lane": lane, "speed": SPEED * randf_range(0.75, 1.2), "delay": randf_range(0, 1.6),
 		"browse": randf_range(1, 3.5), "moves": 1 if randf() < 0.45 else 0,
 		"path": [{"x": DOOR.x, "y": lane}, {"frac": spot.frac, "y": lane}, {"frac": spot.frac, "y": look}],

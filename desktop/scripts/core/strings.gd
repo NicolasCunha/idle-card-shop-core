@@ -25,6 +25,19 @@ const TABS := {
 	"properties": "Properties", "staff": "Staff", "marketing": "Marketing", "upgrades": "Upgrades",
 	"finances": "Finances", "settings": "Settings",
 }
+const TAB_TIPS := {
+	"shop": "Buy, open and price boosters. Open and close the shop.",
+	"binder": "Your card collection, one page per set.",
+	"showcase": "Cards for sale and what customers think.",
+	"market": "Today's card and booster prices.",
+	"storage": "Sealed goods for sale on the shelf.",
+	"properties": "Warehouses for extra stock.",
+	"staff": "Hire employees, give them jobs and routines.",
+	"marketing": "Campaigns that bring more customers.",
+	"upgrades": "Make the shop bigger and busier.",
+	"finances": "Income and costs per market day.",
+	"settings": "Display, sound, tutorial and saves.",
+}
 const TAB_ORDER := ["shop", "binder", "showcase", "market", "storage", "properties", "staff", "marketing", "upgrades", "finances", "settings"]
 
 ## Finances tab categories (Game._earn / _spend).
@@ -76,7 +89,37 @@ const TIPS := {
 	"routinePick": "Jobs, or a routine for this employee.",
 	"routineStaff": "Employees running this routine.",
 	"stepSet": "Collection for this step.",
-	"nextSet": "A new collection every 12 market days you play. The countdown waits while the game is closed.",
+	"nextSet": "A new collection every 12 market days. The countdown waits while the shop or the game is closed.",
+	"openShop": "Open the doors. Time runs: customers come, staff work, market days pass.",
+	"closeShop": "Close the doors. Time stops until you open again. Nothing is lost.",
+	"awards": "Goals you reached and the ones left.",
+	"news": "New collections, reprints, rival shops and game updates.",
+	"buyN": "Buy this many boosters from the distributor.",
+	"openN": "Open this many sealed boosters. Cards go to the binder.",
+	"open1": "Open one booster and see each card.",
+	"priceQty": "How many binder copies to tag.",
+	"sealed": "Sealed boosters and goods in the shop, out of the room you have.",
+	"binderBar": "Share of this collection you have found.",
+	"showcaseCount": "Cards for sale, out of the showcase slots.",
+	"tutorialNext": "Next tip.",
+	"restartTutorial": "Play the tutorial again from the start.",
+	"saveNow": "The game also saves every 10 seconds.",
+	"export": "Write the save to a file you can keep or move.",
+	"import": "Load a save file. Replaces this game.",
+	"saveFolder": "Folder with the save, its backups and settings.",
+	"reset": "Start a new shop. This game is lost.",
+	"quit": "Save and close the game.",
+	"accessory": "Bought at cost into storage, to sell on the shelf.",
+	"recallShelf": "Back to storage.",
+	"whNew": "A new warehouse: 100K space, $250 per market day.",
+	"whUpgrade": "+100K space, +$250 per market day.",
+	"editRoutine": "Change the steps or the name.",
+	"stepUp": "Move up.",
+	"stepDown": "Move down.",
+	"stepRemove": "Remove this step.",
+	"listMax": "Every copy you can list.",
+	"hire": "Hiring fee now, then a salary every market day.",
+	"train": "Raise this skill one level. Costs money and takes a while.",
 	"stepRep": "All: repeat while it works, then go on.",
 	"stepKeep": "Copies of each card kept in the binder. Empty: shop rule.",
 	"stepBelow": "Sells only cards worth less. Empty: shop rule. 0: any card.",
@@ -107,7 +150,7 @@ const TIPS := {
 	"feelings": "What customers think of the tags they looked at.",
 	"customers": "Each customer has a budget. At market price 9 in 10 buy; 20% below always sells, 30% above sells less than half the time, 60% above never. Rich customers pay a bit more.",
 	"milestone": "Discovery bonus on sale price for this collection.",
-	"day": "A new market day every 10 minutes, the same for everyone.",
+	"day": "A new market day every 10 minutes while the shop is open. Prices change each day.",
 	"fire": "Severance: one day of salary per 6 market days at the shop, at least one day.",
 	"salary": "Per market day: $2 per skill level, +1% per day at the shop (up to +50%). Unpaid staff wait for cash.",
 	"goodPrice": "Price tag. Customers react to it like card tags.",
@@ -131,6 +174,9 @@ const FEEL_ICON := {"cheap": "▼", "fair": "●", "pricey": "▲", "steep": "�
 
 const TOASTS := {"showcaseFull": "Showcase full", "shelfFull": "Shelf full", "badCode": "Wrong code", "tutorialBonus": "Tutorial bonus +$100"}
 const SKIP_TUTORIAL := "Skip the tutorial and get the $100 bonus now?"
+const WELCOME_TITLE := "Welcome to IdleCardShop"
+const WELCOME := "You just took over a small trading card shop.\n\nBuy sealed boosters, open them, and sell the cards to your customers. Grow the shop, hire staff to run it, and complete every collection.\n\nNo rush: the shop runs at your pace, and nothing is lost while you are away."
+const TUTORIAL_GO := "Open the %s tab."
 
 const OFFLINE := {"title": "While you were away", "simulating": "Catching up"}
 

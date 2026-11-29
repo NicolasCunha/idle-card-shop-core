@@ -144,7 +144,7 @@ func _routine_row(e: Dictionary) -> HBoxContainer:
 	var r = Routines.find(App.state, e.get("routine"))
 	if r != null:
 		row.add_child(live_text(U.label("", "Muted"), func(): return Routines.where(e, r)))
-		row.add_child(U.small("Edit", func(): RoutineEditor.open(r)))
+		row.add_child(U.small("Edit", func(): RoutineEditor.open(r), Strings.TIPS.editRoutine))
 	return row
 
 
@@ -162,6 +162,7 @@ func _build_routines_box() -> void:
 		App.main.redraw(), Strings.TIPS.routine)
 	U.tag(nb, "new-routine")
 	var bx := U.box([U.hbox([U.label("Routines", "Head", Strings.TIPS.routine), U.grow(), nb])])
+	U.tag(bx, "routines")
 	var v := U.inner(bx)
 	for rr in s.routines:
 		var r: Dictionary = rr
@@ -176,6 +177,7 @@ func build() -> void:
 	U.tags.erase("emp-routine")
 	U.tags.erase("backup-job")
 	U.tags.erase("new-routine")
+	U.tags.erase("emp")
 	var s := App.state
 	var cost := Game.hire_cost(s.staff.size())
 	var room: bool = s.staff.size() < Game.max_staff(s)
@@ -185,12 +187,13 @@ func build() -> void:
 		head.add_child(live_text(U.label(""), func(): return Fmt.money(Game.payroll(App.state)) + "/day"))
 	head.add_child(U.grow())
 	if room:
-		var hb := U.btn("Hire " + Fmt.money(cost), func(): App.main.act(func(): return Game.hire(App.state) != null, "coin"), "Primary")
+		var hb := U.btn("Hire " + Fmt.money(cost), func(): App.main.act(func(): return Game.hire(App.state) != null, "coin"), "Primary", Strings.TIPS.hire)
 		cost_btn(hb, cost)
 		U.tag(hb, "hire")
 		head.add_child(hb)
 	else:
 		head.add_child(U.label("No free slot", "Muted"))
+	U.tag(head, "staff-head")
 	add_child(head)
 
 	if s.staff.is_empty():
@@ -253,6 +256,8 @@ func _emp_card(e: Dictionary) -> PanelContainer:
 	var s := App.state
 	var bx := U.box([])
 	bx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if not U.tags.has("emp") or not is_instance_valid(U.tags.emp) or not U.tags.emp.is_inside_tree():
+		U.tag(bx, "emp")
 	var v := U.inner(bx)
 	var status := U.label("", "Muted")
 	live_text(status, func(): return "training " + Fmt.duration(e.training.left) if e.training else e.status)
@@ -301,7 +306,7 @@ func _emp_card(e: Dictionary) -> PanelContainer:
 		if lvl >= Game.MAX_SKILL:
 			sk.add_child(U.label("Max", "Muted"))
 		else:
-			var tb := U.small("Train " + Fmt.money(Game.train_cost(lvl)), func(): App.main.act(func(): return Game.train(App.state, e, k), "coin"))
+			var tb := U.small("Train " + Fmt.money(Game.train_cost(lvl)), func(): App.main.act(func(): return Game.train(App.state, e, k), "coin"), Strings.TIPS.train)
 			live_btn_text(tb, func(): return "Train " + Fmt.money(Game.train_cost(e.skills[k].lvl)))
 			live_dis(tb, func(): return not Game.can_train(App.state, e, k))
 			sk.add_child(tb)
@@ -313,6 +318,7 @@ func _build_rules() -> void:
 	var s := App.state
 	var r: Dictionary = s.rules
 	var rb := U.box([U.label("Shop rules", "Head")])
+	U.tag(rb, "shop-rules")
 	var g := U.grid(4, [], 6)
 	if App.released().size() > 1:
 		g.add_child(U.label("Buyer collection", "Muted"))

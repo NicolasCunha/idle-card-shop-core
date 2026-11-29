@@ -5,8 +5,8 @@ class_name SaveData
 ## sanitized. Unknown cards and collections are skipped.
 
 const GAME_ID := "idlecardshop"
-const SAVE_VERSION := 8
-const GAME_VERSION := "2.3.0"
+const SAVE_VERSION := 9
+const GAME_VERSION := "2.4.0"
 const SAVE_PATH := "user://save.json"
 const BACKUPS := 3
 
@@ -83,6 +83,26 @@ static func _migrate_7(state):
 	return state
 
 
+## v9 (desktop 2.4.0): open and close the shop; time only runs while it is
+## open (shopOpen, closedMs). Old saves start closed (Nicolas, 2026-11-29):
+## the time away since the last session is still simulated as open, then
+## main closes the shop (closed_on_load). No closed time, so the market day
+## does not move. Saves that started the old tutorial are
+## marked as having seen revision 14, so they get only the new steps.
+static func _migrate_8(state):
+	if state is Dictionary and state.size():
+		state["shopOpen"] = true
+		closed_on_load = true
+		state["closedMs"] = 0
+		var t = state.get("tutorial")
+		if t is Dictionary and (JS.num(t.get("rev")) > 0 or t.get("skipped") == true or (t.get("done") is Array and t.done.size() > 0)):
+			t["rev"] = maxi(14, int(JS.num(t.get("rev"))))
+	return state
+
+## Set when a save from before v9 was migrated: close it after its catch-up.
+static var closed_on_load := false
+
+
 ## Runs migrations vN -> SAVE_VERSION. Returns the state, or an error String.
 static func migrate(file):
 	if not file is Dictionary or not JS.truthy(file.get("state")):
@@ -102,6 +122,7 @@ static func migrate(file):
 			5: state = _migrate_5(state)
 			6: state = _migrate_6(state)
 			7: state = _migrate_7(state)
+			8: state = _migrate_8(state)
 			_: return "Missing migration v%d -> v%d" % [v, v + 1]
 		v += 1
 	return state
@@ -165,6 +186,11 @@ static func sanitize(state: Dictionary, sets: Dictionary) -> Dictionary:
 			state.releaseDelay.erase(sid)
 		else:
 			state.releaseDelay[sid] = int(d)
+	if not state.shopOpen is bool:
+		state.shopOpen = true
+	if not _finite(state.closedMs) or state.closedMs < 0:
+		state.closedMs = 0
+	state.closedMs = int(state.closedMs)
 	if not state.seed is String or state.seed == "":
 		state.seed = Market.LEGACY_SEED
 	state.shelf = state.shelf.filter(func(it): return it is Dictionary and it.get("g") is String and Game.good_info(sets, it.g) != null \

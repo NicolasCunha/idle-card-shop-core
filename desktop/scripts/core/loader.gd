@@ -39,7 +39,7 @@ func start(content_root: String = "") -> void:
 	step_changed.emit("cards", "active", "0 / %d" % files.size())
 	if files.size() > 0:
 		_group = WorkerThreadPool.add_group_task(_parse_collection, files.size(), -1, false, "Load collections")
-	for pair in [["tutorial", "data/tutorial.json"], ["news", "data/news.json"], ["goods", "data/accessories.json"]]:
+	for pair in [["tutorial", "data/tutorial-desktop.json"], ["news", "data/news.json"], ["goods", "data/accessories.json"]]:
 		step_changed.emit(pair[0], "active", "")
 		var path: String = root + pair[1]
 		var key: String = pair[0]

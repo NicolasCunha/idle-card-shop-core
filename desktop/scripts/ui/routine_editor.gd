@@ -135,11 +135,11 @@ static func _row(r: Dictionary, i: int, depth: int) -> Control:
 						set_f.call("val", v), Strings.TIPS.stepBelow))
 	row.add_child(U.grow())
 	row.add_child(_add_menu(r, i + 1, "+"))
-	var up := U.small("^", func(): _act(func(): Routines.move_step(s, r, i, -1)))
+	var up := U.small("^", func(): _act(func(): Routines.move_step(s, r, i, -1)), Strings.TIPS.stepUp)
 	up.disabled = i == 0
-	var down := U.small("v", func(): _act(func(): Routines.move_step(s, r, i, 1)))
+	var down := U.small("v", func(): _act(func(): Routines.move_step(s, r, i, 1)), Strings.TIPS.stepDown)
 	down.disabled = i == r.steps.size() - 1
 	row.add_child(up)
 	row.add_child(down)
-	row.add_child(U.small("x", func(): _act(func(): Routines.remove_step(s, r, i))))
+	row.add_child(U.small("x", func(): _act(func(): Routines.remove_step(s, r, i)), Strings.TIPS.stepRemove))
 	return row

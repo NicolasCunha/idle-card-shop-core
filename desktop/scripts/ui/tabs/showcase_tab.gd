@@ -49,7 +49,7 @@ func build() -> void:
 	rows.sort_custom(func(a, b): return a.it.p > b.it.p)
 	var recall := U.btn("Recall all", func(): App.main.act(func(): Game.recall_showcase(App.state)), "", Strings.TIPS.recall)
 	recall.disabled = App.state.showcase.is_empty()
-	add_child(U.hbox([U.label("Showcase", "Head"), live_text(U.label("", "Muted"), func():
+	add_child(U.hbox([U.label("Showcase", "Head"), live_text(U.label("", "Muted", Strings.TIPS.showcaseCount), func():
 		return "%s / %s" % [Fmt.num(App.state.showcase.size()), Fmt.num(Game.showcase_capacity(App.state))]), U.grow(), recall]))
 
 	var table := U.grid(7, [], 6)
@@ -85,6 +85,7 @@ func build() -> void:
 			cnt.text = "×%d" % n if n > 1 else ""
 			for cell in cells:
 				cell.visible = n > 0)
+	U.tag(table, "showcase-table")
 	add_child(table)
 	if rows.size() > shown:
 		add_child(U.hbox([U.label("%d more" % (rows.size() - shown), "Muted"), U.small("Show more", func():

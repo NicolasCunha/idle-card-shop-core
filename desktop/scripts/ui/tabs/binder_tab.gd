@@ -35,7 +35,9 @@ func build() -> void:
 	add_child(head)
 	var bar := U.bar("", 4)
 	bar.value = prog.frac
-	add_child(U.hbox([bar, U.label("%d / %d" % [prog.seen, prog.total])]))
+	bar.tooltip_text = Strings.TIPS.binderBar
+	bar.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(U.tag(U.hbox([bar, U.label("%d / %d" % [prog.seen, prog.total])]), "binder-progress"))
 
 	var binder: Dictionary = App.state.binder.get(st.id, {})
 	var seen: Dictionary = App.state.seen.get(st.id, {})
@@ -70,4 +72,5 @@ func build() -> void:
 					cv.count = k
 					cv.dim = k == 0
 					cv.queue_redraw())
+	U.tag(grid, "binder-grid")
 	add_child(grid)

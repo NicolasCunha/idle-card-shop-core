@@ -49,6 +49,7 @@ static func run(sets: Dictionary, order: Array, accessories: Array) -> Dictionar
 	var start := int(script.startMs)
 	var state := Game.new_state(sets, order, start)
 	state.seed = script.marketSeed
+	state.shopOpen = true # desktop 2.4.0: new shops start closed; the web has no closing
 	Game.prepare(state, sets)
 	var checkpoints := {}
 	for c in script.checkpoints:
@@ -67,6 +68,14 @@ static func run(sets: Dictionary, order: Array, accessories: Array) -> Dictionar
 			var dump = JSON.parse_string(JSON.stringify(JS.strip(state)))
 			dump.erase("routines") # desktop-only fields (save v7, v8)
 			dump.erase("releaseDelay")
+			dump.erase("shopOpen") # desktop-only (save v9)
+			dump.erase("closedMs")
+			# Desktop 2.4.0 unlocks Showcase on the first priced card and
+			# Finances on the first sale; the web did both on the first sale.
+			dump.unlocked.erase("showcase")
+			dump.unlocked.erase("finances")
+			ref.checkpoints[str(t)].unlocked.erase("showcase")
+			ref.checkpoints[str(t)].unlocked.erase("finances")
 			dump.tutorial.erase("bonus")
 			for e in dump.staff:
 				e.erase("routine")

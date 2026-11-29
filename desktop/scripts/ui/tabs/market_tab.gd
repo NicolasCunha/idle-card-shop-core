@@ -210,6 +210,7 @@ func build() -> void:
 	var news: Array = res.get("news", [])
 	if news.size():
 		var nb := U.fold("market-news", "Card news")
+		U.tag(nb, "market-news")
 		for n in news:
 			var parts: PackedStringArray = n.text.split("{card}")
 			var line := U.hbox([], 0)
@@ -229,6 +230,7 @@ func build() -> void:
 	var total: int = res.get("total", 0)
 	var pager := _pager(ui.marketPage, pages, total, size)
 	var cb := U.fold("market-cards", "Cards")
+	U.tag(cb, "market-cards")
 	add_child(cb)
 	var cv := U.inner(cb)
 	cv.add_child(pager)
