@@ -27,12 +27,24 @@ func build() -> void:
 func rebuild() -> void:
 	S = App.state
 	_live.clear()
+	# A kept search box loses focus when it leaves the tree: remember it and
+	# its caret, and give both back after the rebuild (2.6.0 focus fix).
+	var vp := get_viewport()
+	var focus: Control = vp.gui_get_focus_owner() if vp else null
+	var caret := -1
+	if focus is LineEdit and is_ancestor_of(focus):
+		caret = focus.caret_column
+	else:
+		focus = null
 	for c in get_children():
 		remove_child(c)
 		if not c in keep:
 			c.queue_free()
 	build()
 	refresh()
+	if focus and is_instance_valid(focus) and focus.is_inside_tree():
+		focus.grab_focus()
+		focus.caret_column = mini(caret, focus.text.length())
 
 
 func refresh(idle := false) -> void:

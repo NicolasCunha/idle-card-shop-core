@@ -62,7 +62,7 @@ var _place_last := {}
 # Market ticker (desktop 2.5.0): today's card news along the bottom.
 var _ticker: PanelContainer
 var _ticker_clip: Control
-var _ticker_label: Label
+var _ticker_label: RichTextLabel
 var _ticker_x := 0.0
 var _ticker_items: Array = []
 var _ticker_day := -999999
@@ -316,6 +316,8 @@ func _on_loaded(ok: bool) -> void:
 		_perf_staff()
 	elif "--perf" in OS.get_cmdline_user_args():
 		_perf()
+	elif "--shots26" in OS.get_cmdline_user_args():
+		_shots26()
 	elif "--shots-ui" in OS.get_cmdline_user_args():
 		_shots_ui()
 	elif "--shot-later" in OS.get_cmdline_user_args():
@@ -445,6 +447,79 @@ func _shots() -> void:
 	await snap.call("%02d-routine-editor-dark" % n)
 	close_overlay()
 	n += 1
+	print("shots: ", dir)
+	get_tree().quit()
+
+
+## Every place of the 2.6.0 layout with a busy late-game shop, at the window
+## size given with --resolution (godot --path desktop -- --shots26).
+func _shots26() -> void:
+	var want := OS.get_environment("SHOT_SIZE").split("x")
+	if want.size() == 2:
+		get_window().size = Vector2i(int(want[0]), int(want[1]))
+	var dir := OS.get_environment("SHOTS_DIR")
+	if dir == "":
+		dir = ProjectSettings.globalize_path("user://shots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var snap := func(name: String):
+		await get_tree().create_timer(0.5).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
+	state.setupDone = true
+	state.lastTick = Game.now_ms()
+	close_overlay()
+	redraw(true)
+	await snap.call("a00-new")
+	Tutorial.skip(state)
+	state.shopOpen = true
+	DebugTools.set_money(state, 2e6)
+	DebugTools.release_all(state, sets, prefs)
+	DebugTools.unlock_all(state)
+	for i in 14:
+		var e = DebugTools.hire_free(state)
+		if e:
+			Game.set_job(state, e, 1, Game.SKILL_KEYS[i % Game.SKILL_KEYS.size()], order[i % 3])
+	for id in order.slice(0, 4):
+		DebugTools.add_cards(state, sets, sets[id], 80)
+	for id in order.slice(0, 6):
+		Game.buy_boosters(state, sets[id], 20)
+	Game.price_spares(state, sets, 120, 0.0, 0.0)
+	for i in 20:
+		Game.tick(state, sets, 1, Game.now_ms())
+	redraw(true)
+	var n := 1
+	for pl in Strings.PLACES:
+		for t in pl.tabs:
+			switch_tab(t)
+			await snap.call("a%02d-%s" % [n, t])
+			n += 1
+	App.ui.staffSel = [state.staff[0].id, state.staff[2].id]
+	App.ui.staffFilter = "all"
+	switch_tab("staff")
+	await snap.call("b01-staff-sel")
+	App.ui.staffView = "routines"
+	redraw(true)
+	await snap.call("b02-staff-routines")
+	App.ui.staffView = "rules"
+	redraw(true)
+	await snap.call("b03-staff-rules")
+	App.ui.staffView = "team"
+	App.ui.binderQuery = "char"
+	switch_tab("binder")
+	await snap.call("b04-binder-search")
+	App.ui.binderQuery = ""
+	App.ui.roomSel = "acc"
+	switch_tab("storage")
+	await snap.call("b05-room-acc")
+	switch_tab("market")
+	await get_tree().create_timer(1.0).timeout
+	await snap.call("b06-phone-later")
+	show_card(sets[order[0]], sets[order[0]].cards[3])
+	show_card_full(sets[order[0]], sets[order[0]].cards[3])
+	await snap.call("b07-card-full")
+	close_overlay()
+	switch_tab("shop")
+	await snap.call("b08-shop-later")
 	print("shots: ", dir)
 	get_tree().quit()
 
@@ -642,25 +717,30 @@ func _build_shell() -> void:
 	var hb := U.hbox([], 8)
 	header.add_child(hb)
 	hb.add_child(U.label("IdleCardShop", "Head"))
-	_money = U.label("$0.00", "Strong")
-	_money.tooltip_text = "Cash"
-	_money.mouse_filter = Control.MOUSE_FILTER_PASS
-	hb.add_child(_money)
 	_day = U.label("", "Muted", Strings.TIPS.day)
 	hb.add_child(_day)
 	_open_btn = U.small("Open shop", func(): toggle_shop())
 	U.tag(_open_btn, "shop-toggle")
 	hb.add_child(_open_btn)
 	hb.add_child(U.grow())
-	_awards_btn = U.small("Achievements", func(): show_awards(), Strings.TIPS.awards)
-	hb.add_child(_awards_btn)
 	_news_btn = U.small("News", func(): show_news(), Strings.TIPS.news)
 	U.tag(_news_btn, "news-btn")
 	hb.add_child(_news_btn)
+	_awards_btn = U.small("Achievements", func(): show_awards(), Strings.TIPS.awards)
+	hb.add_child(_awards_btn)
 	_shell.add_child(header)
 	_header = header
 	U.tag(header, "header")
-	# The shop floor is the menu (desktop 2.5.0): it stays above every place.
+	# Desktop 2.6.0 (Bento): one centred column at most 960 px wide, so a wide
+	# window does not spread the numbers, the floor and the work apart.
+	var center := CenterMax.new()
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_shell.add_child(center)
+	var col := U.vbox([], 4)
+	center.add_child(col)
+	col.add_child(U.gap(1))
+	col.add_child(_build_kpis())
+	# The shop floor is the menu: it stays above every place.
 	if floor_view == null:
 		floor_view = ShopFloor.new()
 		floor_view.on_paid = func(v): _sale_feedback(v)
@@ -668,8 +748,14 @@ func _build_shell() -> void:
 		floor_view.get_parent().remove_child(floor_view)
 	floor_view.on_place = func(id): _go_place(id)
 	U.tag(floor_view, "floor")
-	_shell.add_child(floor_view)
-	# Places bar, then the place's own tabs when it has more than one.
+	var floor_box := PanelContainer.new()
+	floor_box.add_theme_stylebox_override("panel", Palette.box(Palette.c.bg, Palette.c.border, 1, Vector4(0, 0, 0, 0)))
+	floor_box.add_child(floor_view)
+	col.add_child(floor_box)
+	# The place tabs sit on the operations panel they switch (not on the floor).
+	var ops := U.vbox([], 0)
+	ops.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(ops)
 	_place_bar = U.hbox([], 1)
 	U.tag(_place_bar, "places")
 	_place_btns.clear()
@@ -680,17 +766,14 @@ func _build_shell() -> void:
 		_place_bar.add_child(b)
 	_help_btn = U.small("?", func(): _show_help(), Strings.TIPS.help)
 	U.tag(_help_btn, "help")
-	var tabs_wrap := MarginContainer.new()
-	tabs_wrap.add_theme_constant_override("margin_left", 4)
-	tabs_wrap.add_theme_constant_override("margin_right", 4)
-	tabs_wrap.add_theme_constant_override("margin_top", 3)
 	var prow := U.hbox([_place_bar, U.grow(), _help_btn], 2)
-	tabs_wrap.add_child(prow)
-	_shell.add_child(tabs_wrap)
+	prow.alignment = BoxContainer.ALIGNMENT_END
+	ops.add_child(prow)
 	var body := PanelContainer.new()
 	body.add_theme_stylebox_override("panel", Palette.box(Palette.c.surface, Palette.c.border, 1, Vector4(0, 0, 0, 0)))
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_shell.add_child(body)
+	ops.add_child(body)
+	col.add_child(U.gap(1))
 	var body_v := U.vbox([], 0)
 	body.add_child(body_v)
 	_sub_bar = U.hbox([], 2)
@@ -714,6 +797,7 @@ func _build_shell() -> void:
 	body_v.add_child(_scroll)
 	_panel_host = MarginContainer.new()
 	_panel_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_panel_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for side in ["left", "right", "top", "bottom"]:
 		_panel_host.add_theme_constant_override("margin_" + side, 5)
 	_scroll.add_child(_panel_host)
@@ -1035,8 +1119,13 @@ func _build_ticker() -> void:
 	_ticker_clip.clip_contents = true
 	_ticker_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ticker_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ticker_label = U.label("")
+	_ticker_label = RichTextLabel.new()
+	_ticker_label.bbcode_enabled = true
+	_ticker_label.fit_content = true
+	_ticker_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_ticker_label.scroll_active = false
 	_ticker_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ticker_label.add_theme_color_override("default_color", Palette.c.text)
 	_ticker_clip.add_child(_ticker_label)
 	var head := U.label("Market", "Head")
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1052,17 +1141,29 @@ func _news_text(n: Dictionary) -> String:
 	return String(n.text).replace("{card}", n.card.name)
 
 
+## One ticker item (desktop 2.6.0): card, collection and number, then the day's
+## change in value, green with an up arrow or red with a down arrow.
+func _ticker_item(it: Dictionary) -> String:
+	var up: bool = it.d >= 0
+	var col: Color = Palette.c.up if up else Palette.c.down
+	return "%s [color=#%s]%s · %s[/color] [color=#%s]%s %s%s (%s%.1f%%)[/color]" % [it.name, Palette.c.muted.to_html(false), it.set, it.num,
+		col.to_html(false), "▲" if up else "▼", "+" if up else "−", Fmt.money(absf(it.d)), "+" if up else "−", absf(it.p) * 100.0]
+
+
 func _ticker_text() -> void:
 	if _ticker_label == null:
 		return
-	var parts: Array = _ticker_items.slice(0, 8).map(func(n): return _news_text(n))
-	_ticker_label.text = "   ·   ".join(parts) if parts.size() else "No card news today"
+	var parts: Array = _ticker_items.map(func(n): return _ticker_item(n))
+	var sep := "   [color=#%s]·[/color]   " % Palette.c.muted.to_html(false)
+	_ticker_label.text = sep.join(parts) if parts.size() else "[color=#%s]Quiet market today[/color]" % Palette.c.muted.to_html(false)
 	_ticker_label.reset_size()
+	_ticker_label.size.x = _ticker_label.get_content_width() + 4
 	_ticker_x = 0.0
 
 
-## Card news for the last 3 market days, worked out off the main thread once
-## per market day (every card of every released set).
+## The day's biggest moves in card value, every card of every released set,
+## worked out off the main thread once per market day. The ticker shows the
+## market whether or not the player owns the cards (Nicolas, 2026-11-29).
 func _ticker_step(delta: float) -> void:
 	if state.is_empty() or _ticker == null or not state.get("setupDone", false):
 		return
@@ -1079,15 +1180,21 @@ func _ticker_step(delta: float) -> void:
 		var day := _ticker_day
 		var all_sets := sets
 		_ticker_job = WorkerThreadPool.add_task(func():
-			var news: Array = []
+			var moves: Array = []
 			for id in ids:
 				var st: Dictionary = all_sets[id]
 				for c in st.cards:
-					news.append_array(Market.news_for(st, c, day, 3))
-			news.sort_custom(func(a, b): return a.day > b.day)
+					var v := Market.market_value(st, c, day)
+					var v0 := Market.market_value(st, c, day - 1)
+					if v0 <= 0:
+						continue
+					var p := v / v0 - 1.0
+					if absf(p) >= 0.005 and v >= 0.25:
+						moves.append({"name": c.name, "set": st.name, "num": str(c.get("number", c.id)), "d": v - v0, "p": p})
+			moves.sort_custom(func(a, b): return absf(a.p) > absf(b.p))
 			_ticker_mutex.lock()
-			_ticker_res = news.slice(0, 12)
-			_ticker_mutex.unlock(), false, "Ticker news")
+			_ticker_res = moves.slice(0, 16)
+			_ticker_mutex.unlock(), false, "Ticker moves")
 	var w := _ticker_clip.size.x
 	var lw := _ticker_label.size.x
 	if prefs.get("reduceMotion", false) or lw <= w:
@@ -1099,10 +1206,68 @@ func _ticker_step(delta: float) -> void:
 	_ticker_label.position = Vector2(roundf(_ticker_x), 0)
 
 
+# ---------- KPI strip (desktop 2.6.0) ----------
+
+var _kpi := {}
+var _kpi_memo := {}
+
+
+func _build_kpis() -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Palette.box(Palette.c.surface, Palette.c.border, 1, Vector4(6, 2, 6, 2)))
+	var h := U.hbox([], 6)
+	p.add_child(h)
+	U.tag(p, "kpis")
+	_kpi.clear()
+	for k in [["cash", "Cash"], ["today", "Today"], ["sealed", "Sealed"], ["spares", "Spares"], ["onsale", "On sale"], ["staff", "Staff"]]:
+		var v := U.label("", "Strong")
+		if k[0] == "cash":
+			_money = v
+			_money.tooltip_text = "Cash"
+			_money.mouse_filter = Control.MOUSE_FILTER_PASS
+		_kpi[k[0]] = v
+		var pair := U.hbox([U.label(k[1], "Muted", Strings.KPI_TIPS.get(k[0], "")), v], 3)
+		h.add_child(pair)
+		if k[0] != "staff":
+			h.add_child(U.grow())
+	return p
+
+
+func _update_kpis() -> void:
+	if _kpi.is_empty():
+		return
+	var s := state
+	var L: Array = s.get("ledger", [])
+	var tin := 0.0
+	if L.size() and L.back().day == s.day:
+		for k in L.back().in:
+			tin += float(L.back().in[k])
+	var sealed := 0.0
+	for id in s.stock:
+		sealed += float(s.stock[id])
+	var key := "%s|%s|%s|%s|%s" % [s.get("_binderVer", 0), s.stats.cardsListed, s.showcase.size(), s.day, App.ui.get("priceKeep", "1")]
+	if _kpi_memo.get("k") != key:
+		_kpi_memo.k = key
+		var n := 0.0
+		var keep := float(App.ui.get("priceKeep", "1"))
+		for sid in s.binder:
+			var cards: Dictionary = s.binder[sid]
+			for cid in cards:
+				if cards[cid] > keep:
+					n += cards[cid] - keep
+		_kpi_memo.spares = n
+	var vals := {"today": "+" + Fmt.money(tin), "sealed": Fmt.num(sealed), "spares": Fmt.num(_kpi_memo.spares),
+		"onsale": "%s / %s" % [Fmt.num(s.showcase.size()), Fmt.num(Game.showcase_capacity(s))], "staff": Fmt.num(s.staff.size())}
+	for k in vals:
+		if _kpi[k].text != vals[k]:
+			_kpi[k].text = vals[k]
+
+
 # ---------- Header ----------
 
 func _update_header() -> void:
 	_set_money(state.money)
+	_update_kpis()
 	var open := Game.is_open(state)
 	var t := (Market.day_label(state.day, state.firstDay) if state.get("day") != null else "") + (" · next " + Fmt.clock(Market.ms_until_next_day(Game.game_now(state, Game.now_ms()))) if open else " · closed")
 	_open_btn.text = "Close shop" if open else "Open shop"
@@ -1764,7 +1929,37 @@ func _show_card_body(st: Dictionary, c: Dictionary) -> void:
 	info.add_child(U.gap(4))
 	info.add_child(btns)
 	var cv := CardTilt.new().setup(st, c)
+	cv.tooltip_text = "Full size"
+	cv.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	cv.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			show_card_full(st, c))
+	U.tag(cv, "card-big")
 	_modal([U.hbox([cv, info], 8)])
+
+
+## The card alone, as big as the window allows, with tilt and foil (2.6.0).
+## A click anywhere goes back to the card detail.
+func show_card_full(st: Dictionary, c: Dictionary) -> void:
+	_clear_overlay()
+	var dim := ColorRect.new()
+	dim.color = Color(0.06, 0.05, 0.03, 0.85)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_overlay.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.add_child(center)
+	var zoom := maxf(1.0, floorf((size.y - 16.0) / CardView.SIZES.lg.y * 10.0) / 10.0)
+	center.add_child(CardTilt.new().setup(st, c, zoom))
+	dim.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			show_card(st, c))
+	center.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			show_card(st, c))
+	center.mouse_filter = Control.MOUSE_FILTER_PASS
+	_overlay.visible = true
 
 
 func _lf_reset(st: Dictionary, c: Dictionary) -> void:

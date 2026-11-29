@@ -1,6 +1,13 @@
 {
   "items": [
     {
+      "id": "2026-11-29-bento",
+      "date": "2026-11-29",
+      "version": "2.6.0",
+      "title": "Tidier shop",
+      "text": "Your numbers sit above the shop floor and the places sit on the panel they open. The Shop lists what waits on you. The Back room and the Phone list collections in release order. The Binder has search, a rarity filter and stars for finished sets, and a card opens full size. The Staff room has a team table with select all."
+    },
+    {
       "id": "2026-11-29-layout",
       "date": "2026-11-29",
       "version": "2.5.0",

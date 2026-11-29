@@ -43,13 +43,21 @@ const TAB_TIPS := {
 const PLACES := [
 	{"id": "shop", "name": "Shop", "tabs": ["shop"]},
 	{"id": "counter", "name": "Counter", "tabs": ["showcase"]},
-	{"id": "binder", "name": "Binder desk", "tabs": ["binder"]},
+	{"id": "binder", "name": "Binder", "tabs": ["binder"]},
 	{"id": "phone", "name": "Phone", "tabs": ["market"]},
 	{"id": "backroom", "name": "Back room", "tabs": ["storage", "properties"]},
 	{"id": "staffroom", "name": "Staff room", "tabs": ["staff"]},
 	{"id": "office", "name": "Office", "tabs": ["finances", "upgrades", "marketing"]},
 	{"id": "settings", "name": "Settings", "tabs": ["settings"]},
 ]
+## KPI strip above the floor (desktop 2.6.0).
+const KPI_TIPS := {
+	"today": "Income today.",
+	"sealed": "Sealed boosters in stock.",
+	"spares": "Copies beyond the ones you keep.",
+	"onsale": "Cards in the showcase / room.",
+	"staff": "Employees.",
+}
 const PLACE_TIPS := {
 	"shop": "Buy, open and put cards on sale.",
 	"counter": "Cards for sale and what customers think.",
@@ -62,13 +70,13 @@ const PLACE_TIPS := {
 }
 ## The "?" button: what the screen is for, two short lines at most.
 const HELP := {
-	"shop": "The four steps of the shop: buy sealed boosters, open them, put the spare cards on sale, sell them at the counter. The names at the bottom of each step are the staff doing it.",
+	"shop": "The four steps of the shop: buy sealed boosters, open them, put the spare cards on sale, sell them at the counter. The count at the bottom of each step is its staff. Pending lists what waits on you.",
 	"showcase": "Every card on sale, its tag and today's market price. Customers react to each tag: cheap, fair or pricey. Recall a card to take it back.",
-	"binder": "Every card you own, one page per set. Grey cards are not found yet. Click a card to see it or list it.",
-	"market": "Rival shops buy and sell boosters here, and every released card has a price today. Prices drift a little each market day.",
-	"storage": "Sealed boosters, boxes and accessories you own. List them on the shelf and customers buy them sealed.",
+	"binder": "Every card you own, one page per set. Grey cards are not found yet. Search looks in every set. ★ a full set, ☆ every card up to the set's number. Click a card to see it, and the big card for full size.",
+	"market": "Pick a collection: buy or sell its boosters with rival shops, buy booster boxes from the distributor, and see its card prices. Prices drift a little each market day.",
+	"storage": "Sealed boosters, boxes and accessories you own, by collection. Put them on the shelf and customers buy them sealed.",
 	"properties": "Warehouses hold stock the shop has no room for and ship it in when the shop runs low. Each one has a daily fee.",
-	"staff": "Employees repeat a job for you and get faster with practice. A routine is a list of steps several employees can share.",
+	"staff": "Employees repeat a job for you and get faster with practice. Tick several to give them work or training at once. A routine is a list of steps several employees can share.",
 	"marketing": "A campaign brings more customers for a few market days. One at a time.",
 	"upgrades": "Permanent improvements to the shop. Each level costs more than the last.",
 	"finances": "Where the money came from and where it went, per market day.",
@@ -123,6 +131,9 @@ const REPEAT_NAMES := {1: "x1", 5: "x5", 0: "All"}
 const TIPS := {
 	"manual": "Nobody works on this step. Do it by hand or assign staff.",
 	"assign": "Assign staff in the Staff room.",
+	"crew": "Staff on this step.",
+	"flow": "Leads to the next step.",
+	"pending": "Things waiting on you.",
 	"spares": "Binder copies beyond the ones you keep.",
 	"counter": "Go to the Counter.",
 	"help": "About this screen",
@@ -199,6 +210,17 @@ const TIPS := {
 	"goodPrice": "Price tag. Customers react to it like card tags.",
 	"box": "36 boosters. 10% off the distributor price.",
 	"openBox": "Needs room for 36 boosters.",
+	"listGood": "Put on the shelf at the price above.",
+	"toPhone": "Boosters and boxes are bought by phone.",
+	"rarityFilter": "Show one rarity.",
+	"staffFilter": "Show staff by work.",
+	"selectAll": "Select all shown.",
+	"bulkWork": "Main job for everyone selected.",
+	"bulkTrain": "Train everyone selected who can.",
+	"binderSearch": "Name, collection or number, in every collection.",
+	"baseSet": "Base set: every card up to the set's printed number.",
+	"masterSet": "Master set: every card, secrets included.",
+	"fullSize": "Full size",
 	"shelf": "Goods for sale. Room grows with Bigger showcase.",
 	"space": "Boosters and accessories take 1 space, booster boxes 10.",
 	"jobMain": "What this employee does first.",

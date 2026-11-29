@@ -12,6 +12,8 @@ static var catching_up := false
 static var ui := {
 	"gp": {}, "goodLevel": "0", "shopSet": "", "binderSet": "", "marketSet": "all", "marketSort": "number",
 	"marketPage": 0, "marketQuery": "", "priceQty": "10", "priceLevel": "0", "priceKeep": "0",
+	"staffFilter": "all", "staffSort": "work", "staffSel": [], "staffView": "team", "staffPick": null,
+	"binderQuery": "", "binderRarity": "", "roomSel": "", "phoneSel": "", "phoneRarity": "",
 }
 const PAGE_SIZES := [10, 25, 50, 100, 0]
 

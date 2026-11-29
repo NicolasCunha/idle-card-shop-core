@@ -20,13 +20,16 @@ var _foil: ShaderMaterial
 var _foil_mode := 0
 
 
-func setup(s: Dictionary, c: Dictionary) -> CardTilt:
-	var sz: Vector2 = CardView.SIZES.lg
+## zoom > 1 draws the card bigger and sharper (the full-size viewer, 2.6.0).
+func setup(s: Dictionary, c: Dictionary, zoom := 1.0) -> CardTilt:
+	var base: Vector2 = CardView.SIZES.lg
+	var sz: Vector2 = (base * zoom).round()
+	var rs: float = RENDER_SCALE * zoom
 	custom_minimum_size = sz
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_vp = SubViewport.new()
 	_vp.transparent_bg = true
-	_vp.size = Vector2i(sz * RENDER_SCALE)
+	_vp.size = Vector2i(base * rs)
 	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	scan = CardView.new().setup(s, c, "lg")
@@ -38,8 +41,8 @@ func setup(s: Dictionary, c: Dictionary) -> CardTilt:
 	card_view = CardView.new().setup(s, c, "lg")
 	card_view.part = "overlay"
 	for v in [scan, card_view]:
-		v.scale = Vector2.ONE * RENDER_SCALE
-		v.size = sz
+		v.scale = Vector2.ONE * rs
+		v.size = base
 		_vp.add_child(v)
 	add_child(_vp)
 	face = TextureRect.new()

@@ -143,6 +143,14 @@ static func build_theme() -> Theme:
 	_button(t, "Danger", c.danger, c.accent_text if not dark else c.bg, c.danger.lightened(0.1), c.danger.darkened(0.3), pad)
 	t.set_type_variation("Small", "Button")
 	_button(t, "Small", c.surface2, c.text, c.accent_soft, edge, Vector4(3, 1, 3, 1))
+	# 2.6.0: lit segment, and list + detail rows.
+	t.set_type_variation("SmallOn", "Button")
+	_button(t, "SmallOn", c.accent_soft, c.text, c.accent_soft, c.accent, Vector4(3, 1, 3, 1))
+	t.set_type_variation("Pick", "Button")
+	_button(t, "Pick", c.surface, c.text, c.surface2, c.surface, Vector4(3, 1, 3, 1))
+	t.set_stylebox("normal", "Pick", box(c.surface, c.surface, 0, Vector4(3, 1, 3, 1)))
+	t.set_type_variation("PickOn", "Button")
+	_button(t, "PickOn", c.accent_soft, c.text, c.accent_soft, c.accent, Vector4(3, 1, 3, 1))
 	t.set_type_variation("Link", "Button")
 	for k in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		t.set_stylebox(k, "Link", empty(1))

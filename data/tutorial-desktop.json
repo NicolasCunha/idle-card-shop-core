@@ -1,5 +1,5 @@
 {
- "revision": 16,
+ "revision": 17,
  "steps": [
   {
    "id": "shop-tab",
@@ -13,7 +13,7 @@
   {
    "id": "shop-steps",
    "title": "Shop",
-   "text": "The four steps of the shop: buy, open, put on sale, sell. Staff working on a step show at its bottom.",
+   "text": "The four steps of the shop: buy, open, put on sale, sell. The count at the bottom of a step is its staff.",
    "target": "loop",
    "tab": "shop",
    "next": true,
@@ -76,7 +76,7 @@
   {
    "id": "binder-go",
    "title": "Binder",
-   "text": "Your new cards are in the Binder. Go to the Binder desk.",
+   "text": "Your new cards are in the Binder. Go to the Binder.",
    "target": "tab:binder",
    "done": "visited:binder",
    "core": true
@@ -213,6 +213,23 @@
    "core": true
   },
   {
+   "id": "kpis",
+   "title": "Your numbers",
+   "text": "Cash, today's income, sealed boosters, spares, cards on sale and staff, always in view.",
+   "target": "kpis",
+   "next": true,
+   "rev": 17
+  },
+  {
+   "id": "pending",
+   "title": "Pending",
+   "text": "What waits on you shows here, with the button that does it.",
+   "target": "pending",
+   "tab": "shop",
+   "next": true,
+   "rev": 17
+  },
+  {
    "id": "shop-toggle-new",
    "title": "New: open and close",
    "text": "Open and close the shop here. Time, customers and staff run only while it is open.",
@@ -309,6 +326,17 @@
    "next": true
   },
   {
+   "id": "staff-team",
+   "title": "Staff room",
+   "text": "Tick staff, or the top box for all shown, to give them work or train them together. Click a row for its details.",
+   "tour": "staff",
+   "target": "staff-all",
+   "when": "twoStaff",
+   "tab": "staff",
+   "next": true,
+   "rev": 17
+  },
+  {
    "id": "task",
    "title": "Jobs",
    "text": "Pick a main job for them.",
@@ -369,33 +397,35 @@
   },
   {
    "id": "market-boosters",
-   "title": "Market",
-   "text": "Second-hand booster prices. Buy from rival shops or sell to them. Less supply, higher price.",
+   "title": "Phone",
+   "text": "Pick a collection. Buy its boosters from rival shops or sell to them, and buy booster boxes from the distributor.",
    "tour": "market",
    "target": "boosters",
    "tab": "market",
    "when": "visited:market",
-   "next": true
+   "next": true,
+   "rev": 17
   },
   {
    "id": "ticker",
    "title": "Card news",
-   "text": "Card news runs along the bottom of every screen. It moves a card's price for a few days. Click it for the full list.",
+   "text": "The day's biggest card price moves run along the bottom: green up, red down. Click it for the card news.",
    "target": "ticker",
    "tour": "market",
    "when": "visited:market",
    "next": true,
-   "rev": 16
+   "rev": 17
   },
   {
    "id": "market-cards",
-   "title": "Market",
-   "text": "Every card's price today and its change over 1 and 7 days. Buy singles you are missing.",
+   "title": "Phone",
+   "text": "Card prices of that collection, with their change over 1 and 7 days. Filter by rarity and buy singles you are missing.",
    "tour": "market",
    "target": "market-cards",
    "tab": "market",
    "when": "visited:market",
-   "next": true
+   "next": true,
+   "rev": 17
   },
   {
    "id": "storage-go",
@@ -419,12 +449,13 @@
   {
    "id": "storage-goods",
    "title": "Storage",
-   "text": "Sealed boosters, boxes and accessories you own. Set a price and list them on the shelf.",
+   "text": "Pick a collection to put its boosters and boxes on the shelf or open a box. Boosters and boxes are bought at the Phone.",
    "tour": "storage",
    "target": "goods",
    "tab": "storage",
    "when": "visited:storage",
-   "next": true
+   "next": true,
+   "rev": 17
   },
   {
    "id": "marketing-go",
@@ -498,6 +529,16 @@
    "tab": "shop",
    "when": "nextSetOpen",
    "done": "boughtNextSet"
+  },
+  {
+   "id": "binder-tools",
+   "title": "Binder",
+   "text": "Search every collection by name, collection or number, or show one rarity. ★ is a full set, ☆ every card up to the set's number. Click a big card for full size.",
+   "target": "binder-rarity",
+   "tab": "binder",
+   "when": "visited:binder",
+   "next": true,
+   "rev": 17
   }
  ]
 }

@@ -1,5 +1,15 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+2.6.0
+- One centred column: your numbers (cash, today, sealed, spares, on sale, staff) above the shop floor, and the places on the panel they open.
+- Shop: the four step cards line up, a faint >>> shows the flow, each step shows only its staff count (click it for the list), Pending lists what waits on you, Recent scrolls in its own box.
+- Market ticker: each card's name, collection and number with today's change, green up, red down.
+- Back room: collections in release order, then accessories. Put on sale 5 / 10 / 100 / Max and Open box. Two-column shelf.
+- Phone: buy and sell boosters 5 / 10 / 100 / Max per collection, buy booster boxes, and the collection's card prices with a rarity filter.
+- Binder: search every collection by name, collection or number, rarity filter, a filled star for a full set and an outline star for the base set. Click the big card for full size with tilt and foil.
+- Staff room: Team, Routines and Shop rules. The team table filters, sorts, selects all and gives work or training to everyone selected.
+- Search boxes keep their focus while you type.
+
 2.5.0
 - New shop layout: the shop floor is the menu. Click the counter, shelves, desk, staff poster or news board, or use the places bar.
 - Shop place: four big cards, Distributor > Open > Put on sale > Showcase, each with its staff.

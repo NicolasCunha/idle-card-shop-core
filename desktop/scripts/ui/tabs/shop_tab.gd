@@ -1,7 +1,7 @@
 extends TabPanel
-## Shop place (desktop 2.5.0): the four steps of the loop as big cards,
-## Distributor > Open > Put on sale > Showcase, each with its staff, then the
-## recent log. The shop floor lives in the shell above every place.
+## Shop place (desktop 2.6.0, Bento): the four steps of the loop as cards that
+## line up, Distributor > Open > Put on sale > Showcase, each with its staff
+## count; Recent below them and Pending on the right.
 
 
 func _init() -> void:
@@ -18,12 +18,52 @@ func _st() -> Dictionary:
 	return App.sets[App.released_or(App.ui.shopSet)]
 
 
-## Staff on one step of the loop: how many, the first names, "+N" for the
-## rest (names in the tooltip) and "+ Assign" to the Staff room.
-const CHIP_NAMES := 5
-
-
 func _on_step(e: Dictionary, task: String) -> bool:
+	return _on_step_s(e, task)
+
+
+## Staff on one step of the loop (2.6.0): only how many, as a button that lists
+## them, and "+ Assign" to the Staff room filtered on that job.
+func _crew(task: String) -> HBoxContainer:
+	var h := U.hbox([], 3)
+	U.tag(h, "staff-" + task)
+	var n := U.small("", func(): show_crew(task), Strings.TIPS.crew)
+	live(func():
+		var k: int = App.state.staff.filter(func(e): return _on_step(e, task)).size()
+		var t := "manual" if k == 0 else "%d staff" % k
+		if n.text != t:
+			n.text = t
+		n.disabled = k == 0)
+	h.add_child(n)
+	h.add_child(U.grow())
+	if App.state.unlocked.get("staff", false):
+		h.add_child(U.small("+ Assign", func():
+			App.ui.staffFilter = task
+			App.main.switch_tab("staff"), Strings.TIPS.assign))
+	return h
+
+
+const STEP_NAMES := {"buy": "Distributor", "open": "Open", "price": "Put on sale"}
+
+
+static func show_crew(task: String) -> void:
+	var on: Array = App.state.staff.filter(func(e): return _on_step_s(e, task))
+	var g := U.grid(3, [], 8)
+	for e in on:
+		var why := "Routine: " + str(Routines.find(App.state, e.routine).name) if e.get("routine") != null else ("Main job" if e.task == task else "Backup job")
+		var sk: String = "price" if task == "price" else task
+		g.add_child(U.label(e.name))
+		g.add_child(U.label(why, "Muted"))
+		g.add_child(U.label("Lv %d" % e.skills[sk].lvl, "Muted"))
+	var close := func(): App.main.close_overlay()
+	App.main._modal([U.label("%s · %d staff" % [STEP_NAMES.get(task, task), on.size()], "Head"), g, U.gap(4),
+		U.hbox([U.grow(), U.btn("Staff room", func():
+			App.ui.staffFilter = task
+			App.main.close_overlay()
+			App.main.switch_tab("staff")), U.btn("Done", close, "Primary")])], 200)
+
+
+static func _on_step_s(e: Dictionary, task: String) -> bool:
 	if e.get("training"):
 		return false
 	if e.get("routine") != null:
@@ -38,64 +78,42 @@ func _on_step(e: Dictionary, task: String) -> bool:
 	return e.task == task or e.get("task2") == task
 
 
-func _chips(task: String) -> HFlowContainer:
-	var f := U.flow()
-	U.tag(f, "staff-" + task)
-	live(func():
-		var on: Array = App.state.staff.filter(func(e): return _on_step(e, task))
-		var names: Array = on.map(func(e): return [e.name, e.status])
-		var key := str(names) + str(App.state.unlocked.get("staff", false))
-		if f.get_meta("k", "") == key:
-			return
-		f.set_meta("k", key)
-		for c in f.get_children():
-			c.queue_free()
-		if names.is_empty():
-			f.add_child(U.label("manual", "Muted", Strings.TIPS.manual))
-		else:
-			f.add_child(U.label("%d staff" % names.size(), "Muted"))
-		for n in names.slice(0, CHIP_NAMES):
-			f.add_child(_chip(n[0], n[1]))
-		if names.size() > CHIP_NAMES:
-			f.add_child(_chip("+%d" % (names.size() - CHIP_NAMES), ", ".join(names.slice(CHIP_NAMES).map(func(n): return n[0]))))
-		if App.state.unlocked.get("staff", false):
-			f.add_child(U.small("+ Assign", func(): App.main.switch_tab("staff"), Strings.TIPS.assign)))
-	return f
+## One step of the loop (2.6.0): title with a faint ››› toward the next step,
+## a big number, a fixed-height info block and controls block so the four
+## cards line up, then the staff row at the bottom.
+const INFO_H := 42
+const CTRL_H := 30
 
 
-func _chip(text: String, tip: String) -> PanelContainer:
-	var chip := PanelContainer.new()
-	chip.theme_type_variation = "Chip"
-	chip.tooltip_text = tip
-	var l := U.label(text)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	chip.add_child(l)
-	return chip
-
-
-## One step of the loop: a numbered head, the step's controls, then its staff
-## at the bottom.
-func _stage(title: String, tag: String, body: Array, task: String) -> PanelContainer:
-	var b := U.box([U.label(title, "Head")])
+func _stage(title: String, tag: String, big: Control, info: Array, ctrls: Array, task: String, flow := true) -> PanelContainer:
+	var head := U.hbox([U.label(title, "Head")], 2)
+	if flow:
+		head.add_child(U.grow())
+		var ch := U.label("›››", "Muted")
+		ch.modulate.a = 0.45
+		ch.tooltip_text = Strings.TIPS.flow
+		ch.mouse_filter = Control.MOUSE_FILTER_PASS
+		head.add_child(ch)
+	var b := U.box([head])
 	U.tag(b, tag)
 	var v := U.inner(b)
-	for c in body:
-		v.add_child(c)
+	v.add_theme_constant_override("separation", 2)
+	if big:
+		v.add_child(big)
+	var iv := U.vbox(info, 0)
+	iv.custom_minimum_size.y = INFO_H
+	v.add_child(iv)
+	var cv := U.vbox(ctrls, 2)
+	cv.custom_minimum_size.y = CTRL_H
+	v.add_child(cv)
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(gap)
 	if task != "":
-		v.add_child(_chips(task))
+		v.add_child(_crew(task))
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.size_flags_stretch_ratio = 1.15 if tag == "stage-price" else 1.0
+	b.size_flags_stretch_ratio = 1.0
 	return b
-
-
-func _arrow() -> Label:
-	var a := U.label("›", "Head")
-	a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	return a
 
 
 func _big(value: Label, unit: String, tip := "") -> HBoxContainer:
@@ -108,42 +126,66 @@ func _big(value: Label, unit: String, tip := "") -> HBoxContainer:
 	return h
 
 
+## Two buttons per row, so a narrow card still lines up.
+func _pairs(btns: Array) -> VBoxContainer:
+	var v := U.vbox([], 2)
+	var i := 0
+	while i < btns.size():
+		var row := U.hbox([], 2)
+		for b in btns.slice(i, i + 2):
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(b)
+		v.add_child(row)
+		i += 2
+	return v
+
+
 func build() -> void:
 	var ui := App.ui
 	ui.shopSet = App.released_or(ui.shopSet)
 	var sid: String = ui.shopSet
+	var main := U.hbox([], 4)
+	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_child(main)
+	var left := U.vbox([], 4)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main.add_child(left)
 	var stages := U.hbox([], 3)
 	stages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	U.tag(stages, "loop")
-	add_child(stages)
+	left.add_child(stages)
 
-	# 1 Distributor
-	var bv: Array = []
+	# Distributor
+	var info: Array = []
 	if App.released().size() > 1:
-		bv.append(U.tag(U.option(App.set_items(), sid, func(v):
+		info.append(U.tag(U.option(App.set_items(), sid, func(v):
 			App.ui.shopSet = v
 			App.main.redraw(true), ""), "shop-set"))
-	var fields := U.vbox([], 1)
+	var fields := U.vbox([], 0)
 	U.tag(fields, "buy-fields")
-	bv.append(fields)
-	var price := live_text(U.label(""), func(): return Fmt.money(Game.booster_price(App.state, _st())) + " each")
-	fields.add_child(U.kv("Price", price, Strings.TIPS.buy))
+	info.append(fields)
 	fields.add_child(U.kv("Supply", live_text(U.label(""), func():
 		var st := _st()
 		return "sold out" if Game.sold_out(App.state, st) else Fmt.num(Game.supply(App.state, st).left)), Strings.TIPS.supply))
 	fields.add_child(U.kv("Room", live_text(U.label(""), func():
-		return "%s / %s%s" % [Fmt.num(Game.storage_used(App.state)), Fmt.num(Game.stock_capacity(App.state)),
-			" · warehouse" if Game.room_for(App.state) == "warehouse" else ""]), Strings.TIPS.sealed))
-	var nxt = Game.next_release(App.state, App.sets)
-	if nxt:
-		fields.add_child(U.hbox([U.label("Next: " + nxt.name, "Muted", Strings.TIPS.nextSet), U.grow(), live_text(U.label("", "Muted", Strings.TIPS.nextSet), func():
+		return "%s / %s" % [Fmt.num(Game.storage_used(App.state)), Fmt.num(Game.stock_capacity(App.state))]), Strings.TIPS.sealed))
+	if App.released().size() == 1 and Game.next_release(App.state, App.sets) != null:
+		fields.add_child(U.kv("Next", live_text(U.label("", "", Strings.TIPS.nextSet), func():
 			var n = Game.next_release(App.state, App.sets)
 			if n == null:
 				return ""
 			var days: int = Supply.release_day(App.state, n) - int(App.state.day)
-			return "%d days" % days if days > 1 else ("tomorrow" if days == 1 else "soon"))]))
-	var buttons := U.flow()
-	for n in [[1, "Buy 1"], [5, "Buy 5"], [10, "Buy 10"], [100, "Buy 100"], [0, "Max"]]:
+			return "%d days" % days if days > 1 else ("tomorrow" if days == 1 else "soon")), Strings.TIPS.nextSet))
+	elif info.size() > 1 and Game.next_release(App.state, App.sets) != null:
+		live(func():
+			var n = Game.next_release(App.state, App.sets)
+			if n == null:
+				return
+			var days: int = Supply.release_day(App.state, n) - int(App.state.day)
+			info[0].tooltip_text = "Next: %s, %s" % [n.name, "%d days" % days if days > 1 else ("tomorrow" if days == 1 else "soon")])
+	var price := live_text(U.label(""), func(): return Fmt.money(Game.booster_price(App.state, _st())))
+	var bb: Array = []
+	for n in [[1, "Buy 1"], [10, "Buy 10"], [100, "Buy 100"], [0, "Max"]]:
 		var count: int = n[0]
 		var b := U.btn(n[1], func(): App.main.act_buy(_st(), count), "Primary" if count == 1 else "", Strings.TIPS.buyAll if count == 0 else Strings.TIPS.buy if count == 1 else Strings.TIPS.buyN)
 		live_dis(b, func(): return _can_buy(_st()) < maxi(1, count))
@@ -151,14 +193,12 @@ func build() -> void:
 			live_btn_text(b, func(): return "Max (%s)" % Fmt.num(_can_buy(_st())))
 		if count == 1:
 			U.tag(b, "buy-1")
-		buttons.add_child(b)
-	bv.append(buttons)
-	stages.add_child(_stage("1 · Distributor", "stage-buy", bv, "buy"))
-	stages.add_child(_arrow())
+		bb.append(b)
+	stages.add_child(_stage("Distributor", "stage-buy", _big(price, "each", Strings.TIPS.buy), info, [_pairs(bb)], "buy"))
 
-	# 2 Open
+	# Open
 	var sealed := live_text(U.label(""), func(): return Fmt.num(App.state.stock.get(_st().id, 0)))
-	var ob := U.flow()
+	var ob: Array = []
 	for n in [[1, "Open 1"], [10, "Open 10"], [100, "Open 100"], [0, "Max"]]:
 		var count: int = n[0]
 		var b := U.btn(n[1], func(): App.main.act_open(_st(), count), "Primary" if count == 1 else "", Strings.TIPS.open1 if count == 1 else Strings.TIPS.openN)
@@ -167,11 +207,15 @@ func build() -> void:
 			live_btn_text(b, func(): return "Max (%s)" % Fmt.num(App.state.stock.get(_st().id, 0)))
 		if count == 1:
 			U.tag(b, "open-1")
-		ob.add_child(b)
-	stages.add_child(_stage("2 · Open", "stage-open", [_big(sealed, "sealed", Strings.TIPS.open), ob], "open"))
-	stages.add_child(_arrow())
+		ob.append(b)
+	var oinfo := [U.kv("All sealed", live_text(U.label(""), func():
+		var t := 0.0
+		for k in App.state.stock:
+			t += float(App.state.stock[k])
+		return Fmt.num(t)), Strings.TIPS.sealed)]
+	stages.add_child(_stage("Open", "stage-open", _big(sealed, "sealed", Strings.TIPS.open), oinfo, [_pairs(ob)], "open"))
 
-	# 3 Put on sale
+	# Put on sale
 	if App.state.unlocked.get("priceList", false):
 		var spares := live_text(U.label(""), func(): return Fmt.num(_avail()))
 		var opts := U.vbox([
@@ -188,32 +232,37 @@ func build() -> void:
 			var r := _bulk()
 			bulk.text = "Bulk " + Fmt.money(r.total) if r.n else "Bulk"
 			bulk.disabled = not r.n)
-		stages.add_child(_stage("3 · Put on sale", "stage-price", [_big(spares, "spares", Strings.TIPS.spares), opts, U.flow([pb, bulk])], "price"))
+		stages.add_child(_stage("Put on sale", "stage-price", _big(spares, "spares", Strings.TIPS.spares), [opts], [_pairs([pb, bulk])], "price"))
 	else:
-		stages.add_child(_stage("3 · Put on sale", "stage-price", [U.label("open a booster", "Muted")], ""))
-	stages.add_child(_arrow())
+		stages.add_child(_stage("Put on sale", "stage-price", null, [U.label("open a booster", "Muted")], [], ""))
 
-	# 4 Showcase
+	# Showcase
 	if App.state.unlocked.get("showcase", false):
 		var on := live_text(U.label(""), func(): return Fmt.num(App.state.showcase.size()))
-		var cap := live_text(U.label("", "Muted"), func(): return "/ " + Fmt.num(Game.showcase_capacity(App.state)))
 		var row := _big(on, "", Strings.TIPS.customers)
-		row.add_child(cap)
+		row.add_child(live_text(U.label("", "Muted"), func(): return "/ " + Fmt.num(Game.showcase_capacity(App.state))))
 		var sold := live_text(U.label(""), func(): return Fmt.num(App.state.stats.cardsSold))
 		var view := U.btn("Counter", func(): App.main.switch_tab("showcase"), "", Strings.TIPS.counter)
 		U.tag(view, "to-counter")
-		stages.add_child(_stage("4 · Showcase", "stage-sell", [row, U.kv("Cards sold", sold), U.flow([view])], ""))
+		stages.add_child(_stage("Showcase", "stage-sell", row, [U.kv("Cards sold", sold)], [_pairs([view])], "", false))
 	else:
-		stages.add_child(_stage("4 · Showcase", "stage-sell", [U.label("price a card", "Muted")], ""))
+		stages.add_child(_stage("Showcase", "stage-sell", null, [U.label("price a card", "Muted")], [], "", false))
 
-	# Recent
+	# Recent: below the cards, a fixed height that scrolls inside.
 	var log_box := U.box([U.label("Recent", "Head")])
 	U.tag(log_box, "recent")
 	log_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var log_list := U.vbox([], 1)
-	U.inner(log_box).add_child(log_list)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size.y = 44
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var log_list := U.vbox([], 0)
+	log_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(log_list)
+	U.inner(log_box).add_child(sc)
+	log_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	live(func():
-		var lines: Array = App.state.log.slice(0, 10).map(func(l): return [l.text, l.kind])
+		var lines: Array = App.state.log.slice(0, 14).map(func(l): return [l.text, l.kind])
 		var key := str(lines)
 		if log_list.get_meta("k", "") == key:
 			return
@@ -223,8 +272,65 @@ func build() -> void:
 		if lines.is_empty():
 			log_list.add_child(U.label("—", "Muted"))
 		for l in lines:
-			log_list.add_child(U.wrap(l[0], "Muted" if l[1] == "info" else "")))
-	add_child(log_box)
+			var w := U.label(l[0], "Muted" if l[1] == "info" else "")
+			w.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			w.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			log_list.add_child(w))
+	left.add_child(log_box)
+
+	# Pending: what waits on the player, each with the button that does it.
+	var pend := U.box([U.label("Pending", "Head", Strings.TIPS.pending)])
+	U.tag(pend, "pending")
+	pend.custom_minimum_size.x = 104
+	pend.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var pv := U.vbox([], 4)
+	U.inner(pend).add_child(pv)
+	live(func():
+		var items := _pending()
+		var key := str(items.map(func(it): return [it[0], it[1]]))
+		if pv.get_meta("k", "") == key:
+			return
+		pv.set_meta("k", key)
+		for c in pv.get_children():
+			c.queue_free()
+		if items.is_empty():
+			pv.add_child(U.label("all running", "Muted"))
+		for it in items:
+			var t := U.label(it[0])
+			t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			var d := U.label(it[1], "Muted")
+			d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			var b := U.btn(it[2], it[3], "Primary")
+			b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			pv.add_child(U.vbox([t, d, b], 1)))
+	main.add_child(pend)
+
+
+## [title, detail, button, action] for each thing waiting on the player, at
+## most three, in the order they matter.
+func _pending() -> Array:
+	var s := App.state
+	var P: Array = []
+	if not Game.is_open(s):
+		P.append(["Shop closed", "no customers", "Open shop", func(): App.main.toggle_shop()])
+	var cap := Game.showcase_capacity(s)
+	if s.unlocked.get("priceList", false) and cap > 0 and s.showcase.size() < cap * 0.5 and _avail() > 0:
+		P.append(["Showcase low", "%s / %s on sale" % [Fmt.num(s.showcase.size()), Fmt.num(cap)], "Put on sale", func(): App.main.act_price()])
+	var sealed_id := ""
+	var sealed := 0.0
+	for k in s.stock:
+		if float(s.stock[k]) > 0:
+			sealed += float(s.stock[k])
+			if sealed_id == "":
+				sealed_id = k
+	if sealed > 0 and not s.staff.any(func(e): return _on_step(e, "open")):
+		var oid: String = _st().id if float(s.stock.get(_st().id, 0)) > 0 else sealed_id
+		P.append(["Sealed waiting", "%s boosters" % Fmt.num(sealed), "Open", func(): App.main.act_open(App.sets[oid], 0)])
+	if Game.storage_free(s) + Game.warehouse_free(s) < 1:
+		P.append(["Room full", "%s / %s" % [Fmt.num(Game.storage_used(s)), Fmt.num(Game.stock_capacity(s))], "Back room", func(): App.main.switch_tab("storage")])
+	elif sealed == 0 and _can_buy(_st()) >= 1:
+		P.append(["Nothing to open", "0 sealed", "Buy 10", func(): App.main.act_buy(_st(), 10)])
+	return P.slice(0, 3)
 
 
 ## How many boosters the distributor can sell right now (cash, supply, room),

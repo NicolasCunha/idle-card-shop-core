@@ -26,6 +26,7 @@ func _initialize() -> void:
 	_test_routines()
 	_test_v8()
 	_test_v9()
+	_test_26()
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -393,6 +394,9 @@ func _test_v9() -> void:
 	ok(step != null and step.id == "layout-new" and not Tutorial.guided(m), "old tutorial: only the new steps, no guided intro", str(step.id if step else null))
 	Tutorial.ack(m, "layout-new")
 	step = Tutorial.current_step(m)
+	while step != null and step.id in ["kpis", "pending"]: # 2.6.0 steps come first
+		Tutorial.ack(m, step.id)
+		step = Tutorial.current_step(m)
 	ok(step != null and step.id == "shop-toggle-new", "old tutorial: then the open and close step", str(step.id if step else null))
 	ok("staff-go" in m.tutorial.done and not "market-go" in m.tutorial.done, "old tutorial: tours wait for tabs not unlocked yet")
 	var fresh := Game.new_state(sets, data.order, now)
@@ -409,3 +413,32 @@ func _test_v9() -> void:
 	ok(tags_ok, "tutorial steps: unique ids, each is info or action")
 	var back = SaveData.restore(JSON.parse_string(SaveData.to_json(s)), sets, data.order)
 	ok(back is Dictionary and back.shopOpen == false and back.closedMs == s.closedMs, "v9 save keeps shopOpen and closedMs")
+
+
+## Desktop 2.6.0: base and master set stars, tutorial rev 17 for old players.
+func _test_26() -> void:
+	var data := GameData.load_collections()
+	var sets: Dictionary = data.sets
+	var BT := preload("res://scripts/ui/tabs/binder_tab.gd")
+	var tr: Dictionary = sets.get("team-rocket", {})
+	if not tr.is_empty():
+		ok(BT.printed_total(tr) == 82, "Team Rocket prints /82", str(BT.printed_total(tr)))
+		var secret = tr.cards.filter(func(c): return String(c.number).begins_with("83/"))
+		ok(secret.size() == 1 and not BT.in_base(tr, secret[0]), "83/82 is outside the base set")
+		var s := Game.new_state(sets, data.order, 1795800001000)
+		var seen := {}
+		for c in tr.cards:
+			if BT.in_base(tr, c):
+				seen[c.id] = 1
+		s.seen["team-rocket"] = seen
+		ok(BT.star_text(BT.stars(s, tr)) == "☆", "base set only: outline star")
+		for c in tr.cards:
+			seen[c.id] = 1
+		ok(BT.star_text(BT.stars(s, tr)) == "★", "every card: filled star")
+	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
+	ok(int(Tutorial.data.revision) == 17, "tutorial rev 17")
+	var m := Game.new_state(sets, data.order, 1795800001000)
+	m.setupDone = true
+	m.tutorial = {"rev": 16, "done": Tutorial.data.steps.filter(func(x): return int(x.get("rev", 0)) < 17).map(func(x): return x.id), "skipped": false, "bonus": true}
+	var step = Tutorial.current_step(m)
+	ok(step != null and step.id == "kpis" and not Tutorial.guided(m), "rev 16 player sees the new numbers step first", str(step.id if step else null))
