@@ -1,5 +1,5 @@
 {
- "revision": 19,
+ "revision": 20,
  "steps": [
   {
    "id": "shop-tab",
@@ -428,13 +428,13 @@
   {
    "id": "market-cards",
    "title": "Phone",
-   "text": "Card prices of that collection, with their change over 1 and 7 days. Filter by rarity and buy singles you are missing.",
+   "text": "Card prices of that collection, with their change over 1 and 7 days. Search covers every collection: the list keeps those with a match. Filter by rarity and buy singles you are missing.",
    "tour": "market",
    "target": "market-cards",
    "tab": "market",
    "when": "visited:market",
    "next": true,
-   "rev": 17
+   "rev": 20
   },
   {
    "id": "storage-go",
@@ -497,12 +497,13 @@
   {
    "id": "properties-warehouses",
    "title": "Properties",
-   "text": "Warehouses hold far more stock and restock the shop. Purchases go there once the shop is full. Each level has a daily fee; unpaid, shipments wait.",
+   "text": "Warehouses hold far more stock and restock the shop. Purchases go there once the shop is full. Upgrade one level, or max to upgrade as far as your cash goes. Each level has a daily fee; unpaid, shipments wait.",
    "tour": "properties",
    "target": "warehouses",
    "tab": "properties",
    "when": "visited:properties",
-   "next": true
+   "next": true,
+   "rev": 20
   },
   {
    "id": "properties-ships",
@@ -542,12 +543,12 @@
   {
    "id": "binder-tools",
    "title": "Binder",
-   "text": "Search every collection by name, collection or number, or show one rarity. A filled star in the list is a full set in your binder, an outline star every card up to the set's number. Click a big card for full size.",
+   "text": "Search every collection by name, collection or number, or show one rarity. A filled star in the list is a full set in your binder, an outline star every card up to the set's number. Click a card to list it, buy a copy or sell it as bulk for 30% of market.",
    "target": "binder-rarity",
    "tab": "binder",
    "when": "visited:binder",
    "next": true,
-   "rev": 18
+   "rev": 20
   }
  ]
 }

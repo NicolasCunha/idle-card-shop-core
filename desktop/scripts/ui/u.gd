@@ -202,6 +202,7 @@ static func option(items: Array, selected, cb: Callable, tip := "") -> OptionBut
 
 static func edit(text: String, cb: Callable, width := 40, placeholder := "") -> LineEdit:
 	var e := LineEdit.new()
+	e.keep_editing_on_text_submit = true # 2.8.0: Enter keeps typing
 	e.text = text
 	e.custom_minimum_size.x = width
 	e.placeholder_text = placeholder

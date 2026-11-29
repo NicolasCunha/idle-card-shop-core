@@ -85,6 +85,7 @@ func build() -> void:
 func _debug() -> PanelContainer:
 	if not App.prefs.debug:
 		var code := LineEdit.new()
+		code.keep_editing_on_text_submit = true # 2.8.0: Enter keeps typing
 		code.custom_minimum_size.x = 90
 		code.secret = false
 		code.context_menu_enabled = false
@@ -111,12 +112,14 @@ func _debug() -> PanelContainer:
 			App.main.prefs_changed()
 			App.main.redraw(true))]))
 	var money := LineEdit.new()
+	money.keep_editing_on_text_submit = true # 2.8.0: Enter keeps typing
 	money.text = str(int(App.state.money))
 	money.custom_minimum_size.x = 70
 	v.add_child(U.hbox([money, U.small("Set money", func(): App.main.act(func(): DebugTools.set_money(App.state, money.text)))]))
 	var ids := App.released()
 	var pick := {"id": ids[0]}
 	var n := LineEdit.new()
+	n.keep_editing_on_text_submit = true # 2.8.0: Enter keeps typing
 	n.text = "10"
 	n.custom_minimum_size.x = 30
 	v.add_child(U.hbox([U.option(App.set_items(), ids[0], func(val): pick.id = val), n,

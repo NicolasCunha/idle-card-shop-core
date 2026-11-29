@@ -130,14 +130,14 @@ func _sale_row(it: Dictionary, sold: bool) -> PanelContainer:
 	nm.clip_text = true
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var info := U.vbox([U.hbox([U.rarity_tag(st, c), nm, cnt], 2),
-		U.label("%s · %s" % [st.name, c.number if c.number != "" else str(c.index)], "Muted")], 0)
+		U.label("%s · %s" % [st.name, c.number if c.number != "" else str(c.index)], "Muted")], 2)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var feel := U.feeling_tag(Game.feeling(it.p, mv), "market %s · %s" % [Fmt.money(mv), "at market" if absf(off) < 0.005 else Fmt.pct(off)])
 	var last: Control = U.fixed(feel, 50)
 	var sold_l := U.label("Sold", "Strong")
 	sold_l.visible = sold
 	feel.visible = not sold
-	var h := U.hbox([CardView.new().setup(st, c, "xs"), info, U.right(U.fixed(U.label(Fmt.money(it.p)), 40) as Label), U.hbox([last, sold_l], 0)], 4)
+	var h := U.hbox([_thumb(st, c), info, U.right(U.fixed(U.label(Fmt.money(it.p)), 40) as Label), U.hbox([last, sold_l], 0)], 4)
 	p.add_child(h)
 	if sold:
 		p.modulate.a = 0.4
@@ -159,6 +159,14 @@ func _sale_row(it: Dictionary, sold: bool) -> PanelContainer:
 			sold_l.visible = false
 			p.visible = true)
 	return p
+
+
+## 2.8.0: a 15x21 thumbnail, centred, so the art keeps its shape and borders.
+func _thumb(st: Dictionary, c: Dictionary) -> CardView:
+	var cv := CardView.new().setup(st, c, "xs")
+	cv.custom_minimum_size = Vector2(15, 21)
+	cv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return cv
 
 
 func _feel(sum: Container, list: VBoxContainer) -> void:
@@ -200,6 +208,6 @@ func _feel(sum: Container, list: VBoxContainer) -> void:
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var res := U.label("bought" if e.b else "passed", "Up" if e.b else "Muted")
 		list.add_child(U.vbox([U.hbox([U.rarity_tag(st, c), nm, U.label(Fmt.money(e.p)), U.feeling_tag(e.f), U.fixed(res, 34)], 3),
-			U.label("%s · %s" % [st.name, c.number if c.number != "" else str(c.index)], "Muted")], 0))
+			U.label("%s · %s" % [st.name, c.number if c.number != "" else str(c.index)], "Muted")], 2))
 	if list.get_child_count() == 0:
 		list.add_child(U.label("no customers yet", "Muted"))

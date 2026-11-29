@@ -154,11 +154,12 @@ static func ack(s: Dictionary, id: String) -> void:
 
 
 ## Skip marks every current step done; steps added in later revisions still show.
-static func skip(s: Dictionary) -> void:
+## True when the bonus was paid now.
+static func skip(s: Dictionary) -> bool:
 	s.tutorial.done = data.steps.map(func(st): return st.id)
 	s.tutorial.rev = data.revision
 	s.tutorial.skipped = true
-	Game.tutorial_bonus(s)
+	return Game.tutorial_bonus(s)
 
 
 static func restart(s: Dictionary) -> void:

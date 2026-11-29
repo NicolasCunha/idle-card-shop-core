@@ -1,5 +1,15 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+2.8.0
+- Search boxes keep taking text after Enter (Binder, Phone and every other field).
+- Phone: search across all collections at the top; the list keeps only collections with a matching card.
+- Binder card: Bulk sells one copy (or all) for 30% of market.
+- Warehouses: one per row, with Upgrade (max). Upgrading or buying a warehouse no longer stalls.
+- Switching back to a tab you already opened is instant when nothing changed (Back room, Properties, Staff room).
+- The tutorial bonus message shows only when the bonus is paid, once per save.
+- Binder stars update as soon as the last copy of a card leaves.
+- Counter: bigger card thumbnails with their full border; collection lines no longer touch the rarity letter.
+
 2.7.1
 - Binder: a drawn pixel star, centred on the collection name (filled for a full set, outline for the base set).
 - Tutorial: Next works again after opening News or a card.

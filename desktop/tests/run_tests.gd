@@ -444,7 +444,28 @@ func _test_26() -> void:
 		have[secret[0].id] = 0
 		ok(BT.star_text(BT.stars(s, tr)) == "☆", "selling a secret takes the filled star away")
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
-	ok(int(Tutorial.data.revision) == 19, "tutorial rev 19")
+	ok(int(Tutorial.data.revision) == 20, "tutorial rev 20")
+	# 2.8.0: bulk one card, ownership version, tutorial bonus once, warehouse upgrades.
+	var bk := Game.new_state(sets, data.order, 1795800001000)
+	var bs: Dictionary = sets[data.order[0]]
+	var bc: Dictionary = bs.cards[0]
+	bk.binder[bs.id] = {bc.id: 2}
+	var m0: float = bk.money
+	var ov: int = bk.get("_ownVer", 0)
+	ok(Game.bulk_card(bk, bs, bc, 1) > 0 and int(bk.binder[bs.id][bc.id]) == 1 and bk.money > m0 and int(bk.get("_ownVer", 0)) == ov, "bulk one copy keeps ownership")
+	Game.bulk_card(bk, bs, bc, 5)
+	ok(not bk.binder[bs.id].has(bc.id) and int(bk.get("_ownVer", 0)) == ov + 1, "bulking the last copy bumps the ownership version")
+	ok(_close(bk.money - m0, 2 * Game.market_value(bk, bs, bc) * Game.BULK_RATE), "bulk pays 30% of market per copy")
+	bk.tutorial.bonus = false
+	var mb: float = bk.money
+	ok(Tutorial.skip(bk) and not Tutorial.skip(bk) and _close(bk.money - mb, Game.TUTORIAL_BONUS), "skipping twice pays the bonus once")
+	bk.money = 1e9
+	Game.buy_warehouse(bk)
+	var wid = bk.properties.warehouses[0].id
+	var ups := 0
+	while Game.upgrade_warehouse(bk, wid):
+		ups += 1
+	ok(int(bk.properties.warehouses[0].level) == int(Game.WAREHOUSE.maxLevel) and ups == int(Game.WAREHOUSE.maxLevel) - 1, "upgrade max stops at the top level")
 	var m := Game.new_state(sets, data.order, 1795800001000)
 	m.setupDone = true
 	m.tutorial = {"rev": 16, "done": Tutorial.data.steps.filter(func(x): return int(x.get("rev", 0)) < 17).map(func(x): return x.id), "skipped": false, "bonus": true}

@@ -20,9 +20,10 @@ func _init() -> void:
 	super()
 	refresh_ms = 1000
 	search = LineEdit.new()
-	search.placeholder_text = "Search"
+	search.keep_editing_on_text_submit = true # 2.8.0: Enter keeps typing
+	search.placeholder_text = Strings.SEARCH_ALL
 	search.tooltip_text = Strings.TIPS.search
-	search.custom_minimum_size.x = 140
+	search.custom_minimum_size.x = 200
 	search.clear_button_enabled = true
 	search.context_menu_enabled = false
 	search.text_changed.connect(func(_t):
@@ -145,6 +146,20 @@ func _start(key: String, ids: Array, size: int) -> void:
 
 const QTYS := [5, 10, 100, 0]
 
+var _match_memo := {"k": "", "ids": []}
+
+
+## Released collections with at least one card matching the search.
+func _matching(rel: Array, q: String) -> Array:
+	var k := q + "|" + ",".join(rel)
+	if _match_memo.k != k:
+		var match := GameData.card_filter(q)
+		_match_memo.k = k
+		_match_memo.ids = rel.filter(func(id):
+			var st: Dictionary = App.sets[id]
+			return st.cards.any(func(c): return match.call(c, st)))
+	return _match_memo.ids
+
 
 ## 5 / 10 / 100 / Max (N); each lights up only when the whole lot goes through.
 func _qty_row(label: String, can: Callable, act: Callable, tip := "") -> VBoxContainer:
@@ -221,6 +236,13 @@ func _box_box(st: Dictionary) -> PanelContainer:
 func build() -> void:
 	var ui := App.ui
 	var rel := App.released()
+	# 2.8.0: the search covers every collection; the list keeps only the
+	# collections with a matching card.
+	var q: String = ui.marketQuery
+	if search.text != q and not search.has_focus():
+		search.text = q
+	if q != "":
+		rel = _matching(rel, q)
 	if not ui.phoneSel in rel:
 		ui.phoneSel = rel[0] if rel.size() else ""
 	var sel: String = ui.phoneSel
@@ -238,6 +260,9 @@ func build() -> void:
 	if ready:
 		ui.marketPage = res.page
 
+	if search.get_parent():
+		search.get_parent().remove_child(search)
+	add_child(U.hbox([search, U.grow()], 4))
 	# List + detail: collections in release order.
 	var md := U.hbox([], 4)
 	add_child(md)
@@ -258,6 +283,8 @@ func build() -> void:
 	var det := U.vbox([], 3)
 	det.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	md.add_child(det)
+	if rel.is_empty():
+		U.inner(lbox).add_child(U.label("No cards", "Muted"))
 	if sel == "":
 		return
 	var st: Dictionary = App.sets[sel]
@@ -265,12 +292,10 @@ func build() -> void:
 	det.add_child(U.hbox([_boosters_box(st), _box_box(st)], 4))
 
 	# Card prices of the chosen collection.
-	if search.get_parent():
-		search.get_parent().remove_child(search)
 	var rars: Array = [["", "All"]]
 	for r in st.rarities:
 		rars.append([r, st.rarities[r].short, st.rarities[r].name])
-	var cb := U.box([U.hbox([U.label("Cards", "Head"), search, U.grow(), U.label("Sort", "Muted"), U.option([["number", "Number"], ["price", "Price"], ["d1", "1 day"], ["d7", "7 days"]], sort, func(v):
+	var cb := U.box([U.hbox([U.label("Cards", "Head"), U.grow(), U.label("Sort", "Muted"), U.option([["number", "Number"], ["price", "Price"], ["d1", "1 day"], ["d7", "7 days"]], sort, func(v):
 		App.ui.marketSort = v
 		App.ui.marketPage = 0
 		App.main.redraw(true))], 3)])

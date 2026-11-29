@@ -693,7 +693,22 @@ static func _take_from_binder(state: Dictionary, cset: Dictionary, card: Diction
 	binder[card.id] = have - k
 	if not binder[card.id]:
 		binder.erase(card.id)
+		# 2.8.0: the last copy left, so ownership (Binder stars) changed now.
+		state["_ownVer"] = int(state.get("_ownVer", 0)) + 1
 	return k
+
+
+## Sells up to n copies of one card to the bulk buyer at BULK_RATE of market
+## (Binder card view, 2.8.0). Returns the money earned.
+static func bulk_card(state: Dictionary, cset: Dictionary, card: Dictionary, n: float) -> float:
+	var k := _take_from_binder(state, cset, card, n)
+	if not k:
+		return 0.0
+	var total := k * market_value(state, cset, card) * BULK_RATE
+	_earn(state, total, "bulk")
+	state.stats.bulkSold += k
+	state["_binderVer"] = int(state.get("_binderVer", 0)) + 1
+	return total
 
 
 ## Puts up to n copies of one card in the showcase at `price` each.

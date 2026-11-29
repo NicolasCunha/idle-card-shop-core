@@ -14,9 +14,10 @@ func _init() -> void:
 	super()
 	refresh_ms = 500
 	search = LineEdit.new()
-	search.placeholder_text = "Search"
+	search.keep_editing_on_text_submit = true # 2.8.0: Enter keeps typing
+	search.placeholder_text = Strings.SEARCH_ALL
 	search.tooltip_text = Strings.TIPS.binderSearch
-	search.custom_minimum_size.x = 120
+	search.custom_minimum_size.x = 200
 	search.clear_button_enabled = true
 	search.context_menu_enabled = false
 	search.text_changed.connect(func(_t):
@@ -40,11 +41,11 @@ func sig() -> String:
 
 ## Every collection's star, so the picker and the stars follow sales; worked
 ## out again only when the binder changes.
-var _star_memo := {"v": -1, "s": ""}
+var _star_memo := {"v": "", "s": ""}
 
 
 func _star_sig() -> String:
-	var v: int = App.state.get("_binderVer", 0)
+	var v: String = "%d.%d" % [App.state.get("_binderVer", 0), App.state.get("_ownVer", 0)]
 	if _star_memo.v != v:
 		_star_memo.v = v
 		_star_memo.s = "".join(App.released().map(func(id): return star_text(stars(App.state, App.sets[id])) + ","))

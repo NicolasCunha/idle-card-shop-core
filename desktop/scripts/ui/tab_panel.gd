@@ -9,6 +9,7 @@ var refresh_ms := 0 # idle refreshes at most this often (0 = every tick); action
 var _refreshed := 0
 var _live: Array = []
 var keep: Array = [] # controls reused across rebuilds (floor, search box)
+var built_sig := "" # main.gd: the signature of the last build, to reuse it on a tab switch
 
 
 func _init() -> void:

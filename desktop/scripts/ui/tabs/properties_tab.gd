@@ -63,8 +63,57 @@ func _can_buy(g: String) -> int:
 
 func sig() -> String:
 	var p: Dictionary = App.state.properties
-	return "%d|%d|%s|%d|%s" % [App.lock_sig(), Game.accessories().size(), ".".join(p.warehouses.map(func(w): return str(w.level))),
+	return "%d|%d|%s|%d|%s" % [App.lock_sig(), Game.accessories().size(), p.warehouses.size() > 0,
 		p.ships.size(), ",".join(p.targets.keys())]
+
+
+var _whs: VBoxContainer
+var _wh_rows: Array = []
+
+
+## Adds rows for new warehouses and updates every row's level, space and buttons.
+func _sync_warehouses() -> void:
+	var list: Array = App.state.properties.warehouses
+	while _wh_rows.size() < list.size():
+		_wh_rows.append(_wh_row(_wh_rows.size()))
+	for i in _wh_rows.size():
+		var r: Dictionary = _wh_rows[i]
+		if i >= list.size():
+			r.box.visible = false
+			continue
+		var w: Dictionary = list[i]
+		var lv := int(w.level)
+		var maxed := lv >= int(Game.WAREHOUSE.maxLevel)
+		r.lv.text = "Lv %d / %d" % [lv, Game.WAREHOUSE.maxLevel]
+		r.space.text = Fmt.count(Game.WAREHOUSE.space * lv) + " space"
+		var c := Game.upgrade_warehouse_cost(lv)
+		r.up.text = "Max" if maxed else "Upgrade " + Fmt.money(c)
+		r.up.disabled = maxed or App.state.money < c - 1e-9
+		r.upmax.visible = not maxed
+		r.upmax.disabled = maxed or App.state.money < c - 1e-9
+
+
+func _wh_row(i: int) -> Dictionary:
+	var r := {"lv": U.label("", "Muted"), "space": U.label("", "Muted")}
+	r.up = U.small("Upgrade", func(): _upgrade(i, 1), Strings.TIPS.whUpgrade)
+	r.upmax = U.small("Upgrade (max)", func(): _upgrade(i, Game.WAREHOUSE.maxLevel), Strings.TIPS.whUpgradeMax)
+	var row := U.hbox([U.label("Warehouse %d" % (i + 1)), r.lv, r.space, U.grow(), r.up, r.upmax], 6)
+	r.box = U.box([row], "Inset")
+	_whs.add_child(r.box)
+	return r
+
+
+func _upgrade(i: int, n: int) -> void:
+	var list: Array = App.state.properties.warehouses
+	if i >= list.size():
+		return
+	var id = list[i].id
+	App.main.act(func():
+		var k := 0
+		while k < n and Game.upgrade_warehouse(App.state, id):
+			k += 1
+		return k > 0, "coin")
+	_sync_warehouses()
 
 
 func build() -> void:
@@ -88,18 +137,13 @@ func build() -> void:
 		return
 	var wb := U.fold("properties-warehouses", "Warehouses")
 	U.tag(wb, "warehouses")
-	var whs := U.flow()
-	for i in p.warehouses.size():
-		var w: Dictionary = p.warehouses[i]
-		var row := U.hbox([U.label("Warehouse %d" % (i + 1)), U.label("Lv %d / %d" % [w.level, Game.WAREHOUSE.maxLevel], "Muted"),
-			U.label(Fmt.count(Game.WAREHOUSE.space * w.level) + " space", "Muted")])
-		if w.level >= Game.WAREHOUSE.maxLevel:
-			row.add_child(U.label("Max", "Muted"))
-		else:
-			var c := Game.upgrade_warehouse_cost(w.level)
-			row.add_child(cost_btn(U.small("Upgrade " + Fmt.money(c), func(): App.main.act(func(): return Game.upgrade_warehouse(App.state, w.id), "coin"), Strings.TIPS.whUpgrade), c))
-		whs.add_child(U.box([row], "Inset"))
-	U.inner(wb).add_child(whs)
+	# 2.8.0: one warehouse per row. Levels update in place and a new
+	# warehouse adds only its row, so Upgrade and Buy never rebuild the tab.
+	_whs = U.vbox([], 2)
+	_wh_rows = []
+	U.inner(wb).add_child(_whs)
+	_sync_warehouses()
+	live(_sync_warehouses)
 	add_child(wb)
 
 	var keys: Array = StorageTab.good_keys()

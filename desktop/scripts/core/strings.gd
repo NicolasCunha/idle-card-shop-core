@@ -52,6 +52,7 @@ const PLACES := [
 ]
 ## Booster opening hints during the guided intro (2.7.1).
 const OPEN_HINT_PACK := "click the pack to open it"
+const SEARCH_ALL := "Search across all collections"
 const OPEN_HINT_CARD := "click for the next card"
 ## KPI strip above the floor (desktop 2.6.0).
 const KPI_TIPS := {
@@ -170,6 +171,7 @@ const TIPS := {
 	"recallShelf": "Back to storage.",
 	"whNew": "A new warehouse: 100K space, $250 per market day.",
 	"whUpgrade": "+100K space, +$250 per market day.",
+	"whUpgradeMax": "Upgrade as many levels as your cash allows.",
 	"editRoutine": "Change the steps or the name.",
 	"stepUp": "Move up.",
 	"stepDown": "Move down.",
@@ -197,6 +199,8 @@ const TIPS := {
 	"bulk": "Sells binder copies worth less than the bulk threshold at 30% of market.",
 	"recall": "Brings showcase cards back to the binder.",
 	"single": "Buy one copy for your binder at 110% of market.",
+	"bulkCard": "Sell one copy to the bulk buyer at 30% of market.",
+	"bulkCardAll": "Sell every copy to the bulk buyer at 30% of market.",
 	"list": "Put copies in the showcase at your price.",
 	"locked": "Not out yet.",
 	"stockTarget": "Buyer stops at this many sealed boosters in the shop, then fills your warehouses down to the cash reserve.",

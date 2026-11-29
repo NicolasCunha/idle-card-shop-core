@@ -97,6 +97,7 @@ func _good_box(title: String, g: String) -> PanelContainer:
 	v.add_child(U.kv("On shelf", live_text(U.label(""), func(): return Fmt.num(_on_shelf(g)))))
 	var pct := U.label(pct_text(good_price(g), Game.good_value(App.state, App.sets, g)), "Muted")
 	var price := LineEdit.new()
+	price.keep_editing_on_text_submit = true # 2.8.0: Enter keeps typing
 	price.text = "%.2f" % good_price(g)
 	price.custom_minimum_size.x = 46
 	price.tooltip_text = Strings.TIPS.goodPrice

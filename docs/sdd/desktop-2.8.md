@@ -1,0 +1,13 @@
+# Desktop 2.8.0: search, bulk single cards, warehouses, tab reuse
+
+Nicolas's feedback of 2026-11-29 (with perf logs). No save change; tutorial rev 19 → 20.
+
+- **Search after Enter.** Godot 4.4+ LineEdits leave edit mode on Enter, so typing stopped. Every LineEdit sets `keep_editing_on_text_submit = true`.
+- **Phone search across collections.** One search box above the list and detail (`Strings.SEARCH_ALL` placeholder, also used in the Binder). With a query, the list keeps only released collections with a matching card (`_matching`, memoised per query), the selection moves to the first match, and the card table shows the matches of the chosen collection.
+- **Bulk one card.** `Game.bulk_card(state, set, card, n)` sells copies to the bulk buyer at `BULK_RATE` (30%) of market. Card view: `Bulk $x` (one copy) and `Bulk all`. Routines keep their existing Bulk step (Nicolas chose no per-card step, so no save change).
+- **Tutorial bonus once.** `Tutorial.skip` returns whether the bonus was paid now; the toast only shows then. The money was already paid once.
+- **Warehouses.** One per row, `Upgrade` and `Upgrade (max)` (as many levels as the cash allows). The tab signature no longer holds warehouse levels; rows are added and updated in place by a live callable, so Upgrade and Buy warehouse stopped rebuilding the ~950-node tab (75-95 ms each in the log).
+- **Tab switch reuse.** `TabPanel.built_sig` remembers the signature of the last build. Switching to a tab whose signature did not change reattaches the built controls and refreshes live values instead of rebuilding (Storage ⇄ Properties took 90-155 ms, Staff room 50 ms).
+- **Binder stars.** `_take_from_binder` bumps `_ownVer` when the last copy of a card leaves (listing, bulk, staff); the star memo keys on `_binderVer` and `_ownVer`. Before, a listing did not bump `_binderVer`, so the star waited for an unrelated change.
+- **Counter.** Thumbnails are 15x21 and vertically centred (they were stretched to the row height and lost their right border); the collection line sits 2 px below the name row in Showcase and Customers.
+- Tutorial rev 20: `binder-tools` (bulk), `market-cards` (search) and `properties-warehouses` (Upgrade max) texts.

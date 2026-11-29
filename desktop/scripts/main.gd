@@ -533,6 +533,24 @@ func _shots26() -> void:
 		Game._customer_visit(state, sets)
 	switch_tab("showcase")
 	await snap.call("b10-counter")
+	# 2.8.0: Phone search, warehouse rows, bulk in the card view.
+	App.ui.marketQuery = "char"
+	switch_tab("market")
+	await get_tree().create_timer(1.0).timeout
+	redraw(true)
+	await snap.call("b11-phone-search")
+	App.ui.marketQuery = ""
+	for i in 3:
+		Game.buy_warehouse(state)
+	Game.upgrade_warehouse(state, state.properties.warehouses[1].id)
+	switch_tab("properties")
+	await snap.call("b12-warehouses")
+	var bc: Dictionary = sets[order[0]].cards[40]
+	state.binder[order[0]][bc.id] = 3
+	switch_tab("binder")
+	show_card(sets[order[0]], bc)
+	await snap.call("b13-card-bulk")
+	close_overlay()
 	print("shots: ", dir)
 	get_tree().quit()
 
@@ -839,8 +857,9 @@ func _build_shell() -> void:
 	_tip_count = U.label("", "Muted")
 	var skip := U.btn("Skip tutorial", func():
 		confirm_box(Strings.SKIP_TUTORIAL, "Skip", func():
-			Tutorial.skip(state)
-			_bonus_paid()
+			# 2.8.0: the toast only when the bonus is paid now (once per save).
+			if Tutorial.skip(state):
+				_bonus_paid()
 			redraw()), "Link")
 	_tip_next = U.btn("Next", func(): _tutorial_next(), "Primary", Strings.TIPS.tutorialNext)
 	_tip.add_child(U.vbox([_tip_title, _tip_text, U.hbox([_tip_count, U.grow(), skip, _tip_next], 6)], 4))
@@ -956,7 +975,9 @@ func switch_tab(tab: String) -> void:
 	PerfLog.line("tab", 0.0, tab)
 	_active = tab
 	state.flags.visited[tab] = true
+	_switching = true
 	redraw(true)
+	_switching = false
 	scroll_top()
 
 
@@ -977,6 +998,7 @@ func _panel(tab: String) -> TabPanel:
 ## rebuild at most every min_render_ms.
 var rebuilds := 0
 var rebuild_ms := 0.0
+var _switching := false
 
 
 func redraw(force := false, idle := false) -> void:
@@ -992,7 +1014,18 @@ func redraw(force := false, idle := false) -> void:
 		PerfLog.line("sig", sg_ms, _active)
 	var now := Time.get_ticks_msec()
 	var due: bool = not idle or p.min_render_ms == 0 or now - _last_render >= p.min_render_ms
-	if force or (sig != _last_sig and due):
+	# 2.8.0: coming back to a tab whose signature did not change reuses the
+	# controls built last time (switching Back room / Properties lagged).
+	if force and _switching and p.built_sig == sig and p.get_child_count() > 0:
+		if _panel_host.get_child_count() and _panel_host.get_child(0) != p:
+			_panel_host.remove_child(_panel_host.get_child(0))
+		if p.get_parent() == null:
+			_panel_host.add_child(p)
+		p.refresh()
+		_last_sig = sig
+		_last_render = now
+		PerfLog.line("rebuild", 0.0, "%s reused" % _active)
+	elif force or (sig != _last_sig and due):
 		var fo := get_viewport().gui_get_focus_owner()
 		var typing: bool = fo is LineEdit and _panel_host.is_ancestor_of(fo)
 		if not typing or force:
@@ -1002,6 +1035,7 @@ func redraw(force := false, idle := false) -> void:
 				_panel_host.add_child(p)
 			var rb0 := Time.get_ticks_usec()
 			p.rebuild()
+			p.built_sig = sig
 			rebuilds += 1
 			rebuild_ms += (Time.get_ticks_usec() - rb0) / 1000.0
 			PerfLog.done("rebuild", _active, rb0, "%d nodes%s  sig %s -> %s" % [PerfLog.count(p), " forced" if force else "", _last_sig.left(80), sig.left(80)])
@@ -1927,11 +1961,24 @@ func _show_card_body(st: Dictionary, c: Dictionary) -> void:
 		U.kv("In binder", U.label(str(have)))])
 	info.custom_minimum_size.x = 160
 	var btns := U.hbox()
+	var bulk := U.hbox()
 	if can_list:
 		if Game.free_slots(state) > 0:
 			btns.add_child(U.btn("List", func(): show_list_form(st, c), "Primary", Strings.TIPS.list))
 		else:
 			btns.add_child(U.label("showcase full", "Muted"))
+	if have > 0:
+		# 2.8.0: sell this card to the bulk buyer for a fraction of market.
+		var each := now * Game.BULK_RATE
+		bulk.add_child(U.btn("Bulk " + Fmt.money(each), func():
+			if Game.bulk_card(state, st, c, 1) > 0:
+				sfx("coin")
+				show_card(st, c), "", Strings.TIPS.bulkCard))
+		if have > 1:
+			bulk.add_child(U.btn("Bulk all", func():
+				if Game.bulk_card(state, st, c, have) > 0:
+					sfx("coin")
+					show_card(st, c), "", Strings.TIPS.bulkCardAll))
 	if Game.set_unlocked(state, st):
 		var b := U.btn("Buy " + Fmt.money(cost), func():
 			if Game.buy_single(state, sets, st, c):
@@ -1944,6 +1991,8 @@ func _show_card_body(st: Dictionary, c: Dictionary) -> void:
 	btns.add_child(U.grow())
 	btns.add_child(U.btn("Done", close_overlay))
 	info.add_child(U.gap(4))
+	if bulk.get_child_count():
+		info.add_child(bulk)
 	info.add_child(btns)
 	var cv := CardTilt.new().setup(st, c)
 	cv.tooltip_text = "Full size"
@@ -2002,9 +2051,11 @@ func _show_list_form_body(st: Dictionary, c: Dictionary) -> void:
 	var mx := _lf_max(st, c)
 	_lf.n = maxi(1, mini(_lf.n, maxi(mx, 1)))
 	var qty := LineEdit.new()
+	qty.keep_editing_on_text_submit = true # 2.8.0: Enter keeps typing
 	qty.text = str(_lf.n)
 	qty.custom_minimum_size.x = 36
 	var price := LineEdit.new()
+	price.keep_editing_on_text_submit = true # 2.8.0: Enter keeps typing
 	price.text = "%.2f" % _lf.price
 	price.custom_minimum_size.x = 50
 	var off := U.label("", "Muted", Strings.TIPS.customers)
