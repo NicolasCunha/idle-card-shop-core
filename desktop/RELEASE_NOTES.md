@@ -1,5 +1,8 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+2.9.1
+- Updates come from the game's new home, github.com/NicolasCunha/idle-card-shop-core. Copies from 2.9.0 or older need one new download from the download page.
+
 2.9.0
 - New themes from the download page: Midnight (navy and gold, replaces the old blue Midnight), Violet, Holo and Sage. Settings, Theme.
 

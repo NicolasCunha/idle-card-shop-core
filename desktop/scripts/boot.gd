@@ -10,8 +10,8 @@ extends Control
 ## the full download. Self-contained on purpose: no game classes are loaded
 ## here, so the restarted game never mixes old and new scripts.
 
-const API := "https://api.github.com/repos/NicolasCunha/idle-card-shop/releases/latest"
-const RELEASES := "https://github.com/NicolasCunha/idle-card-shop/releases/latest"
+const API := "https://api.github.com/repos/NicolasCunha/idle-card-shop-core/releases/latest"
+const RELEASES := "https://github.com/NicolasCunha/idle-card-shop-core/releases/latest"
 const DIR := "user://update/"
 const STATE := "user://update/installed.json"
 const MAIN := "res://scenes/main.tscn"
