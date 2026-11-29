@@ -366,6 +366,7 @@ const DEFAULT_PREFS := {
 	"muteMusic": false,
 	"muteEffects": false,
 	"reduceMotion": false,
+	"skipOpening": false,
 	"marketPageSize": 25,
 	"debug": false,
 	"clockOffset": 0,

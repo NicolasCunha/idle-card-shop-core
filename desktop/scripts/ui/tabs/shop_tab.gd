@@ -82,13 +82,10 @@ func build() -> void:
 			var days: int = Supply.release_day(App.state, n) - int(App.state.day)
 			return "%d days" % days if days > 1 else ("tomorrow" if days == 1 else "soon"))]))
 	var buttons := U.flow()
-	for n in [[1, "Buy booster"], [5, "Buy 5"], [10, "Buy 10"], [100, "Buy 100"], [0, "Buy all"]]:
+	for n in [[1, "Buy booster"], [5, "Buy 5"], [10, "Buy 10"], [100, "Buy 100"], [0, "Buy max"]]:
 		var count: int = n[0]
 		var b := U.btn(n[1], func(): App.main.act_buy(_st(), count), "", Strings.TIPS.buyAll if count == 0 else "")
-		live_dis(b, func():
-			var st := _st()
-			return Game.room_for(App.state) == "" or not Game.set_unlocked(App.state, st) or Game.sold_out(App.state, st) \
-				or App.state.money < Game.booster_price(App.state, st))
+		live_dis(b, func(): return _can_buy(_st()) < maxi(1, count))
 		if count == 1:
 			U.tag(b, "buy-1")
 		buttons.add_child(b)
@@ -105,10 +102,10 @@ func build() -> void:
 	sealed.mouse_filter = Control.MOUSE_FILTER_PASS
 	ov.add_child(sealed)
 	var ob := U.flow()
-	for n in [[1, "Open 1"], [10, "Open 10"], [100, "Open 100"], [0, "Open all"]]:
+	for n in [[1, "Open 1"], [10, "Open 10"], [100, "Open 100"], [0, "Open max"]]:
 		var count: int = n[0]
 		var b := U.btn(n[1], func(): App.main.act_open(_st(), count))
-		live_dis(b, func(): return not (float(App.state.stock.get(_st().id, 0)) > 0))
+		live_dis(b, func(): return float(App.state.stock.get(_st().id, 0)) < maxi(1, count))
 		if count == 1:
 			U.tag(b, "open-1")
 		ob.add_child(b)
@@ -126,7 +123,7 @@ func build() -> void:
 		pv.add_child(U.kv("Showcase", live_text(U.label(""), func():
 			return "%s / %s" % [Fmt.num(App.state.showcase.size()), Fmt.num(Game.showcase_capacity(App.state))]), Strings.TIPS.customers))
 		pv.add_child(U.flow([
-			U.option([["1", "1"], ["10", "10"], ["100", "100"], ["all", "All"]], ui.priceQty, func(v): App.ui.priceQty = v),
+			U.option([["1", "1"], ["10", "10"], ["100", "100"], ["all", "Max"]], ui.priceQty, func(v): App.ui.priceQty = v),
 			U.option(App.level_items(), ui.priceLevel, func(v): App.ui.priceLevel = v, Strings.TIPS.priceLevel),
 			U.option([["0", "Keep 0"], ["1", "Keep 1"]], ui.priceKeep, func(v): App.ui.priceKeep = v, Strings.TIPS.priceKeep),
 		]))
@@ -174,6 +171,18 @@ func build() -> void:
 			list.add_child(U.hbox([U.label(emp.name), U.label(_job_text(emp), "Muted"), U.grow(), st]))
 		lower.add_child(sb)
 	add_child(lower)
+
+
+## How many boosters the distributor can sell right now (cash, supply, room),
+## so Buy 5 / 10 / 100 only light up when the whole lot goes through.
+func _can_buy(st: Dictionary) -> int:
+	var s := App.state
+	if not Game.set_unlocked(s, st):
+		return 0
+	var price := Game.booster_price(s, st)
+	var cash := floorf((s.money + 1e-9) / price) if price > 0 else INF
+	var room := floorf(Game.storage_free(s) + Game.warehouse_free(s))
+	return int(minf(minf(cash, room), floorf(Game.supply(s, st).left)))
 
 
 func _job_text(e: Dictionary) -> String:

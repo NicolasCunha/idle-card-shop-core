@@ -5,12 +5,12 @@ extends TabPanel
 
 func sig() -> String:
 	var p := App.prefs
-	return "%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%s" % [p.theme, p.reduceMotion, p.muteMaster, p.muteMusic, p.muteEffects,
+	return "%s|%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%s" % [p.theme, p.reduceMotion, p.get("skipOpening", false), p.muteMaster, p.muteMusic, p.muteEffects,
 		App.state.tutorial.done.size() == 0, p.debug, p.windowMode, App.state.staff.size(), App.released().size(), p.resolution]
 
 
-func _toggle(text: String, on: bool, cb: Callable) -> Button:
-	var b := U.btn(("✓ " if on else "· ") + text, func(): cb.call(not on))
+func _toggle(text: String, on: bool, cb: Callable, tip := "") -> Button:
+	var b := U.btn(("✓ " if on else "· ") + text, func(): cb.call(not on), "", tip)
 	if on:
 		b.theme_type_variation = "Primary"
 	return b
@@ -63,7 +63,11 @@ func build() -> void:
 		U.flow([_toggle("Reduce motion", p.reduceMotion, func(v):
 			App.prefs.reduceMotion = v
 			App.main.prefs_changed()
-			App.main.redraw(true))])]))
+			App.main.redraw(true)),
+			_toggle("Skip opening", p.get("skipOpening", false), func(v):
+				App.prefs.skipOpening = v
+				App.main.prefs_changed()
+				App.main.redraw(true), Strings.TIPS.skipOpening)])]))
 	left.add_child(U.box([U.label("Sound", "Head"), _vol("master", "Master"), _vol("music", "Music"), _vol("effects", "Effects")]))
 	left.add_child(U.box([U.label("Tutorial", "Head"), U.hbox([U.btn("Restart tutorial", func(): App.main.restart_tutorial())])]))
 	var saved := live_text(U.label("", "Muted"), func(): return App.main.last_saved_text())

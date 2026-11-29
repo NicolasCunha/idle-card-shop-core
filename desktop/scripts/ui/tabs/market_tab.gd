@@ -201,7 +201,7 @@ func build() -> void:
 		live_btn_text(sell, func(): return "Sell " + Fmt.money(Game.market_booster_sell_price(App.state, st)))
 		live_dis(sell, func(): return not (float(App.state.stock.get(id, 0)) > 0))
 		var sell10 := U.small("Sell 10", func(): App.main.act(func(): return Game.repeat(Game.sell_market_booster, App.state, st, 10), "coin"), Strings.TIPS.marketSell)
-		live_dis(sell10, func(): return not (float(App.state.stock.get(id, 0)) > 0))
+		live_dis(sell10, func(): return float(App.state.stock.get(id, 0)) < 10)
 		bt.add_child(U.hbox([buy, sell, sell10], 2))
 	U.inner(bx).add_child(bt)
 	add_child(bx)

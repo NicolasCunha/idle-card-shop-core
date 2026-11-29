@@ -287,6 +287,8 @@ func _on_loaded(ok: bool) -> void:
 		_perf_staff()
 	elif "--perf" in OS.get_cmdline_user_args():
 		_perf()
+	elif "--shots-ui" in OS.get_cmdline_user_args():
+		_shots_ui()
 	elif "--shot-later" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(6.0).timeout
 		await RenderingServer.frame_post_draw
@@ -413,6 +415,42 @@ func _shots() -> void:
 	await snap.call("%02d-routine-editor-dark" % n)
 	close_overlay()
 	n += 1
+	print("shots: ", dir)
+	get_tree().quit()
+
+
+## Dropdowns, tooltips and the opening at the window's real zoom
+## (godot --path desktop -- --shots-ui), for checking pixel sharpness.
+func _shots_ui() -> void:
+	var dir := OS.get_environment("SHOTS_DIR")
+	if dir == "":
+		dir = ProjectSettings.globalize_path("user://shots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var snap := func(name: String):
+		await get_tree().create_timer(0.6).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
+	get_window().size = Vector2i(1280, 720)
+	state.setupDone = true
+	state.lastTick = Game.now_ms()
+	close_overlay()
+	DebugTools.set_money(state, 2000000)
+	DebugTools.unlock_all(state)
+	DebugTools.hire_free(state)
+	Routines.create(state, "Buy & open")
+	switch_tab("shop")
+	await snap.call("ui-00-shop")
+	var opts := _panel_host.find_children("*", "OptionButton", true, false)
+	if opts.size():
+		opts[0].show_popup()
+		await snap.call("ui-01-dropdown")
+		opts[0].get_popup().hide()
+	Game.buy_boosters(state, sets[order[0]], 3)
+	open_one(sets[order[0]])
+	await snap.call("ui-02-opening")
+	close_overlay()
+	switch_tab("staff")
+	await snap.call("ui-03-staff")
 	print("shots: ", dir)
 	get_tree().quit()
 
@@ -1030,6 +1068,7 @@ func ask_reset() -> void:
 		var s := Game.new_state(sets, order, Game.now_ms())
 		Game.prepare(s, sets)
 		_set_state(s)
+		_active = "shop"
 		_show_setup())
 
 
@@ -1464,6 +1503,11 @@ func _open_one_body(st: Dictionary) -> void:
 		return
 	_clear_overlay()
 	_overlay.visible = true
+	if prefs.get("skipOpening", false):
+		sfx("tear")
+		_opening_summary(st, res)
+		_update_tutorial()
+		return
 	var op := Opening.new().setup(st, res)
 	op.finished.connect(func(): _opening_summary(st, res))
 	_overlay.add_child(op)

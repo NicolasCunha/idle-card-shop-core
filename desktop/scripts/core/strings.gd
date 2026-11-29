@@ -74,6 +74,7 @@ const REPEAT_NAMES := {1: "x1", 5: "x5", 0: "All"}
 const TIPS := {
 	"routine": "Steps run top to bottom, then start again. A step that can't run is skipped.",
 	"routinePick": "Jobs, or a routine for this employee.",
+	"routineStaff": "Employees running this routine.",
 	"stepSet": "Collection for this step.",
 	"nextSet": "A new collection every 12 market days you play. The countdown waits while the game is closed.",
 	"stepRep": "All: repeat while it works, then go on.",
@@ -82,6 +83,8 @@ const TIPS := {
 	"stepAdd": "Add a step below.",
 	"buy": "Sealed boosters from the distributor. Less supply left, higher price.",
 	"buyAll": "As many as your cash and storage allow.",
+	"skip": "Show every card at once. Esc also skips.",
+	"skipOpening": "Open 1 shows the cards at once, without the animation.",
 	"supply": "Boosters left at the distributor, out of all ever printed. Rival shops buy every day; reprints add more.",
 	"boosterMarket": "Second-hand value. Follows supply more than the distributor and swings day to day.",
 	"marketBuy": "Buy a sealed booster from rival shops at 110% of market value.",

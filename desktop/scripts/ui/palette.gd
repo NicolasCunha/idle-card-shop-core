@@ -83,6 +83,12 @@ static func pixel_font() -> FontFile:
 	return f
 
 
+## A transparent icon: holds the place of an unticked mark (a
+## PlaceholderTexture2D draws a magenta pixel).
+static func blank(w: int, h: int) -> ImageTexture:
+	return ImageTexture.create_from_image(Image.create_empty(w, h, false, Image.FORMAT_RGBA8))
+
+
 static func box(bg: Color, border: Color, bw := 1, pad := Vector4(3, 2, 3, 2), bottom := -1) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
@@ -207,9 +213,9 @@ static func build_theme() -> Theme:
 	t.set_color("font_hover_color", "PopupMenu", c.text)
 	t.set_color("font_disabled_color", "PopupMenu", c.muted)
 	t.set_icon("radio_checked", "PopupMenu", icon("dot"))
-	t.set_icon("radio_unchecked", "PopupMenu", PlaceholderTexture2D.new())
+	t.set_icon("radio_unchecked", "PopupMenu", blank(5, 5))
 	t.set_icon("checked", "PopupMenu", icon("check"))
-	t.set_icon("unchecked", "PopupMenu", PlaceholderTexture2D.new())
+	t.set_icon("unchecked", "PopupMenu", blank(7, 6))
 	t.set_constant("v_separation", "PopupMenu", 2)
 	t.set_constant("h_separation", "PopupMenu", 3)
 	t.set_constant("item_start_padding", "PopupMenu", 2)

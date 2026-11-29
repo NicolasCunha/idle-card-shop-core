@@ -41,8 +41,11 @@ func _ready() -> void:
 	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(stage)
-	var skip := U.btn("Skip", func(): _summary())
-	skip.position = Vector2(6, 6)
+	var skip := U.btn("Skip", func(): _summary(), "Primary", Strings.TIPS.skip)
+	skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	skip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	skip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	skip.position -= Vector2(10, 10)
 	add_child(skip)
 	hint = Label.new()
 	hint.add_theme_color_override("font_color", Color(0.94, 0.89, 0.81, 0.7))

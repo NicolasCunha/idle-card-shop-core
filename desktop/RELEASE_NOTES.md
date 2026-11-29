@@ -1,5 +1,12 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+Next
+- Sharp text in dropdown lists and tooltips; no more purple dots in the lists.
+- Buy 5 / 10 / 100 and Open 10 / 100 light up only when the whole amount goes through. "All" buttons are now "Max".
+- Bigger Skip button on the booster opening, and a Skip opening setting.
+- Routines list each routine's name and staff count.
+- Reset goes back to the Shop.
+
 2.3.0
 - $100 bonus for finishing or skipping the tutorial.
 - New collections wait while the game is closed: only time you play counts toward the next release.

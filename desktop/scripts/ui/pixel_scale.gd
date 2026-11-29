@@ -18,6 +18,18 @@ static func attach(win: Window) -> void:
 	if not win.size_changed.is_connected(_fit.bind(win)):
 		win.size_changed.connect(_fit.bind(win))
 	_fit(win)
+	var tree := win.get_tree()
+	if tree and not tree.node_added.is_connected(_crisp_popup):
+		tree.node_added.connect(_crisp_popup)
+
+
+## Dropdown lists and tooltips are windows of their own, and a new window
+## filters its canvas linearly, which blurs the pixel font when zoomed.
+static func _crisp_popup(n: Node) -> void:
+	if n is Window:
+		n.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+		n.snap_2d_transforms_to_pixel = true
+		n.snap_2d_vertices_to_pixel = true
 
 
 static func _fit(win: Window) -> void:

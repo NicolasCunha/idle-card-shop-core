@@ -30,9 +30,9 @@ func _goods(keys: Array) -> GridContainer:
 		for n in WH_BUY:
 			var count: int = n
 			var b := U.small("Buy " + Fmt.count(count), func(): App.main.act(func(): return Game.buy_to_warehouse(App.state, App.sets, k, count), "coin"), Strings.TIPS.whBuy)
-			live_dis(b, func(): return Game.warehouse_free(App.state) < Game.good_space(k))
+			live_dis(b, func(): return _can_buy(k) < count)
 			btns.add_child(b)
-		var store := U.small("Store all", func(): App.main.act(func(): return Game.store_in_warehouse(App.state, k, INF), "click"), Strings.TIPS.whStore)
+		var store := U.small("Store max", func(): App.main.act(func(): return Game.store_in_warehouse(App.state, k, INF), "click"), Strings.TIPS.whStore)
 		live_dis(store, func(): return not (Game.goods_owned(App.state, k) > 0 and Game.warehouse_free(App.state) >= Game.good_space(k)))
 		var ship := U.small("Ship 100", func(): App.main.act(func(): return Game.ship_to_shop(App.state, k, 100), "click"), Strings.TIPS.whShip)
 		live_dis(ship, func(): return not (Game.warehouse_owned(App.state, k) > 0 and Game.storage_free(App.state) >= Game.good_space(k)))
@@ -40,6 +40,25 @@ func _goods(keys: Array) -> GridContainer:
 		btns.add_child(ship)
 		g.add_child(btns)
 	return g
+
+
+## How many of a good fit in the warehouses and the cash right now (and the
+## distributor's supply), so Buy 100 / 1K only light up when all of it goes through.
+func _can_buy(g: String) -> int:
+	var s := App.state
+	var info = Game.good_info(App.sets, g)
+	if info == null:
+		return 0
+	var n := floorf(Game.warehouse_free(s) / Game.good_space(g))
+	if info.kind == "a":
+		return int(minf(n, floorf((s.money + 1e-9) / info.acc.cost)))
+	var st: Dictionary = info.set
+	if not Game.set_unlocked(s, st):
+		return 0
+	var box: bool = info.kind == "x"
+	var unit := Game.box_price(s, st) if box else Game.booster_price(s, st)
+	n = minf(n, floorf(Game.supply(s, st).left / (Game.BOX_SIZE if box else 1)))
+	return int(minf(n, floorf((s.money + 1e-9) / unit)))
 
 
 func sig() -> String:

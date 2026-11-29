@@ -163,13 +163,11 @@ func _build_routines_box() -> void:
 	U.tag(nb, "new-routine")
 	var bx := U.box([U.hbox([U.label("Routines", "Head", Strings.TIPS.routine), U.grow(), nb])])
 	var v := U.inner(bx)
-	var f := U.flow([])
 	for rr in s.routines:
 		var r: Dictionary = rr
 		var n: int = Routines.staff_on(s, r).size()
-		f.add_child(U.small("%s  %d" % [r.name, n], func(): RoutineEditor.open(r)))
-	if s.routines.size():
-		v.add_child(f)
+		v.add_child(U.hbox([U.label(r.name), U.label("no staff" if n == 0 else "%d staff" % n, "Muted", Strings.TIPS.routineStaff),
+			U.grow(), U.small("Edit", func(): RoutineEditor.open(r))]))
 	_rhost.add_child(bx)
 
 

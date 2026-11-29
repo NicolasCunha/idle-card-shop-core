@@ -61,7 +61,7 @@ func _tile(g: String) -> PanelContainer:
 		pct.text = pct_text(float(t), Game.good_value(App.state, App.sets, g)))
 	v.add_child(U.hbox([U.label("$", "Muted"), price, pct]))
 	var row := U.hbox([], 2)
-	for n in [[1, "List"], [10, "List 10"], [0, "List all"]]:
+	for n in [[1, "List"], [10, "List 10"], [0, "List max"]]:
 		var count: int = n[0]
 		var b := U.small(n[1], func():
 			var p := float(price.text) if price.text.is_valid_float() and float(price.text) > 0 else good_price(g)
@@ -70,7 +70,7 @@ func _tile(g: String) -> PanelContainer:
 			elif Game.shelf_free(App.state) <= 0:
 				App.main.toast(Strings.TOASTS.shelfFull)
 			App.main.redraw())
-		live_dis(b, func(): return not (Game.goods_owned(App.state, g) > 0 and Game.shelf_free(App.state) > 0))
+		live_dis(b, func(): return mini(int(Game.goods_owned(App.state, g)), int(Game.shelf_free(App.state))) < maxi(1, count))
 		row.add_child(b)
 	v.add_child(row)
 	if info.kind == "x":
@@ -86,7 +86,7 @@ func _tile(g: String) -> PanelContainer:
 		var b1 := U.small("Buy " + Fmt.money(acc.cost), func(): App.main.act(func(): return Game.buy_accessory(App.state, acc.id, 1), "coin"))
 		cost_btn(b1, acc.cost)
 		var b10 := U.small("Buy 10", func(): App.main.act(func(): return Game.buy_accessory(App.state, acc.id, 10), "coin"))
-		cost_btn(b10, acc.cost * 10)
+		live_dis(b10, func(): return App.state.money < acc.cost * 10 - 1e-9 or Game.storage_free(App.state) + Game.warehouse_free(App.state) < 10)
 		v.add_child(U.hbox([b1, b10], 2))
 	return bx
 
