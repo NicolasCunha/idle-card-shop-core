@@ -67,7 +67,7 @@ func _decode(key: String) -> void:
 	var full := key.ends_with("#full")
 	var path := key.substr(0, key.rfind("#"))
 	var img: Image = null
-	var file := root + path
+	var file := path if path.is_absolute_path() else root + path # packs give res:// paths
 	if FileAccess.file_exists(file):
 		var bytes := FileAccess.get_file_as_bytes(file)
 		img = Image.new()

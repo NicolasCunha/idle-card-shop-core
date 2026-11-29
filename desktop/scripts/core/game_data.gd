@@ -60,8 +60,11 @@ static func collection_files(root: String) -> Array:
 
 
 ## Builds { sets, order } from parsed collection JSONs (same order as files).
-## Bad or duplicate collections are skipped with a warning, like the web build.
-static func build_collections(files: Array, raws: Array) -> Dictionary:
+## roots[i] is the image root of files[i] ("" = paths relative to the content
+## root). Bad or duplicate collections are skipped with a warning, except that a
+## collection pack (image root CollectionPacks.IMAGE_ROOT) replaces a built-in
+## collection with the same id, keeping its place in the release order.
+static func build_collections(files: Array, raws: Array, roots: Array = []) -> Dictionary:
 	var sets := {}
 	var order := []
 	for i in files.size():
@@ -69,9 +72,13 @@ static func build_collections(files: Array, raws: Array) -> Dictionary:
 		if not raw is Dictionary:
 			push_error("Could not load collection %s" % files[i])
 			continue
-		var cset = normalize_set(raw)
+		var image_root: String = roots[i] if i < roots.size() else ""
+		var cset = normalize_set(raw, image_root)
 		if cset == null:
 			push_error("Collection %s is missing required fields (id, name, booster, rarities, cards)" % files[i])
+			continue
+		if sets.has(cset.id) and image_root == CollectionPacks.IMAGE_ROOT and sets[cset.id].image_root != image_root:
+			sets[cset.id] = cset # installed pack wins over the built-in copy
 			continue
 		if sets.has(cset.id):
 			push_warning("Duplicate collection id \"%s\" in %s, skipped" % [cset.id, files[i]])
@@ -83,15 +90,32 @@ static func build_collections(files: Array, raws: Array) -> Dictionary:
 	return {"sets": sets, "order": order}
 
 
+## Every collection to load: [json path, image root] pairs. First the
+## collections listed in collections.json under root (image paths relative to
+## root), then the installed collection packs (CollectionPacks). A pack with
+## the id of a listed collection replaces it in place (build_collections).
+static func collection_entries(root: String) -> Array:
+	var entries := []
+	for f in collection_files(root):
+		entries.append([root + f, ""])
+	for p in CollectionPacks.mount_installed():
+		entries.append([p, CollectionPacks.IMAGE_ROOT])
+	return entries
+
+
 ## Synchronous load of every collection (tests and tools; the game uses Loader).
 static func load_collections(root: String = "") -> Dictionary:
 	if root == "":
 		root = content_root()
-	var files := collection_files(root)
+	var entries := collection_entries(root)
+	var files := []
+	var roots := []
 	var raws := []
-	for f in files:
-		raws.append(read_json(root + f))
-	return build_collections(files, raws)
+	for e in entries:
+		files.append(e[0])
+		roots.append(e[1])
+		raws.append(read_json(e[0]))
+	return build_collections(files, raws, roots)
 
 
 ## Collections are released in collections.json order (supply RELEASE_EVERY_DAYS).
@@ -120,7 +144,11 @@ static func _str(v) -> String:
 	return str(v)
 
 
-static func normalize_set(raw: Dictionary):
+## Foil of the rarities named before collections carried a "foil" field.
+const LEGACY_FOIL := {"holo": "holo", "ex": "sheen", "secret": "full", "star": "gold"}
+
+
+static func normalize_set(raw: Dictionary, image_root: String = ""):
 	if not raw.get("id") or not raw.get("name") or not raw.get("booster") is Dictionary \
 			or not raw.get("rarities") is Dictionary or not raw.get("cards") is Array:
 		return null
@@ -137,6 +165,8 @@ static func normalize_set(raw: Dictionary):
 			"short": r.get("short") if r.get("short") else rname.substr(0, 1).to_upper(),
 			"value": _num(r.get("value"), 0.0),
 			"color": r.get("color") if r.get("color") else "#999",
+			# foil drawn on the big card (Foil.MODES); "none" turns it off
+			"foil": r.foil if r.get("foil") is String else LEGACY_FOIL.get(key, ""),
 		}
 	var booster: Dictionary = raw.booster
 	var slots := []
@@ -153,7 +183,8 @@ static func normalize_set(raw: Dictionary):
 		"game": raw.get("game") if raw.get("game") else "",
 		"theme": raw.get("theme") if raw.get("theme") else (raw.get("game") if raw.get("game") else "default"),
 		"release_year": raw.get("releaseYear") if raw.get("releaseYear") else null,
-		"booster_image": raw.get("boosterImage") if raw.get("boosterImage") else null,
+		"booster_image": image_root + raw.boosterImage if raw.get("boosterImage") else null,
+		"image_root": image_root,
 		"booster": {"wholesale_price": wholesale if wholesale else 1.0, "slots": slots},
 		"rarities": rarities,
 		"rarity_order": rarity_order,
@@ -188,7 +219,7 @@ static func normalize_set(raw: Dictionary):
 			"name": c.name,
 			"rarity": c.rarity,
 			"foil": bool(c.get("foil", false)),
-			"image": c.get("image") if c.get("image") else null,
+			"image": image_root + c.image if c.get("image") else null,
 			"own_value": own_value,
 			"value": own_value if own_value != null else rarities[c.rarity].value,
 			"reprint_of": c.get("reprintOf") if c.get("reprintOf") else null,

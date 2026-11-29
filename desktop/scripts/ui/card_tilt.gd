@@ -36,7 +36,7 @@ func setup(s: Dictionary, c: Dictionary, zoom := 1.0) -> CardTilt:
 	scan.part = "scan"
 	_foil = Foil.material_for(s, c)
 	if _foil:
-		_foil_mode = Foil.mode_of(c.rarity)
+		_foil_mode = Foil.mode_for(s, c)
 		scan.material = _foil
 	card_view = CardView.new().setup(s, c, "lg")
 	card_view.part = "overlay"

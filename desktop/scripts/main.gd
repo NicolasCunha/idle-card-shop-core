@@ -394,7 +394,7 @@ func _shots() -> void:
 		var found := false
 		for sid in order:
 			for fc in sets[sid].cards:
-				if fc.rarity == rar and not found:
+				if Foil.MODES.get(sets[sid].rarities[fc.rarity].foil, 0) == Foil.MODES[rar] and not found:
 					found = true
 					show_card(sets[sid], fc)
 					var tc: Control = _overlay.find_children("*", "CardTilt", true, false)[0]
