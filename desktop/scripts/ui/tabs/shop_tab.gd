@@ -1,135 +1,185 @@
 extends TabPanel
-## Shop tab (ui.js PANELS.shop): the shop floor, then the three stages of the
-## loop (Distributor, Open, Price), recent log and staff.
+## Shop place (desktop 2.5.0): the four steps of the loop as big cards,
+## Distributor > Open > Put on sale > Showcase, each with its staff, then the
+## recent log. The shop floor lives in the shell above every place.
 
 
 func _init() -> void:
 	super()
 	refresh_ms = 500
 
-var floor_view: Control
-
 
 func sig() -> String:
 	var s := App.state
-	return "%s|%d|%s|%d|%d" % [s.unlocked.get("priceList", false), s.staff.size(), App.ui.shopSet, App.order.size(), App.lock_sig()]
+	return "%s|%s|%s|%d|%s|%d|%d" % [s.unlocked.get("priceList", false), s.unlocked.get("showcase", false), s.unlocked.get("staff", false), s.staff.size(), App.ui.shopSet, App.order.size(), App.lock_sig()]
 
 
 func _st() -> Dictionary:
 	return App.sets[App.released_or(App.ui.shopSet)]
 
 
+## Staff on one step of the loop: how many, the first names, "+N" for the
+## rest (names in the tooltip) and "+ Assign" to the Staff room.
+const CHIP_NAMES := 5
+
+
+func _on_step(e: Dictionary, task: String) -> bool:
+	if e.get("training"):
+		return false
+	if e.get("routine") != null:
+		var r = Routines.find(App.state, e.routine)
+		if r == null:
+			return false
+		for st in r.steps:
+			var d: String = str(st.get("do", ""))
+			if d == task or (task == "price" and d == "bulk"):
+				return true
+		return false
+	return e.task == task or e.get("task2") == task
+
+
 func _chips(task: String) -> HFlowContainer:
 	var f := U.flow()
+	U.tag(f, "staff-" + task)
 	live(func():
-		var names: Array = App.state.staff.filter(func(e): return (e.task == task or e.get("task2") == task) and not e.training).map(func(e): return [e.name, e.status])
-		var key := str(names)
+		var on: Array = App.state.staff.filter(func(e): return _on_step(e, task))
+		var names: Array = on.map(func(e): return [e.name, e.status])
+		var key := str(names) + str(App.state.unlocked.get("staff", false))
 		if f.get_meta("k", "") == key:
 			return
 		f.set_meta("k", key)
 		for c in f.get_children():
 			c.queue_free()
-		for n in names:
-			var chip := PanelContainer.new()
-			chip.theme_type_variation = "Chip"
-			chip.tooltip_text = n[1]
-			var l := U.label(n[0])
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			chip.add_child(l)
-			f.add_child(chip))
+		if names.is_empty():
+			f.add_child(U.label("manual", "Muted", Strings.TIPS.manual))
+		else:
+			f.add_child(U.label("%d staff" % names.size(), "Muted"))
+		for n in names.slice(0, CHIP_NAMES):
+			f.add_child(_chip(n[0], n[1]))
+		if names.size() > CHIP_NAMES:
+			f.add_child(_chip("+%d" % (names.size() - CHIP_NAMES), ", ".join(names.slice(CHIP_NAMES).map(func(n): return n[0]))))
+		if App.state.unlocked.get("staff", false):
+			f.add_child(U.small("+ Assign", func(): App.main.switch_tab("staff"), Strings.TIPS.assign)))
 	return f
+
+
+func _chip(text: String, tip: String) -> PanelContainer:
+	var chip := PanelContainer.new()
+	chip.theme_type_variation = "Chip"
+	chip.tooltip_text = tip
+	var l := U.label(text)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	chip.add_child(l)
+	return chip
+
+
+## One step of the loop: a numbered head, the step's controls, then its staff
+## at the bottom.
+func _stage(title: String, tag: String, body: Array, task: String) -> PanelContainer:
+	var b := U.box([U.label(title, "Head")])
+	U.tag(b, tag)
+	var v := U.inner(b)
+	for c in body:
+		v.add_child(c)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(gap)
+	if task != "":
+		v.add_child(_chips(task))
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_stretch_ratio = 1.15 if tag == "stage-price" else 1.0
+	return b
+
+
+func _arrow() -> Label:
+	var a := U.label("›", "Head")
+	a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return a
+
+
+func _big(value: Label, unit: String, tip := "") -> HBoxContainer:
+	value.theme_type_variation = "Big"
+	var h := U.hbox([value, U.label(unit, "Muted")], 3)
+	h.alignment = BoxContainer.ALIGNMENT_BEGIN
+	if tip != "":
+		value.tooltip_text = tip
+		value.mouse_filter = Control.MOUSE_FILTER_PASS
+	return h
 
 
 func build() -> void:
 	var ui := App.ui
 	ui.shopSet = App.released_or(ui.shopSet)
 	var sid: String = ui.shopSet
-	if floor_view:
-		if not floor_view in keep:
-			keep.append(floor_view)
-		if floor_view.get_parent():
-			floor_view.get_parent().remove_child(floor_view)
-		add_child(floor_view)
-		U.tag(floor_view, "floor")
-	var stages := U.hbox([], 4)
+	var stages := U.hbox([], 3)
 	stages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	U.tag(stages, "loop")
 	add_child(stages)
 
-	# Distributor
-	var buy := U.box([U.label("Distributor", "Head")])
-	U.tag(buy, "stage-buy")
-	var bv := U.inner(buy)
+	# 1 Distributor
+	var bv: Array = []
 	if App.released().size() > 1:
-		bv.add_child(U.tag(U.option(App.set_items(), sid, func(v):
+		bv.append(U.tag(U.option(App.set_items(), sid, func(v):
 			App.ui.shopSet = v
 			App.main.redraw(true), ""), "shop-set"))
 	var fields := U.vbox([], 1)
 	U.tag(fields, "buy-fields")
-	bv.add_child(fields)
+	bv.append(fields)
 	var price := live_text(U.label(""), func(): return Fmt.money(Game.booster_price(App.state, _st())) + " each")
 	fields.add_child(U.kv("Price", price, Strings.TIPS.buy))
 	fields.add_child(U.kv("Supply", live_text(U.label(""), func():
 		var st := _st()
 		return "sold out" if Game.sold_out(App.state, st) else Fmt.num(Game.supply(App.state, st).left)), Strings.TIPS.supply))
-	fields.add_child(U.kv("Sealed", live_text(U.label(""), func():
+	fields.add_child(U.kv("Room", live_text(U.label(""), func():
 		return "%s / %s%s" % [Fmt.num(Game.storage_used(App.state)), Fmt.num(Game.stock_capacity(App.state)),
-			" · to warehouse" if Game.room_for(App.state) == "warehouse" else ""]), Strings.TIPS.sealed))
+			" · warehouse" if Game.room_for(App.state) == "warehouse" else ""]), Strings.TIPS.sealed))
 	var nxt = Game.next_release(App.state, App.sets)
 	if nxt:
-		bv.add_child(U.hbox([U.label("Next set: " + nxt.name, "Muted", Strings.TIPS.nextSet), U.grow(), live_text(U.label("", "Muted", Strings.TIPS.nextSet), func():
+		fields.add_child(U.hbox([U.label("Next: " + nxt.name, "Muted", Strings.TIPS.nextSet), U.grow(), live_text(U.label("", "Muted", Strings.TIPS.nextSet), func():
 			var n = Game.next_release(App.state, App.sets)
 			if n == null:
 				return ""
 			var days: int = Supply.release_day(App.state, n) - int(App.state.day)
 			return "%d days" % days if days > 1 else ("tomorrow" if days == 1 else "soon"))]))
 	var buttons := U.flow()
-	for n in [[1, "Buy booster"], [5, "Buy 5"], [10, "Buy 10"], [100, "Buy 100"], [0, "Buy max"]]:
+	for n in [[1, "Buy 1"], [5, "Buy 5"], [10, "Buy 10"], [100, "Buy 100"], [0, "Max"]]:
 		var count: int = n[0]
-		var b := U.btn(n[1], func(): App.main.act_buy(_st(), count), "", Strings.TIPS.buyAll if count == 0 else Strings.TIPS.buy if count == 1 else Strings.TIPS.buyN)
+		var b := U.btn(n[1], func(): App.main.act_buy(_st(), count), "Primary" if count == 1 else "", Strings.TIPS.buyAll if count == 0 else Strings.TIPS.buy if count == 1 else Strings.TIPS.buyN)
 		live_dis(b, func(): return _can_buy(_st()) < maxi(1, count))
+		if count == 0:
+			live_btn_text(b, func(): return "Max (%s)" % Fmt.num(_can_buy(_st())))
 		if count == 1:
 			U.tag(b, "buy-1")
 		buttons.add_child(b)
-	bv.add_child(buttons)
-	bv.add_child(_chips("buy"))
-	buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stages.add_child(buy)
+	bv.append(buttons)
+	stages.add_child(_stage("1 · Distributor", "stage-buy", bv, "buy"))
+	stages.add_child(_arrow())
 
-	# Open
-	var op := U.box([U.label("Open", "Head")])
-	U.tag(op, "stage-open")
-	var ov := U.inner(op)
-	var sealed := live_text(U.label(""), func(): return Fmt.num(App.state.stock.get(_st().id, 0)) + " sealed")
-	sealed.tooltip_text = Strings.TIPS.open
-	sealed.mouse_filter = Control.MOUSE_FILTER_PASS
-	ov.add_child(sealed)
+	# 2 Open
+	var sealed := live_text(U.label(""), func(): return Fmt.num(App.state.stock.get(_st().id, 0)))
 	var ob := U.flow()
-	for n in [[1, "Open 1"], [10, "Open 10"], [100, "Open 100"], [0, "Open max"]]:
+	for n in [[1, "Open 1"], [10, "Open 10"], [100, "Open 100"], [0, "Max"]]:
 		var count: int = n[0]
-		var b := U.btn(n[1], func(): App.main.act_open(_st(), count), "", Strings.TIPS.open1 if count == 1 else Strings.TIPS.openN)
+		var b := U.btn(n[1], func(): App.main.act_open(_st(), count), "Primary" if count == 1 else "", Strings.TIPS.open1 if count == 1 else Strings.TIPS.openN)
 		live_dis(b, func(): return float(App.state.stock.get(_st().id, 0)) < maxi(1, count))
+		if count == 0:
+			live_btn_text(b, func(): return "Max (%s)" % Fmt.num(App.state.stock.get(_st().id, 0)))
 		if count == 1:
 			U.tag(b, "open-1")
 		ob.add_child(b)
-	ov.add_child(ob)
-	ov.add_child(_chips("open"))
-	op.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stages.add_child(op)
+	stages.add_child(_stage("2 · Open", "stage-open", [_big(sealed, "sealed", Strings.TIPS.open), ob], "open"))
+	stages.add_child(_arrow())
 
-	# Price
+	# 3 Put on sale
 	if App.state.unlocked.get("priceList", false):
-		var pr := U.box([U.label("Price", "Head")])
-		U.tag(pr, "stage-price")
-		var pv := U.inner(pr)
-		pv.add_child(live_text(U.label("", "", Strings.TIPS.open), func(): return Fmt.num(_avail()) + " in binder"))
-		pv.add_child(U.kv("Showcase", live_text(U.label(""), func():
-			return "%s / %s" % [Fmt.num(App.state.showcase.size()), Fmt.num(Game.showcase_capacity(App.state))]), Strings.TIPS.customers))
-		pv.add_child(U.tag(U.flow([
-			U.option([["1", "1"], ["10", "10"], ["100", "100"], ["all", "Max"]], ui.priceQty, func(v): App.ui.priceQty = v, Strings.TIPS.priceQty),
-			U.option(App.level_items(), ui.priceLevel, func(v): App.ui.priceLevel = v, Strings.TIPS.priceLevel),
-			U.option([["0", "Keep 0"], ["1", "Keep 1"]], ui.priceKeep, func(v): App.ui.priceKeep = v, Strings.TIPS.priceKeep),
-		]), "price-opts"))
+		var spares := live_text(U.label(""), func(): return Fmt.num(_avail()))
+		var opts := U.vbox([
+			U.hbox([U.label("Qty", "Muted"), U.grow(), U.option([["1", "1"], ["10", "10"], ["100", "100"], ["all", "Max"]], ui.priceQty, func(v): App.ui.priceQty = v, Strings.TIPS.priceQty)], 3),
+			U.hbox([U.label("Price", "Muted"), U.grow(), U.option(App.level_items(), ui.priceLevel, func(v): App.ui.priceLevel = v, Strings.TIPS.priceLevel)], 3),
+			U.hbox([U.label("Keep", "Muted"), U.grow(), U.option([["0", "0"], ["1", "1"]], ui.priceKeep, func(v): App.ui.priceKeep = v, Strings.TIPS.priceKeep)], 3),
+		], 1)
+		U.tag(opts, "price-opts")
 		var pb := U.btn("Price", func(): App.main.act_price(), "Primary", Strings.TIPS.price)
 		U.tag(pb, "price")
 		live_dis(pb, func(): return _avail() == 0 or Game.free_slots(App.state) <= 0)
@@ -138,13 +188,25 @@ func build() -> void:
 			var r := _bulk()
 			bulk.text = "Bulk " + Fmt.money(r.total) if r.n else "Bulk"
 			bulk.disabled = not r.n)
-		pv.add_child(U.flow([pb, bulk]))
-		pv.add_child(_chips("price"))
-		pr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		stages.add_child(pr)
+		stages.add_child(_stage("3 · Put on sale", "stage-price", [_big(spares, "spares", Strings.TIPS.spares), opts, U.flow([pb, bulk])], "price"))
+	else:
+		stages.add_child(_stage("3 · Put on sale", "stage-price", [U.label("open a booster", "Muted")], ""))
+	stages.add_child(_arrow())
 
-	# Recent and staff
-	var lower := U.hbox([], 4)
+	# 4 Showcase
+	if App.state.unlocked.get("showcase", false):
+		var on := live_text(U.label(""), func(): return Fmt.num(App.state.showcase.size()))
+		var cap := live_text(U.label("", "Muted"), func(): return "/ " + Fmt.num(Game.showcase_capacity(App.state)))
+		var row := _big(on, "", Strings.TIPS.customers)
+		row.add_child(cap)
+		var sold := live_text(U.label(""), func(): return Fmt.num(App.state.stats.cardsSold))
+		var view := U.btn("Counter", func(): App.main.switch_tab("showcase"), "", Strings.TIPS.counter)
+		U.tag(view, "to-counter")
+		stages.add_child(_stage("4 · Showcase", "stage-sell", [row, U.kv("Cards sold", sold), U.flow([view])], ""))
+	else:
+		stages.add_child(_stage("4 · Showcase", "stage-sell", [U.label("price a card", "Muted")], ""))
+
+	# Recent
 	var log_box := U.box([U.label("Recent", "Head")])
 	U.tag(log_box, "recent")
 	log_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -162,19 +224,7 @@ func build() -> void:
 			log_list.add_child(U.label("—", "Muted"))
 		for l in lines:
 			log_list.add_child(U.wrap(l[0], "Muted" if l[1] == "info" else "")))
-	lower.add_child(log_box)
-	if App.state.staff.size():
-		var sb := U.box([U.label("Staff", "Head")])
-		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var list := U.vbox([], 1)
-		U.inner(sb).add_child(list)
-		for e in App.state.staff:
-			var emp: Dictionary = e
-			var st := U.label("", "Muted")
-			live_text(st, func(): return emp.status)
-			list.add_child(U.hbox([U.label(emp.name), U.label(_job_text(emp), "Muted"), U.grow(), st]))
-		lower.add_child(sb)
-	add_child(lower)
+	add_child(log_box)
 
 
 ## How many boosters the distributor can sell right now (cash, supply, room),

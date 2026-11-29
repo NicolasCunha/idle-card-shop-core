@@ -525,3 +525,20 @@ ovvvvvvvo
 oaaaaaaao
 oyyyyyyyo
 .ooooooo.
+= board
+TTTTTTTTTTTTTTTTTT
+TttttttttttttttttT
+TtKKKKKKKKKKKKKKtT
+TtKKhKKKKKKKKuKKtT
+TtKvvvvKKKKeeeeKtT
+TtKvnnvKKKKeyyeKtT
+TtKvvvvKKKKeeeeKtT
+TtKvnnvKKKKeyyeKtT
+TtKvvvvKKKKeeeeKtT
+TtKKKKKKyKKKKKKKtT
+TtKKKKKccccccKKKtT
+TtKKKKKcnnnncKKKtT
+TtKKKKKccccccKKKtT
+TtKKKKKKKKKKKKKKtT
+TttttttttttttttttT
+TTTTTTTTTTTTTTTTTT

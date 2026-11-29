@@ -53,8 +53,22 @@ var _open_btn: Button
 var _header: PanelContainer
 var _awards_btn: Button
 var _news_btn: Button
-var _tab_bar: HBoxContainer
-var _tab_btns := {}
+var _place_bar: HBoxContainer
+var _place_btns := {}
+var _sub_bar: HBoxContainer
+var _sub_btns := {}
+var _help_btn: Button
+var _place_last := {}
+# Market ticker (desktop 2.5.0): today's card news along the bottom.
+var _ticker: PanelContainer
+var _ticker_clip: Control
+var _ticker_label: Label
+var _ticker_x := 0.0
+var _ticker_items: Array = []
+var _ticker_day := -999999
+var _ticker_job := -1
+var _ticker_res = null
+var _ticker_mutex := Mutex.new()
 var _scroll: ScrollContainer
 var _panel_host: MarginContainer
 var _panels := {}
@@ -160,6 +174,9 @@ func _exit_tree() -> void:
 		if not p.is_inside_tree():
 			p.free()
 	_panels.clear()
+	if _ticker_job != -1:
+		WorkerThreadPool.wait_for_task_completion(_ticker_job)
+		_ticker_job = -1
 	if floor_view and is_instance_valid(floor_view) and not floor_view.is_inside_tree():
 		floor_view.free()
 	Palette.font = null
@@ -240,6 +257,7 @@ func _process(delta: float) -> void:
 	_update_highlight()
 	if floor_view:
 		floor_view.advance(delta)
+	_ticker_step(delta)
 
 
 func _on_loaded(ok: bool) -> void:
@@ -337,10 +355,10 @@ func _shots() -> void:
 	close_overlay()
 	DebugTools.set_money(state, 2000000)
 	DebugTools.unlock_all(state)
-	for i in 4:
+	for i in 9:
 		DebugTools.hire_free(state)
 	for e in state.staff:
-		Game.set_job(state, e, 1, "buy" if e.id % 2 else "price", null)
+		Game.set_job(state, e, 1, "buy" if int(e.id) % 2 else "price", null)
 	DebugTools.add_cards(state, sets, sets[order[0]], 60)
 	Game.price_spares(state, sets, 200, 0.0, 0.0)
 	DebugTools.set_upgrade(state, "fame", 20)
@@ -642,32 +660,64 @@ func _build_shell() -> void:
 	_shell.add_child(header)
 	_header = header
 	U.tag(header, "header")
-	_tab_bar = U.hbox([], 1)
+	# The shop floor is the menu (desktop 2.5.0): it stays above every place.
+	if floor_view == null:
+		floor_view = ShopFloor.new()
+		floor_view.on_paid = func(v): _sale_feedback(v)
+	elif floor_view.get_parent():
+		floor_view.get_parent().remove_child(floor_view)
+	floor_view.on_place = func(id): _go_place(id)
+	U.tag(floor_view, "floor")
+	_shell.add_child(floor_view)
+	# Places bar, then the place's own tabs when it has more than one.
+	_place_bar = U.hbox([], 1)
+	U.tag(_place_bar, "places")
+	_place_btns.clear()
+	for pl in Strings.PLACES:
+		var id: String = pl.id
+		var b := U.btn(pl.name, func(): _go_place(id), "Tab", Strings.PLACE_TIPS.get(id, ""))
+		_place_btns[id] = b
+		_place_bar.add_child(b)
+	_help_btn = U.small("?", func(): _show_help(), Strings.TIPS.help)
+	U.tag(_help_btn, "help")
 	var tabs_wrap := MarginContainer.new()
 	tabs_wrap.add_theme_constant_override("margin_left", 4)
+	tabs_wrap.add_theme_constant_override("margin_right", 4)
 	tabs_wrap.add_theme_constant_override("margin_top", 3)
-	tabs_wrap.add_child(_tab_bar)
+	var prow := U.hbox([_place_bar, U.grow(), _help_btn], 2)
+	tabs_wrap.add_child(prow)
 	_shell.add_child(tabs_wrap)
-	for k in Strings.TAB_ORDER:
-		var key: String = k
-		var b := U.btn(Strings.TABS[key], func(): switch_tab(key), "Tab", Strings.TAB_TIPS.get(key, ""))
-		_tab_btns[key] = b
-		_tab_bar.add_child(b)
 	var body := PanelContainer.new()
 	body.add_theme_stylebox_override("panel", Palette.box(Palette.c.surface, Palette.c.border, 1, Vector4(0, 0, 0, 0)))
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_shell.add_child(body)
+	var body_v := U.vbox([], 0)
+	body.add_child(body_v)
+	_sub_bar = U.hbox([], 2)
+	_sub_btns.clear()
+	var sub_wrap := MarginContainer.new()
+	for side in ["left", "top", "right"]:
+		sub_wrap.add_theme_constant_override("margin_" + side, 4)
+	sub_wrap.add_child(_sub_bar)
+	body_v.add_child(sub_wrap)
+	for pl in Strings.PLACES:
+		if pl.tabs.size() < 2:
+			continue
+		for t in pl.tabs:
+			var key: String = t
+			var b := U.btn(Strings.TABS[key], func(): switch_tab(key), "Tab", Strings.TAB_TIPS.get(key, ""))
+			_sub_btns[key] = b
+			_sub_bar.add_child(b)
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(_scroll)
+	body_v.add_child(_scroll)
 	_panel_host = MarginContainer.new()
 	_panel_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side in ["left", "right", "top", "bottom"]:
 		_panel_host.add_theme_constant_override("margin_" + side, 5)
 	_scroll.add_child(_panel_host)
-	floor_view = ShopFloor.new()
-	floor_view.on_paid = func(v): _sale_feedback(v)
+	_build_ticker()
 
 	# Tutorial: the spotlight dims everything but the step's target, and the
 	# tip box sits above it, centred, away from the target.
@@ -728,14 +778,10 @@ func apply_theme() -> void:
 		_toast.queue_free()
 		var overlay_open := _overlay.visible
 		_overlay.queue_free()
-		var keep_floor := floor_view
-		if keep_floor.get_parent():
-			keep_floor.get_parent().remove_child(keep_floor)
+		if floor_view.get_parent():
+			floor_view.get_parent().remove_child(floor_view)
 		_panels.clear()
-		_tab_btns.clear()
 		_build_shell()
-		floor_view.queue_free()
-		floor_view = keep_floor
 		_last_sig = ""
 		if overlay_open and not state.get("setupDone", false):
 			_show_setup()
@@ -818,8 +864,6 @@ func scroll_top() -> void:
 func _panel(tab: String) -> TabPanel:
 	if not _panels.has(tab):
 		var p: TabPanel = TABS[tab].new()
-		if tab == "shop":
-			p.floor_view = floor_view
 		_panels[tab] = p
 	return _panels[tab]
 
@@ -835,13 +879,7 @@ func redraw(force := false, idle := false) -> void:
 	if state.is_empty() or _shell == null or App.catching_up:
 		return
 	_update_header()
-	for k in _tab_btns:
-		var vis := tab_visible(k)
-		var b: Button = _tab_btns[k]
-		b.visible = vis
-		b.theme_type_variation = "TabOn" if k == _active else "Tab"
-		var fresh: bool = vis and not state.flags.visited.get(k, false) and k != "settings" and k != "shop"
-		b.text = Strings.TABS[k] + (" ●" if fresh else "")
+	_update_places()
 	var p := _panel(_active)
 	var sg0 := PerfLog.now()
 	var sig := _active + "|" + p.sig()
@@ -893,6 +931,172 @@ func _loop() -> void:
 	var rms := (PerfLog.now() - r0) / 1000.0
 	if rms >= 2.0:
 		PerfLog.line("idle", rms, "live update %s" % _active)
+
+
+# ---------- Places (desktop 2.5.0) ----------
+
+func _place_of(tab: String) -> Dictionary:
+	for pl in Strings.PLACES:
+		if tab in pl.tabs:
+			return pl
+	return Strings.PLACES[0]
+
+
+func _place_by_id(id: String) -> Dictionary:
+	for pl in Strings.PLACES:
+		if pl.id == id:
+			return pl
+	return {}
+
+
+func _place_tabs(pl: Dictionary) -> Array:
+	return pl.tabs.filter(func(t): return tab_visible(t))
+
+
+## Places bar and floor hotspots: go to a place's last open tab (or its first
+## open one). The news board opens News.
+func _go_place(id: String) -> void:
+	if id == "news":
+		show_news()
+		return
+	var pl := _place_by_id(id)
+	var tabs := _place_tabs(pl)
+	if tabs.is_empty():
+		return
+	var last: String = _place_last.get(id, "")
+	switch_tab(last if last in tabs else tabs[0])
+
+
+## The button the player presses to reach a tab: the place's own tab button
+## when the place is open and has several, else the place button.
+func _tab_btn(tab: String) -> Control:
+	var pl := _place_of(tab)
+	if pl.tabs.size() > 1 and _place_of(_active).id == pl.id:
+		return _sub_btns.get(tab)
+	return _place_btns.get(pl.id)
+
+
+func _go_name(tab: String) -> String:
+	var pl := _place_of(tab)
+	if pl.tabs.size() > 1 and _place_of(_active).id == pl.id:
+		return Strings.TABS[tab]
+	return "the " + pl.name if pl.id in ["counter", "binder", "phone", "backroom", "staffroom", "office"] else pl.name
+
+
+func _update_places() -> void:
+	var here := _place_of(_active)
+	_place_last[here.id] = _active
+	for pl in Strings.PLACES:
+		var b: Button = _place_btns.get(pl.id)
+		if b == null:
+			continue
+		var tabs := _place_tabs(pl)
+		b.visible = tabs.size() > 0
+		b.theme_type_variation = "TabOn" if pl.id == here.id else "Tab"
+		var fresh := false
+		for t in tabs:
+			if t != "settings" and t != "shop" and not state.flags.visited.get(t, false):
+				fresh = true
+		b.text = pl.name + (" ●" if fresh else "")
+	var subs := _place_tabs(here) if here.tabs.size() > 1 else []
+	_sub_bar.get_parent().visible = subs.size() > 1
+	for t in _sub_btns:
+		var b: Button = _sub_btns[t]
+		b.visible = t in subs
+		b.theme_type_variation = "TabOn" if t == _active else "Tab"
+		var fresh: bool = b.visible and not state.flags.visited.get(t, false)
+		b.text = Strings.TABS[t] + (" ●" if fresh else "")
+	if floor_view and floor_view.current != here.id:
+		floor_view.current = here.id
+		floor_view.queue_redraw()
+
+
+func _show_help() -> void:
+	var title: String = Strings.TABS.get(_active, "")
+	var here := _place_of(_active)
+	if here.tabs.size() == 1:
+		title = here.name
+	_modal([U.label(title, "Head"), U.wrap(Strings.HELP.get(_active, ""), "", 240), U.hbox([U.grow(), U.btn("OK", close_overlay, "Primary")])], 260)
+
+
+# ---------- Market ticker (desktop 2.5.0) ----------
+
+func _build_ticker() -> void:
+	_ticker = PanelContainer.new()
+	_ticker.add_theme_stylebox_override("panel", Palette.box(Palette.c.surface, Palette.c.border, 0, Vector4(4, 1, 4, 1), 1))
+	_ticker.mouse_filter = Control.MOUSE_FILTER_STOP
+	_ticker.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_ticker.tooltip_text = Strings.TIPS.ticker
+	_ticker.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			show_news("market"))
+	U.tag(_ticker, "ticker")
+	_ticker_clip = Control.new()
+	_ticker_clip.clip_contents = true
+	_ticker_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ticker_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ticker_label = U.label("")
+	_ticker_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ticker_clip.add_child(_ticker_label)
+	var head := U.label("Market", "Head")
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := U.hbox([head, _ticker_clip], 6)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ticker.add_child(row)
+	_ticker_clip.custom_minimum_size.y = 11
+	_shell.add_child(_ticker)
+	_ticker_text()
+
+
+func _news_text(n: Dictionary) -> String:
+	return String(n.text).replace("{card}", n.card.name)
+
+
+func _ticker_text() -> void:
+	if _ticker_label == null:
+		return
+	var parts: Array = _ticker_items.slice(0, 8).map(func(n): return _news_text(n))
+	_ticker_label.text = "   ·   ".join(parts) if parts.size() else "No card news today"
+	_ticker_label.reset_size()
+	_ticker_x = 0.0
+
+
+## Card news for the last 3 market days, worked out off the main thread once
+## per market day (every card of every released set).
+func _ticker_step(delta: float) -> void:
+	if state.is_empty() or _ticker == null or not state.get("setupDone", false):
+		return
+	if _ticker_job != -1 and WorkerThreadPool.is_task_completed(_ticker_job):
+		WorkerThreadPool.wait_for_task_completion(_ticker_job)
+		_ticker_job = -1
+		_ticker_mutex.lock()
+		_ticker_items = _ticker_res if _ticker_res != null else []
+		_ticker_mutex.unlock()
+		_ticker_text()
+	if _ticker_job == -1 and int(state.day) != _ticker_day:
+		_ticker_day = int(state.day)
+		var ids := App.released().duplicate()
+		var day := _ticker_day
+		var all_sets := sets
+		_ticker_job = WorkerThreadPool.add_task(func():
+			var news: Array = []
+			for id in ids:
+				var st: Dictionary = all_sets[id]
+				for c in st.cards:
+					news.append_array(Market.news_for(st, c, day, 3))
+			news.sort_custom(func(a, b): return a.day > b.day)
+			_ticker_mutex.lock()
+			_ticker_res = news.slice(0, 12)
+			_ticker_mutex.unlock(), false, "Ticker news")
+	var w := _ticker_clip.size.x
+	var lw := _ticker_label.size.x
+	if prefs.get("reduceMotion", false) or lw <= w:
+		_ticker_label.position = Vector2(0, 0)
+		return
+	_ticker_x -= delta * 14.0
+	if _ticker_x < -(lw + 40.0):
+		_ticker_x = w
+	_ticker_label.position = Vector2(roundf(_ticker_x), 0)
 
 
 # ---------- Header ----------
@@ -998,7 +1202,7 @@ func _update_tutorial_body() -> void:
 		_tip_go = go_tab != ""
 		if go_tab != "":
 			_tip_title.text = step.get("title", Strings.TABS[go_tab])
-			_tip_text.text = Strings.TUTORIAL_GO % Strings.TABS[go_tab]
+			_tip_text.text = Strings.TUTORIAL_GO % _go_name(go_tab)
 		else:
 			_tip_title.text = step.get("title", "")
 			_tip_text.text = step.text
@@ -1029,12 +1233,12 @@ func _core_count(step: Dictionary) -> String:
 ## when the player has to go to another tab first.
 func _tut_target(step: Dictionary, go_tab: String) -> Control:
 	if go_tab != "":
-		return _tab_btns.get(go_tab)
+		return _tab_btn(go_tab)
 	var sel: String = str(step.get("target", "")) if step.get("target") != null else ""
 	if sel == "":
 		return null
 	if sel.begins_with("tab:"):
-		return _tab_btns.get(sel.substr(4))
+		return _tab_btn(sel.substr(4))
 	var t = U.tags.get(sel)
 	return t if t is Control and is_instance_valid(t) and t.is_visible_in_tree() else null
 
@@ -1188,9 +1392,8 @@ func _set_state(s: Dictionary) -> void:
 	_panels.clear()
 	for c in _panel_host.get_children():
 		_panel_host.remove_child(c)
-	if floor_view.get_parent():
-		floor_view.get_parent().remove_child(floor_view)
 	floor_view.people.clear()
+	_ticker_day = -999999
 
 
 func _clear_release_all() -> void:
@@ -1413,7 +1616,7 @@ func _release_note(title: String):
 	return null
 
 
-func show_news() -> void:
+func show_news(open_tab := "") -> void:
 	_news_more = {"game": false, "updates": false}
 	var seen := {}
 	for id in state.newsSeen:
@@ -1424,6 +1627,8 @@ func show_news() -> void:
 		if not seen.has(n.id):
 			upd += 1
 	_news_tab = "updates" if Game.unread_notices(state) == 0 and upd > 0 else "game"
+	if open_tab != "":
+		_news_tab = open_tab
 	Game.mark_notices_read(state)
 	for n in _visible_notes():
 		if not state.newsSeen.has(n.id):
@@ -1475,6 +1680,14 @@ func _render_news() -> void:
 				extra = rn.text if rn else ""
 			var text := " ".join([extra, n.get("detail", "")].filter(func(x): return x != null and x != ""))
 			return _note(n.text, Market.day_label(n.day, state.firstDay) if n.get("day") else "", text, u), body, has_next)
+	elif _news_tab == "market":
+		if _ticker_items.is_empty():
+			body.add_child(U.label("—", "Muted"))
+		for n in _ticker_items:
+			var own := 0
+			var cards: Dictionary = state.binder.get(n.set.id, {})
+			own = int(cards.get(n.card.id, 0))
+			body.add_child(_note(_news_text(n), Market.day_label(n.day, state.firstDay), ("%s · you own %d" % [n.set.name, own]) if own else n.set.name, false))
 	else:
 		_news_list("updates", notes, upd_unread, func(n, u):
 			var meta: String = (n.version + " · " if n.get("version") else "") + String(n.get("date", ""))
@@ -1486,6 +1699,9 @@ func _render_news() -> void:
 		U.btn("Game news" + count.call(state.inbox, game_unread), func():
 			_news_tab = "game"
 			_render_news(), "TabOn" if _news_tab == "game" else "Tab"),
+		U.btn("Market", func():
+			_news_tab = "market"
+			_render_news(), "TabOn" if _news_tab == "market" else "Tab"),
 		U.btn("Updates" + count.call(notes, upd_unread), func():
 			_news_tab = "updates"
 			_render_news(), "TabOn" if _news_tab == "updates" else "Tab")], 1)

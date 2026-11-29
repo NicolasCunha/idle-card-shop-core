@@ -6,7 +6,7 @@ class_name SaveData
 
 const GAME_ID := "idlecardshop"
 const SAVE_VERSION := 9
-const GAME_VERSION := "2.4.0"
+const GAME_VERSION := "2.5.0"
 const SAVE_PATH := "user://save.json"
 const BACKUPS := 3
 

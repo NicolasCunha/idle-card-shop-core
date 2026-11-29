@@ -176,6 +176,9 @@ static func build_theme() -> Theme:
 	t.set_color("font_color", "Strong", c.text)
 	t.set_color("font_outline_color", "Strong", c.text)
 	t.set_constant("outline_size", "Strong", 0)
+	t.set_type_variation("Big", "Label")
+	t.set_color("font_color", "Big", c.text)
+	t.set_font_size("font_size", "Big", 18)
 
 	t.set_stylebox("panel", "PanelContainer", box(c.surface, c.border, 1, Vector4(5, 4, 5, 4)))
 	t.set_type_variation("Flat", "PanelContainer")

@@ -188,6 +188,7 @@ func _test_ui_helpers() -> void:
 	step = Tutorial.current_step(s)
 	ok(step != null and step.id == "shop-tab" and not "buy" in s.tutorial.done, "a later step never finishes before it is shown")
 	Tutorial.ack(s, "shop-tab")
+	Tutorial.ack(s, "shop-steps")
 	Tutorial.ack(s, "distributor")
 	Tutorial.ack(s, "distributor-fields")
 	step = Tutorial.current_step(s)
@@ -389,7 +390,10 @@ func _test_v9() -> void:
 	SaveData.closed_on_load = false
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
 	var step = Tutorial.current_step(m)
-	ok(step != null and step.id == "shop-toggle-new" and not Tutorial.guided(m), "old tutorial: only the new step, no guided intro", str(step.id if step else null))
+	ok(step != null and step.id == "layout-new" and not Tutorial.guided(m), "old tutorial: only the new steps, no guided intro", str(step.id if step else null))
+	Tutorial.ack(m, "layout-new")
+	step = Tutorial.current_step(m)
+	ok(step != null and step.id == "shop-toggle-new", "old tutorial: then the open and close step", str(step.id if step else null))
 	ok("staff-go" in m.tutorial.done and not "market-go" in m.tutorial.done, "old tutorial: tours wait for tabs not unlocked yet")
 	var fresh := Game.new_state(sets, data.order, now)
 	fresh.setupDone = true

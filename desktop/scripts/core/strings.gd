@@ -38,6 +38,42 @@ const TAB_TIPS := {
 	"finances": "Income and costs per market day.",
 	"settings": "Display, sound, tutorial and saves.",
 }
+## Places (desktop 2.5.0): the shop floor is the menu. Each place holds one
+## or more tabs; the places bar and the floor's hotspots lead to them.
+const PLACES := [
+	{"id": "shop", "name": "Shop", "tabs": ["shop"]},
+	{"id": "counter", "name": "Counter", "tabs": ["showcase"]},
+	{"id": "binder", "name": "Binder desk", "tabs": ["binder"]},
+	{"id": "phone", "name": "Phone", "tabs": ["market"]},
+	{"id": "backroom", "name": "Back room", "tabs": ["storage", "properties"]},
+	{"id": "staffroom", "name": "Staff room", "tabs": ["staff"]},
+	{"id": "office", "name": "Office", "tabs": ["finances", "upgrades", "marketing"]},
+	{"id": "settings", "name": "Settings", "tabs": ["settings"]},
+]
+const PLACE_TIPS := {
+	"shop": "Buy, open and put cards on sale.",
+	"counter": "Cards for sale and what customers think.",
+	"binder": "Your card collection, one page per set.",
+	"phone": "Today's card and booster prices.",
+	"backroom": "Sealed goods, shelf and warehouses.",
+	"staffroom": "Hire employees, give them jobs and routines.",
+	"office": "Money, upgrades and marketing.",
+	"settings": "Display, sound, tutorial and saves.",
+}
+## The "?" button: what the screen is for, two short lines at most.
+const HELP := {
+	"shop": "The four steps of the shop: buy sealed boosters, open them, put the spare cards on sale, sell them at the counter. The names at the bottom of each step are the staff doing it.",
+	"showcase": "Every card on sale, its tag and today's market price. Customers react to each tag: cheap, fair or pricey. Recall a card to take it back.",
+	"binder": "Every card you own, one page per set. Grey cards are not found yet. Click a card to see it or list it.",
+	"market": "Rival shops buy and sell boosters here, and every released card has a price today. Prices drift a little each market day.",
+	"storage": "Sealed boosters, boxes and accessories you own. List them on the shelf and customers buy them sealed.",
+	"properties": "Warehouses hold stock the shop has no room for and ship it in when the shop runs low. Each one has a daily fee.",
+	"staff": "Employees repeat a job for you and get faster with practice. A routine is a list of steps several employees can share.",
+	"marketing": "A campaign brings more customers for a few market days. One at a time.",
+	"upgrades": "Permanent improvements to the shop. Each level costs more than the last.",
+	"finances": "Where the money came from and where it went, per market day.",
+	"settings": "Display, sound, saves and the tutorial.",
+}
 const TAB_ORDER := ["shop", "binder", "showcase", "market", "storage", "properties", "staff", "marketing", "upgrades", "finances", "settings"]
 
 ## Finances tab categories (Game._earn / _spend).
@@ -85,6 +121,13 @@ const COND_NAMES := {"incomplete": "Incomplete", "complete": "Complete", "packs"
 const REPEAT_NAMES := {1: "x1", 5: "x5", 0: "All"}
 
 const TIPS := {
+	"manual": "Nobody works on this step. Do it by hand or assign staff.",
+	"assign": "Assign staff in the Staff room.",
+	"spares": "Binder copies beyond the ones you keep.",
+	"counter": "Go to the Counter.",
+	"help": "About this screen",
+	"ticker": "Today's card news. Click for the full list.",
+	"board": "News board",
 	"routine": "Steps run top to bottom, then start again. A step that can't run is skipped.",
 	"routinePick": "Jobs, or a routine for this employee.",
 	"routineStaff": "Employees running this routine.",
@@ -176,7 +219,7 @@ const TOASTS := {"showcaseFull": "Showcase full", "shelfFull": "Shelf full", "ba
 const SKIP_TUTORIAL := "Skip the tutorial and get the $100 bonus now?"
 const WELCOME_TITLE := "Welcome to IdleCardShop"
 const WELCOME := "You just took over a small trading card shop.\n\nBuy sealed boosters, open them, and sell the cards to your customers. Grow the shop, hire staff to run it, and complete every collection.\n\nNo rush: the shop runs at your pace, and nothing is lost while you are away."
-const TUTORIAL_GO := "Open the %s tab."
+const TUTORIAL_GO := "Go to %s."
 
 const OFFLINE := {"title": "While you were away", "simulating": "Catching up"}
 

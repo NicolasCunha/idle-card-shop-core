@@ -1,6 +1,13 @@
 {
   "items": [
     {
+      "id": "2026-11-29-layout",
+      "date": "2026-11-29",
+      "version": "2.5.0",
+      "title": "New shop layout",
+      "text": "The shop floor is your map: click the counter, the desk or the news board, or use the places bar. The Shop shows the four steps of the loop with their staff. Card news runs along the bottom, and ? explains each screen."
+    },
+    {
       "id": "2026-11-28-routines",
       "date": "2026-11-28",
       "version": "2.2.0",

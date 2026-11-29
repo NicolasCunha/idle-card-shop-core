@@ -1,10 +1,10 @@
 extends TabPanel
-## Market (ui.js PANELS.market): sealed boosters from rival shops, card news,
+## Market (ui.js PANELS.market): sealed boosters from rival shops
 ## and every released card with its price, changes and a 30-day line.
 
 var search: LineEdit
 var _timer: SceneTreeTimer
-# Card rows, sorting, the shown page's price lines and card news are computed
+# Card rows, sorting and the shown page's price lines are computed
 # on a worker thread (thousands of cards); the tab shows the last result until
 # the new one is in.
 var _mutex := Mutex.new()
@@ -117,13 +117,7 @@ static func _compute(key: String, ids: Array, sets: Dictionary, query: String, s
 	var shown: Array = rows.slice(page * size, (page + 1) * size) if size else rows
 	for r in shown:
 		r.hist = Market.history(r.st, r.c, day, 30)
-	var news: Array = []
-	for id in ids:
-		var st: Dictionary = sets[id]
-		for c in st.cards:
-			news.append_array(Market.news_for(st, c, day, 3))
-	news.sort_custom(func(a, b): return a.day > b.day)
-	return {"key": key, "shown": shown, "total": rows.size(), "pages": pages, "page": page, "news": news.slice(0, 8)}
+	return {"key": key, "shown": shown, "total": rows.size(), "pages": pages, "page": page}
 
 
 func _start(key: String, ids: Array, size: int) -> void:
@@ -206,26 +200,7 @@ func build() -> void:
 	U.inner(bx).add_child(bt)
 	add_child(bx)
 
-	# Card news
-	var news: Array = res.get("news", [])
-	if news.size():
-		var nb := U.fold("market-news", "Card news")
-		U.tag(nb, "market-news")
-		for n in news:
-			var parts: PackedStringArray = n.text.split("{card}")
-			var line := U.hbox([], 0)
-			for i in parts.size():
-				if i > 0:
-					var cl := U.label(n.card.name)
-					cl.add_theme_color_override("font_color", Palette.c.up if n.kind == "up" else Palette.c.down)
-					line.add_child(cl)
-				if parts[i] != "":
-					line.add_child(U.label(parts[i]))
-			if ids.size() > 1:
-				line.add_child(U.label("  " + n.set.name, "Muted"))
-			line.add_child(U.label("  " + Market.day_label(n.day, App.state.firstDay), "Muted"))
-			U.inner(nb).add_child(line)
-		add_child(nb)
+	# Card news moved to the market ticker along the bottom (desktop 2.5.0).
 
 	var total: int = res.get("total", 0)
 	var pager := _pager(ui.marketPage, pages, total, size)
