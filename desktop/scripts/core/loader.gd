@@ -9,7 +9,8 @@ signal step_changed(key: String, status: String, detail: String)
 signal finished(ok: bool)
 
 var root := ""
-var files: Array = []
+var files: Array = [] # collection JSON paths
+var roots: Array = [] # image root of each (GameData.collection_entries)
 var sets := {}
 var order: Array = []
 var tutorial = null
@@ -34,7 +35,9 @@ func start(content_root: String = "") -> void:
 	root = content_root if content_root != "" else GameData.content_root()
 	step_changed.emit("code", "done", "")
 	GameData.mount_card_packs()
-	files = GameData.collection_files(root)
+	for e in GameData.collection_entries(root):
+		files.append(e[0])
+		roots.append(e[1])
 	_raws.resize(files.size())
 	step_changed.emit("cards", "active", "0 / %d" % files.size())
 	if files.size() > 0:
@@ -48,7 +51,7 @@ func start(content_root: String = "") -> void:
 
 func _parse_collection(i: int) -> void:
 	var t0 := PerfLog.now()
-	var data = GameData.read_json(root + files[i])
+	var data = GameData.read_json(files[i])
 	PerfLog.done("load", "parse " + files[i], t0)
 	_mutex.lock()
 	_raws[i] = data
@@ -80,7 +83,7 @@ func poll() -> void:
 		WorkerThreadPool.wait_for_group_task_completion(_group)
 		_group = -1
 		var tb := PerfLog.now()
-		var built := GameData.build_collections(files, _raws)
+		var built := GameData.build_collections(files, _raws, roots)
 		PerfLog.done("load", "build %d collections" % files.size(), tb)
 		sets = built.sets
 		order = built.order

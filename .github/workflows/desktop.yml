@@ -9,6 +9,9 @@ on:
     branches: [main]
     paths: ["desktop/**", ".github/workflows/desktop.yml"]
     tags: ["desktop-v*"]
+  pull_request:
+    branches: [main]
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
   workflow_dispatch:
     inputs:
       release:

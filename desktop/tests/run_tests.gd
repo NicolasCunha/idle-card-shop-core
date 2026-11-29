@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_test_v8()
 	_test_v9()
 	_test_26()
+	_test_collection_packs() # last: mounts test packs over res://
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -473,3 +474,71 @@ func _test_26() -> void:
 	m.tutorial = {"rev": 16, "done": Tutorial.data.steps.filter(func(x): return int(x.get("rev", 0)) < 17).map(func(x): return x.id), "skipped": false, "bonus": true}
 	var step = Tutorial.current_step(m)
 	ok(step != null and step.id == "kpis" and not Tutorial.guided(m), "rev 16 player sees the new numbers step first", str(step.id if step else null))
+
+
+## Collection packs (docs/sdd/collection-packs.md): a zip in the packs folder
+## loads as a collection, after the built-in ones; a pack with a built-in id
+## replaces it in place; rarities carry their foil.
+func _write_pack(path: String, id: String, cards: int, foil_rects: Dictionary = {}) -> void:
+	var img := Image.create(50, 70, false, Image.FORMAT_RGB8)
+	img.fill(Color(0.8, 0.6, 0.2))
+	var png := img.save_png_to_buffer()
+	var cs := []
+	for i in cards:
+		cs.append({"id": str(i + 1), "index": i + 1, "number": "%d/%d" % [i + 1, cards], "name": "Card %d" % (i + 1),
+			"rarity": "shiny" if i == 0 else "plain", "image": "images/%s/%d.png" % [id, i + 1]})
+	var raw := {"id": id, "name": "Pack " + id, "game": "test", "releaseYear": 2030,
+		"booster": {"wholesalePrice": 3, "slots": [{"count": 4, "rarity": "plain"}, {"count": 1, "rarity": "shiny"}]},
+		"rarities": {"plain": {"name": "Plain", "short": "P", "value": 0.1}, "shiny": {"name": "Shiny", "short": "S", "value": 5, "foil": "gold"}},
+		"cards": cs}
+	var z := ZIPPacker.new()
+	z.open(path)
+	z.start_file("collections/%s.json" % id)
+	z.write_file(JSON.stringify(raw).to_utf8_buffer())
+	z.close_file()
+	if foil_rects.size():
+		z.start_file("collections/%s.foil.json" % id)
+		z.write_file(JSON.stringify(foil_rects).to_utf8_buffer())
+		z.close_file()
+	for i in cards:
+		z.start_file("images/%s/%d.png" % [id, i + 1])
+		z.write_file(png)
+		z.close_file()
+	z.close()
+
+
+func _test_collection_packs() -> void:
+	var before := GameData.load_collections()
+	var dir := "user://test-collection-packs/"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir + f))
+	_write_pack(ProjectSettings.globalize_path(dir + "zz-test.zip"), "zz-test", 3, {"1": [0.1, 0.1, 0.8, 0.5]})
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir + "ignored"))
+	CollectionPacks.dir_override = dir
+	var data := GameData.load_collections()
+	var s = data.sets.get("zz-test")
+	ok(s != null, "collection pack loads")
+	if s == null:
+		CollectionPacks.dir_override = ""
+		return
+	ok(data.order.size() == before.order.size() + 1 and data.order[-1] == "zz-test", "pack comes after the built-in collections",
+		"%d -> %d" % [before.order.size(), data.order.size()])
+	ok(s.release_index == data.order.size() - 1 and s.cards.size() == 3, "pack has its release slot and cards")
+	var c: Dictionary = s.cards[0]
+	ok(c.image == "res://images/zz-test/1.png" and FileAccess.file_exists(c.image), "pack image path resolves", str(c.image))
+	ok(Foil.mode_for(s, c) == Foil.MODES.gold and Foil.mode_for(s, s.cards[1]) == 0, "rarity foil from the collection JSON")
+	ok(Foil.rect_of("zz-test", "1") == [0.1, 0.1, 0.8, 0.5], "pack artwork window")
+	var base_set: Dictionary = before.sets[before.order[0]]
+	ok(Foil.mode_for(base_set, {"rarity": "holo"}) == Foil.MODES.holo or not base_set.rarities.has("holo"), "old rarity keys keep their foil")
+	ok(base_set.cards[0].get("image", "") == "" or not String(base_set.cards[0].image).is_absolute_path(), "built-in image paths stay relative")
+	# A pack with a built-in id replaces it where it stands.
+	var first: String = before.order[0]
+	_write_pack(ProjectSettings.globalize_path(dir + first + ".zip"), first, 2)
+	data = GameData.load_collections()
+	ok(data.order[0] == first and data.sets[first].cards.size() == 2 and data.sets[first].image_root == "res://",
+		"pack replaces the built-in collection in place")
+	ok(data.order.size() == before.order.size() + 1, "no duplicate collection")
+	var st := Game.new_state(data.sets, data.order, 1795800001000)
+	ok(st is Dictionary, "a new game starts with packs installed")
+	CollectionPacks.dir_override = ""

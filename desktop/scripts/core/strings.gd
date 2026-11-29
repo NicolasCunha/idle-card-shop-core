@@ -192,7 +192,7 @@ const TIPS := {
 	"boosterMarket": "Second-hand value. Follows supply more than the distributor and swings day to day.",
 	"marketBuy": "Buy a sealed booster from rival shops at 110% of market value.",
 	"marketSell": "Sell a sealed booster to rival shops at 90% of market value.",
-	"search": "Name, number or collection. Example: Alakazam 1 or Jungle",
+	"search": "Name, number or collection.",
 	"open": "Opened cards go to your binder.",
 	"price": "Tags binder copies, priciest first, and puts them in the showcase.",
 	"priceKeep": "Copies of each card that stay in the binder.",
