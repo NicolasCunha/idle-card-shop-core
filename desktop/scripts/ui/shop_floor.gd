@@ -15,6 +15,11 @@ const LANE_Y := 96.0
 const LOOK_Y := 84.0
 
 var on_paid: Callable = Callable()
+## Desktop 2.5.0: the floor is the menu. Clicking a hotspot calls
+## on_place(place id, or "news" for the board); `current` is outlined.
+var on_place: Callable = Callable()
+var current := ""
+var _hover := ""
 var sheet: Texture2D
 var rects := {}
 var people: Array = []
@@ -26,8 +31,13 @@ var _cap := 1
 func _init() -> void:
 	custom_minimum_size = Vector2(0, H)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_PASS
 	clip_contents = true
+	mouse_exited.connect(func():
+		if _hover != "":
+			_hover = ""
+			mouse_default_cursor_shape = Control.CURSOR_ARROW
+			queue_redraw())
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sheet = load("res://art/sheets/shop.png")
 	rects = JSON.parse_string(FileAccess.get_file_as_string("res://art/sheets/shop.json"))
@@ -83,7 +93,7 @@ func customer(ev: Dictionary) -> bool:
 	var lane := LANE_Y + roundf(randf_range(-3, 3))
 	var look: float = LOOK_Y + roundf(randf_range(-1, 1)) + int(spot.row) * 9
 	var p := {
-		"sheet": randi() % SHEETS, "x": DOOR.x, "y": DOOR.y, "dir": 0, "t": 0.0, "frac": spot.frac, "row": spot.row,
+		"sheet": 0 if ev.get("guided", false) else randi() % SHEETS, "x": DOOR.x, "y": DOOR.y, "dir": 0, "t": 0.0, "frac": spot.frac, "row": spot.row,
 		"look": look, "lane": lane, "speed": SPEED * randf_range(0.75, 1.2), "delay": randf_range(0, 1.6),
 		"browse": randf_range(1, 3.5), "moves": 1 if randf() < 0.45 else 0,
 		"path": [{"x": DOOR.x, "y": lane}, {"frac": spot.frac, "y": lane}, {"frac": spot.frac, "y": look}],
@@ -149,6 +159,69 @@ func _someone_talking(p: Dictionary) -> bool:
 		if o != p and o.phase == "talk" and absf(o.x - p.x) < 40:
 			return true
 	return false
+
+
+func _x0() -> float:
+	return floorf((size.x - W()) / 2)
+
+
+func _has_shelf() -> bool:
+	return int(App.state.upgrades.get("fame", 0)) >= 12 or bool(App.state.unlocked.get("storage", false))
+
+
+## Clickable places on the floor, in local coordinates: [id, rect, tip].
+func hotspots() -> Array:
+	if App.state.is_empty():
+		return []
+	var w := W()
+	var o := Vector2(_x0(), 0)
+	var out := [
+		["shop", Rect2(Vector2(8, 16) + o, Vector2(26, 40)), "Shop"],
+		["news", Rect2(Vector2(40, 14) + o, Vector2(18, 16)), Strings.TIPS.board],
+		["counter", _case_rect().grow(2).grow_side(SIDE_TOP, 2), "Counter"],
+		["office", Rect2(Vector2(w - 44, 44) + o, Vector2(40, 26)), "Office"],
+	]
+	out[2][1].position += o
+	if _has_shelf() and App.state.unlocked.get("storage", false):
+		var a := 92.0
+		var b := w - 96 - 36
+		if b - a >= 24:
+			out.append(["backroom", Rect2(Vector2(a, 29) + o, Vector2(b - a, 13)), "Back room"])
+	return out
+
+
+func _hit(pos: Vector2) -> Array:
+	for h in hotspots():
+		if h[1].has_point(pos):
+			return h
+	return []
+
+
+func _gui_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseMotion:
+		var h := _hit(ev.position)
+		var id: String = h[0] if h.size() else ""
+		if id != _hover:
+			_hover = id
+			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if id != "" else Control.CURSOR_ARROW
+			queue_redraw()
+	elif ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		var h := _hit(ev.position)
+		if h.size() and on_place.is_valid():
+			accept_event()
+			on_place.call(h[0])
+
+
+func _get_tooltip(at: Vector2) -> String:
+	var h := _hit(at)
+	return h[2] if h.size() else ""
+
+
+func _outline(r: Rect2, col: Color) -> void:
+	var a := r.position + Vector2(0.5, 0.5)
+	var b := r.end - Vector2(0.5, 0.5)
+	for seg in [[a, Vector2(b.x, a.y)], [Vector2(b.x, a.y), b], [b, Vector2(a.x, b.y)], [Vector2(a.x, b.y), a]]:
+		draw_dashed_line(seg[0], seg[1], col, 1.0, 2.0)
 
 
 func _case_rect() -> Rect2:
@@ -292,6 +365,11 @@ func _draw() -> void:
 		if p.phase == "talk" or p.phase == "react":
 			_bubble(p, w)
 	draw_set_transform(Vector2.ZERO)
+	for h in hotspots():
+		if h[0] == _hover:
+			_outline(h[1], Palette.c.accent)
+		elif h[0] == current:
+			_outline(h[1], Color(Palette.c.accent, 0.6))
 
 
 func _room(fame: int, w: float) -> void:
@@ -299,10 +377,11 @@ func _room(fame: int, w: float) -> void:
 	_tile("trim", Rect2(0, 52, w, 4))
 	var wx := w - 96
 	_spr("window", Vector2(wx, 10))
+	_spr("board", Vector2(40, 14))
 	if fame >= 1:
-		_spr("poster1", Vector2(48, 12))
+		_spr("poster1", Vector2(62, 12))
 	if fame >= 5:
-		_spr("poster2", Vector2(70, 14))
+		_spr("poster2", Vector2(80, 14))
 	if fame >= 10:
 		_spr("frame_art", Vector2(wx - 30, 12))
 	_spr("door", Vector2(8, 16))
@@ -315,7 +394,7 @@ func _room(fame: int, w: float) -> void:
 		_spr("plant", Vector2(37, 50))
 	var rx := w - 44
 	_spr("register", Vector2(rx, 46))
-	if fame >= 12:
+	if _has_shelf():
 		var a := 92.0
 		var b := wx - 36
 		if b - a >= 24:

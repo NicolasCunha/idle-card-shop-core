@@ -16,6 +16,8 @@ Saves live in the Godot user folder (Settings > System > Open save folder): `sav
 
 `godot --path desktop -- --shots` plays through every screen with a throwaway save and writes PNGs to `user://shots` (or `$SHOTS_DIR`). Point `XDG_DATA_HOME` (Linux) at a temp folder so your own save is not touched.
 
+`godot --path desktop -- --tutorial-shots` walks the guided intro and writes one PNG per tutorial step.
+
 ## Tests
 
 Headless, from the repo root:

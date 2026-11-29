@@ -1,10 +1,12 @@
 extends TabPanel
-## Market (ui.js PANELS.market): sealed boosters from rival shops, card news,
-## and every released card with its price, changes and a 30-day line.
+## Phone (desktop 2.6.0): collections in release order on the left; the chosen
+## one's boosters (buy from and sell to rival shops) and booster box (from the
+## distributor) with 5 / 10 / 100 / Max, then its card prices with search,
+## rarity filter and sort.
 
 var search: LineEdit
 var _timer: SceneTreeTimer
-# Card rows, sorting, the shown page's price lines and card news are computed
+# Card rows, sorting and the shown page's price lines are computed
 # on a worker thread (thousands of cards); the tab shows the last result until
 # the new one is in.
 var _mutex := Mutex.new()
@@ -18,9 +20,10 @@ func _init() -> void:
 	super()
 	refresh_ms = 1000
 	search = LineEdit.new()
-	search.placeholder_text = "Search"
+	search.keep_editing_on_text_submit = true # 2.8.0: Enter keeps typing
+	search.placeholder_text = Strings.SEARCH_ALL
 	search.tooltip_text = Strings.TIPS.search
-	search.custom_minimum_size.x = 140
+	search.custom_minimum_size.x = 200
 	search.clear_button_enabled = true
 	search.context_menu_enabled = false
 	search.text_changed.connect(func(_t):
@@ -38,7 +41,7 @@ func _init() -> void:
 
 func sig() -> String:
 	var u := App.ui
-	return "%s|%s|%s|%s|%s|%s|%d" % [App.state.day, u.marketSet, u.marketSort, u.marketPage, u.marketQuery, App.prefs.marketPageSize, App.lock_sig()]
+	return "%s|%s|%s|%s|%s|%s|%d|%s|%s" % [App.state.day, u.marketSet, u.marketSort, u.marketPage, u.marketQuery, App.prefs.marketPageSize, App.lock_sig(), u.phoneSel, u.phoneRarity]
 
 
 func _pager(page: int, pages: int, total: int, size: int) -> HBoxContainer:
@@ -68,7 +71,7 @@ func _page(p: int) -> void:
 
 func _key(ids: Array) -> String:
 	var u := App.ui
-	return "%s|%s|%s|%s|%s|%s" % [App.state.day, u.marketSort, u.marketPage, u.marketQuery, App.prefs.marketPageSize, ids.size()]
+	return "%s|%s|%s|%s|%s|%s|%s|%s" % [App.state.day, u.marketSort, u.marketPage, u.marketQuery, App.prefs.marketPageSize, ids.size(), ",".join(ids), u.phoneRarity]
 
 
 func _process(_d: float) -> void:
@@ -93,13 +96,13 @@ func _exit_tree() -> void:
 
 
 ## Runs on a worker: reads only collection data and the Market caches (locked).
-static func _compute(key: String, ids: Array, sets: Dictionary, query: String, sort: String, day: int, page: int, size: int) -> Dictionary:
+static func _compute(key: String, ids: Array, sets: Dictionary, query: String, sort: String, day: int, page: int, size: int, rarity: String) -> Dictionary:
 	var match := GameData.card_filter(query)
 	var rows: Array = []
 	for id in ids:
 		var st: Dictionary = sets[id]
 		for c in st.cards:
-			if not match.call(c, st):
+			if (rarity != "" and c.rarity != rarity) or not match.call(c, st):
 				continue
 			var r := {"st": st, "c": c}
 			if sort != "number":
@@ -117,13 +120,7 @@ static func _compute(key: String, ids: Array, sets: Dictionary, query: String, s
 	var shown: Array = rows.slice(page * size, (page + 1) * size) if size else rows
 	for r in shown:
 		r.hist = Market.history(r.st, r.c, day, 30)
-	var news: Array = []
-	for id in ids:
-		var st: Dictionary = sets[id]
-		for c in st.cards:
-			news.append_array(Market.news_for(st, c, day, 3))
-	news.sort_custom(func(a, b): return a.day > b.day)
-	return {"key": key, "shown": shown, "total": rows.size(), "pages": pages, "page": page, "news": news.slice(0, 8)}
+	return {"key": key, "shown": shown, "total": rows.size(), "pages": pages, "page": page}
 
 
 func _start(key: String, ids: Array, size: int) -> void:
@@ -136,7 +133,7 @@ func _start(key: String, ids: Array, size: int) -> void:
 		_job = -1
 	_job_key = key
 	var u := App.ui
-	var args := [key, ids.duplicate(), App.sets, str(u.marketQuery), str(u.marketSort), int(App.state.day), int(u.marketPage), size]
+	var args := [key, ids.duplicate(), App.sets, str(u.marketQuery), str(u.marketSort), int(App.state.day), int(u.marketPage), size, str(u.phoneRarity)]
 	PerfLog.line("market", 0.0, "rows job start " + key)
 	_job = WorkerThreadPool.add_task(func():
 		var t0 := PerfLog.now()
@@ -147,11 +144,108 @@ func _start(key: String, ids: Array, size: int) -> void:
 		_mutex.unlock(), false, "Market rows")
 
 
+const QTYS := [5, 10, 100, 0]
+
+var _match_memo := {"k": "", "ids": []}
+
+
+## Released collections with at least one card matching the search.
+func _matching(rel: Array, q: String) -> Array:
+	var k := q + "|" + ",".join(rel)
+	if _match_memo.k != k:
+		var match := GameData.card_filter(q)
+		_match_memo.k = k
+		_match_memo.ids = rel.filter(func(id):
+			var st: Dictionary = App.sets[id]
+			return st.cards.any(func(c): return match.call(c, st)))
+	return _match_memo.ids
+
+
+## 5 / 10 / 100 / Max (N); each lights up only when the whole lot goes through.
+func _qty_row(label: String, can: Callable, act: Callable, tip := "") -> VBoxContainer:
+	var row := U.hbox([], 2)
+	for n in QTYS:
+		var count: int = n
+		var b := U.small(str(count) if count else "Max", func():
+			var k: int = int(can.call()) if count == 0 else count
+			if k > 0 and int(act.call(k)) > 0:
+				App.main.sfx("coin")
+			App.main.redraw(), tip)
+		live_dis(b, func(): return int(can.call()) < maxi(1, count))
+		if count == 0:
+			live_btn_text(b, func(): return "Max (%s)" % Fmt.num(int(can.call())))
+		row.add_child(b)
+	return U.vbox([U.label(label, "Muted"), row], 1)
+
+
+func _room() -> float:
+	return floorf(Game.storage_free(App.state) + Game.warehouse_free(App.state))
+
+
+func _can_buy_market(st: Dictionary) -> int:
+	if not Game.set_unlocked(App.state, st):
+		return 0
+	var p := Game.market_booster_buy_price(App.state, st)
+	var cash := floorf((App.state.money + 1e-9) / p) if p > 0 else 0.0
+	return int(minf(minf(cash, floorf(Game.supply(App.state, st).held)), _room()))
+
+
+func _can_buy_box(st: Dictionary) -> int:
+	if not Game.set_unlocked(App.state, st):
+		return 0
+	var p := Game.box_price(App.state, st)
+	var cash := floorf((App.state.money + 1e-9) / p) if p > 0 else 0.0
+	return int(minf(minf(cash, floorf(Game.supply(App.state, st).left / Game.BOX_SIZE)), floorf(_room() / Game.BOX_SPACE)))
+
+
+func _boosters_box(st: Dictionary) -> PanelContainer:
+	var id: String = st.id
+	var bx := U.box([U.label("Boosters", "Head")])
+	U.tag(bx, "boosters")
+	bx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := U.inner(bx)
+	v.add_child(U.kv("Yours", live_text(U.label(""), func(): return Fmt.num(App.state.stock.get(id, 0)))))
+	var ch := U.label("")
+	live(func():
+		var m := Game.supply(App.state, st)
+		var d := Game.market_booster_value(App.state, st) / Supply.market_value_ago(st, m, App.state.day, 7) - 1.0
+		ch.text = "%s · 7d %s" % [Fmt.money(Game.market_booster_value(App.state, st)), Fmt.pct(d)])
+	v.add_child(U.kv("Market", ch, Strings.TIPS.boosterMarket))
+	v.add_child(U.kv("Rivals hold", live_text(U.label(""), func(): return Fmt.num(Game.supply(App.state, st).held)), Strings.TIPS.supply))
+	v.add_child(_qty_row("Buy " + Fmt.money(Game.market_booster_buy_price(App.state, st)), func(): return _can_buy_market(st),
+		func(n): return Game.repeat(Game.buy_market_booster, App.state, st, n), Strings.TIPS.marketBuy))
+	v.add_child(_qty_row("Sell " + Fmt.money(Game.market_booster_sell_price(App.state, st)), func(): return int(App.state.stock.get(id, 0)),
+		func(n): return Game.repeat(Game.sell_market_booster, App.state, st, n), Strings.TIPS.marketSell))
+	return bx
+
+
+func _box_box(st: Dictionary) -> PanelContainer:
+	var g: String = "x:" + st.id
+	var bx := U.box([U.label("Booster box", "Head")])
+	bx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := U.inner(bx)
+	v.add_child(U.kv("Yours", live_text(U.label(""), func(): return Fmt.num(Game.goods_owned(App.state, g)))))
+	v.add_child(U.kv("Market", live_text(U.label(""), func(): return Fmt.money(Game.good_value(App.state, App.sets, g))), Strings.TIPS.boosterMarket))
+	v.add_child(U.kv("Distributor", live_text(U.label(""), func():
+		return "sold out" if Game.supply(App.state, st).left < Game.BOX_SIZE else Fmt.num(floorf(Game.supply(App.state, st).left / Game.BOX_SIZE))), Strings.TIPS.supply))
+	v.add_child(_qty_row("Buy " + Fmt.money(Game.box_price(App.state, st)), func(): return _can_buy_box(st),
+		func(n): return Game.repeat(Game.buy_box, App.state, st, n), Strings.TIPS.box))
+	return bx
+
+
 func build() -> void:
 	var ui := App.ui
-	var ids := App.released()
-	ui.marketSet = "all"
-	var day: int = App.state.day
+	var rel := App.released()
+	# 2.8.0: the search covers every collection; the list keeps only the
+	# collections with a matching card.
+	var q: String = ui.marketQuery
+	if q != "":
+		rel = _matching(rel, q)
+	if not ui.phoneSel in rel:
+		ui.phoneSel = rel[0] if rel.size() else ""
+	var sel: String = ui.phoneSel
+	var ids := [sel] if sel != "" else []
+	ui.marketSet = sel
 	var sort: String = ui.marketSort
 	var size: int = App.prefs.marketPageSize if int(App.prefs.marketPageSize) in App.PAGE_SIZES else 25
 	var key := _key(ids)
@@ -159,84 +253,64 @@ func build() -> void:
 	if not ready:
 		_start(key, ids, size)
 	var res: Dictionary = _result
-	var shown: Array = res.get("shown", [])
+	var shown: Array = res.get("shown", []) if ready or res.get("key", "").contains(sel) else []
 	var pages: int = res.get("pages", 1)
 	if ready:
 		ui.marketPage = res.page
 
 	if search.get_parent():
 		search.get_parent().remove_child(search)
-	add_child(U.hbox([search, U.grow(), U.label("Sort", "Muted"), U.option([["number", "Number"], ["price", "Price"], ["d1", "1 day"], ["d7", "7 days"]], sort, func(v):
+	add_child(U.hbox([search, U.grow()], 4))
+	# List + detail: collections in release order.
+	var md := U.hbox([], 4)
+	add_child(md)
+	# 2.7.0: the collection list sits in its own card, as in the mock.
+	var lbox := U.box([U.label("Collections", "Head")])
+	lbox.custom_minimum_size.x = 140
+	lbox.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	md.add_child(lbox)
+	var list := U.vbox([], 0)
+	U.inner(lbox).add_child(list)
+	for id in rel:
+		var sid: String = id
+		list.add_child(U.pick("%02d %s" % [App.order.find(sid) + 1, App.sets[sid].name], "", sel == sid, func():
+			App.ui.phoneSel = sid
+			App.ui.marketPage = 0
+			App.ui.phoneRarity = ""
+			App.main.redraw(true)))
+	var det := U.vbox([], 3)
+	det.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	md.add_child(det)
+	if rel.is_empty():
+		U.inner(lbox).add_child(U.label("No cards", "Muted"))
+	if sel == "":
+		return
+	var st: Dictionary = App.sets[sel]
+	det.add_child(U.label(st.name, "Head"))
+	det.add_child(U.hbox([_boosters_box(st), _box_box(st)], 4))
+
+	# Card prices of the chosen collection.
+	var rars: Array = [["", "All"]]
+	for r in st.rarities:
+		rars.append([r, st.rarities[r].short, st.rarities[r].name])
+	var cb := U.box([U.hbox([U.label("Cards", "Head"), U.grow(), U.label("Sort", "Muted"), U.option([["number", "Number"], ["price", "Price"], ["d1", "1 day"], ["d7", "7 days"]], sort, func(v):
 		App.ui.marketSort = v
 		App.ui.marketPage = 0
-		App.main.redraw(true))]))
-
-	# Boosters
-	var bx := U.fold("market-boosters", "Boosters")
-	U.tag(bx, "boosters")
-	var bt := U.grid(7, [], 6)
-	for h in [["Collection", ""], ["Distributor", Strings.TIPS.buy], ["Market", Strings.TIPS.boosterMarket], ["7d", ""], ["Supply", Strings.TIPS.supply], ["Yours", ""], ["", ""]]:
-		bt.add_child(U.label(h[0], "Muted", h[1]))
-	for id in ids:
-		var st: Dictionary = App.sets[id]
-		bt.add_child(U.label(st.name))
-		bt.add_child(live_text(U.right(U.label("", "Muted")), func():
-			return "sold out" if Game.sold_out(App.state, st) else Fmt.money(Game.booster_price(App.state, st))))
-		bt.add_child(live_text(U.right(U.label("")), func(): return Fmt.money(Game.market_booster_value(App.state, st))))
-		var ch := U.right(U.label(""))
-		live(func():
-			var m := Game.supply(App.state, st)
-			var v := Game.market_booster_value(App.state, st) / Supply.market_value_ago(st, m, App.state.day, 7) - 1.0
-			ch.text = Fmt.pct(v)
-			ch.theme_type_variation = "Up" if v >= 0 else "Down")
-		bt.add_child(ch)
-		bt.add_child(live_text(U.right(U.label("", "", Strings.TIPS.supply)), func():
-			var m := Game.supply(App.state, st)
-			return "sold out" if Game.sold_out(App.state, st) else "%s / %s" % [Fmt.num(m.left), Fmt.count(m.printed)]))
-		bt.add_child(live_text(U.right(U.label("")), func(): return Fmt.num(App.state.stock.get(id, 0))))
-		var buy := U.small("Buy", func(): App.main.act(func(): return Game.buy_market_booster(App.state, st), "coin"), Strings.TIPS.marketBuy)
-		live_btn_text(buy, func(): return "Buy " + Fmt.money(Game.market_booster_buy_price(App.state, st)))
-		live_dis(buy, func(): return not Game.can_buy_market_booster(App.state, st))
-		var sell := U.small("Sell", func(): App.main.act(func(): return Game.sell_market_booster(App.state, st), "coin"), Strings.TIPS.marketSell)
-		live_btn_text(sell, func(): return "Sell " + Fmt.money(Game.market_booster_sell_price(App.state, st)))
-		live_dis(sell, func(): return not (float(App.state.stock.get(id, 0)) > 0))
-		var sell10 := U.small("Sell 10", func(): App.main.act(func(): return Game.repeat(Game.sell_market_booster, App.state, st, 10), "coin"), Strings.TIPS.marketSell)
-		live_dis(sell10, func(): return not (float(App.state.stock.get(id, 0)) > 0))
-		bt.add_child(U.hbox([buy, sell, sell10], 2))
-	U.inner(bx).add_child(bt)
-	add_child(bx)
-
-	# Card news
-	var news: Array = res.get("news", [])
-	if news.size():
-		var nb := U.fold("market-news", "Card news")
-		for n in news:
-			var parts: PackedStringArray = n.text.split("{card}")
-			var line := U.hbox([], 0)
-			for i in parts.size():
-				if i > 0:
-					var cl := U.label(n.card.name)
-					cl.add_theme_color_override("font_color", Palette.c.up if n.kind == "up" else Palette.c.down)
-					line.add_child(cl)
-				if parts[i] != "":
-					line.add_child(U.label(parts[i]))
-			if ids.size() > 1:
-				line.add_child(U.label("  " + n.set.name, "Muted"))
-			line.add_child(U.label("  " + Market.day_label(n.day, App.state.firstDay), "Muted"))
-			U.inner(nb).add_child(line)
-		add_child(nb)
-
-	var total: int = res.get("total", 0)
-	var pager := _pager(ui.marketPage, pages, total, size)
-	var cb := U.fold("market-cards", "Cards")
-	add_child(cb)
+		App.main.redraw(true))], 3)])
+	U.tag(cb, "market-cards")
+	det.add_child(cb)
 	var cv := U.inner(cb)
-	cv.add_child(pager)
-	var table := U.grid(9, [], 6)
-	for h in ["", "#", "Card", "Collection", "Today", "1d", "7d", "30d", ""]:
+	cv.add_child(U.hbox([U.label("Rarity", "Muted"), U.seg(rars, ui.phoneRarity, func(v):
+		App.ui.phoneRarity = v
+		App.ui.marketPage = 0
+		App.main.redraw(true), Strings.TIPS.rarityFilter)], 3))
+	var total: int = res.get("total", 0)
+	cv.add_child(_pager(ui.marketPage, pages, total, size))
+	var table := U.grid(8, [], 6)
+	for h in ["", "#", "Card", "Today", "1d", "7d", "30d", ""]:
 		table.add_child(U.label(h, "Muted"))
 	for r in shown:
-		var st: Dictionary = r.st
+		var rst: Dictionary = r.st
 		var c: Dictionary = r.c
 		var hist: Array = r.hist
 		var now: float = hist.back()
@@ -248,27 +322,25 @@ func build() -> void:
 		thumb.add_theme_stylebox_override("normal", Palette.empty())
 		thumb.add_theme_stylebox_override("hover", Palette.box(Color(0, 0, 0, 0), Palette.c.accent, 1, Vector4()))
 		thumb.custom_minimum_size = CardView.SIZES.xs
-		thumb.add_child(CardView.new().setup(st, c, "xs"))
+		thumb.add_child(CardView.new().setup(rst, c, "xs"))
 		thumb.tooltip_text = c.name
-		thumb.pressed.connect(func(): App.main.show_card(st, c))
+		thumb.pressed.connect(func(): App.main.show_card(rst, c))
 		table.add_child(thumb)
 		table.add_child(U.right(U.label(c.number if c.number != "" else str(c.index), "Muted")))
-		var nm := U.hbox([U.rarity_tag(st, c), U.label(c.name)], 2)
-		table.add_child(nm)
-		table.add_child(U.label(st.name, "Muted"))
+		table.add_child(U.expand(U.hbox([U.rarity_tag(rst, c), U.label(c.name)], 2)))
 		table.add_child(U.right(U.label(Fmt.money(now))))
 		table.add_child(U.right(U.signed(d1, Fmt.pct(d1))))
 		table.add_child(U.right(U.signed(d7, Fmt.pct(d7))))
 		table.add_child(Spark.new().setup(hist, 40, 9))
 		var cost := now * Game.MARKET_BUY_RATE
-		var b := U.small("Buy " + Fmt.money(cost), func(): App.main.act(func(): return Game.buy_single(App.state, App.sets, st, c), "coin"), Strings.TIPS.single)
+		var b := U.small("Buy " + Fmt.money(cost), func(): App.main.act(func(): return Game.buy_single(App.state, App.sets, rst, c), "coin"), Strings.TIPS.single)
 		cost_btn(b, cost)
 		table.add_child(b)
 	table.modulate.a = 1.0 if ready else 0.5
 	cv.add_child(table)
 	if res.is_empty():
 		cv.add_child(U.label("loading", "Muted"))
-	elif shown.is_empty():
+	elif ready and shown.is_empty():
 		cv.add_child(U.label("No cards", "Muted"))
 	if pages > 1:
 		cv.add_child(_pager(ui.marketPage, pages, total, size))

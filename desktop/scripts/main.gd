@@ -7,6 +7,7 @@ const BASE := Vector2i(640, 360)
 const TICK_S := 0.25
 const AUTOSAVE_S := 10.0
 const LIVE_MAX_DT := 2.0
+const TIP_W := 300
 
 const TABS := {
 	"shop": preload("res://scripts/ui/tabs/shop_tab.gd"),
@@ -48,10 +49,26 @@ var _bg: ColorRect
 var _shell: VBoxContainer
 var _money: Label
 var _day: Label
+var _open_btn: Button
+var _header: PanelContainer
 var _awards_btn: Button
 var _news_btn: Button
-var _tab_bar: HBoxContainer
-var _tab_btns := {}
+var _place_bar: HBoxContainer
+var _place_btns := {}
+var _sub_bar: HBoxContainer
+var _sub_btns := {}
+var _help_btn: Button
+var _place_last := {}
+# Market ticker (desktop 2.5.0): today's card news along the bottom.
+var _ticker: PanelContainer
+var _ticker_clip: Control
+var _ticker_label: RichTextLabel
+var _ticker_x := 0.0
+var _ticker_items: Array = []
+var _ticker_day := -999999
+var _ticker_job := -1
+var _ticker_res = null
+var _ticker_mutex := Mutex.new()
 var _scroll: ScrollContainer
 var _panel_host: MarginContainer
 var _panels := {}
@@ -60,9 +77,15 @@ var _last_sig := ""
 var _last_render := 0
 var _tip: PanelContainer
 var _tip_text: Label
+var _tip_title: Label
+var _tip_count: Label
+var _tip_next: Button
 var _tip_id := ""
-var _hl: Control
+var _tip_step = null
+var _tip_go := false
+var _hl: Spotlight
 var _hl_target: Control
+var _hl_whole := false
 var _toast: PanelContainer
 var _toast_label: Label
 var _toast_tw: Tween
@@ -151,6 +174,9 @@ func _exit_tree() -> void:
 		if not p.is_inside_tree():
 			p.free()
 	_panels.clear()
+	if _ticker_job != -1:
+		WorkerThreadPool.wait_for_task_completion(_ticker_job)
+		_ticker_job = -1
 	if floor_view and is_instance_valid(floor_view) and not floor_view.is_inside_tree():
 		floor_view.free()
 	Palette.font = null
@@ -231,6 +257,7 @@ func _process(delta: float) -> void:
 	_update_highlight()
 	if floor_view:
 		floor_view.advance(delta)
+	_ticker_step(delta)
 
 
 func _on_loaded(ok: bool) -> void:
@@ -279,14 +306,20 @@ func _on_loaded(ok: bool) -> void:
 	if not state.get("setupDone", false):
 		_show_setup()
 	else:
-		run_catch_up(Game.now_ms(), true)
+		run_catch_up(Game.now_ms(), true, func(): _close_migrated())
 	redraw(true)
 	if "--shots" in OS.get_cmdline_user_args():
 		_shots()
+	elif "--tutorial-shots" in OS.get_cmdline_user_args():
+		_tutorial_shots()
 	elif "--perf-staff" in OS.get_cmdline_user_args():
 		_perf_staff()
 	elif "--perf" in OS.get_cmdline_user_args():
 		_perf()
+	elif "--shots26" in OS.get_cmdline_user_args():
+		_shots26()
+	elif "--shots-ui" in OS.get_cmdline_user_args():
+		_shots_ui()
 	elif "--shot-later" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(6.0).timeout
 		await RenderingServer.frame_post_draw
@@ -307,6 +340,7 @@ func _shots() -> void:
 		get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
 	await snap.call("00-setup")
 	state.setupDone = true
+	state.shopOpen = true
 	state.lastTick = Game.now_ms()
 	close_overlay()
 	await snap.call("01-shop-new")
@@ -323,10 +357,10 @@ func _shots() -> void:
 	close_overlay()
 	DebugTools.set_money(state, 2000000)
 	DebugTools.unlock_all(state)
-	for i in 4:
+	for i in 9:
 		DebugTools.hire_free(state)
 	for e in state.staff:
-		Game.set_job(state, e, 1, "buy" if e.id % 2 else "price", null)
+		Game.set_job(state, e, 1, "buy" if int(e.id) % 2 else "price", null)
 	DebugTools.add_cards(state, sets, sets[order[0]], 60)
 	Game.price_spares(state, sets, 200, 0.0, 0.0)
 	DebugTools.set_upgrade(state, "fame", 20)
@@ -417,10 +451,219 @@ func _shots() -> void:
 	get_tree().quit()
 
 
+## Every place of the 2.6.0 layout with a busy late-game shop, at the window
+## size given with --resolution (godot --path desktop -- --shots26).
+func _shots26() -> void:
+	var want := OS.get_environment("SHOT_SIZE").split("x")
+	if want.size() == 2:
+		get_window().size = Vector2i(int(want[0]), int(want[1]))
+	var dir := OS.get_environment("SHOTS_DIR")
+	if dir == "":
+		dir = ProjectSettings.globalize_path("user://shots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var snap := func(name: String):
+		await get_tree().create_timer(0.5).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
+	state.setupDone = true
+	state.lastTick = Game.now_ms()
+	close_overlay()
+	redraw(true)
+	await snap.call("a00-new")
+	Tutorial.skip(state)
+	if OS.get_environment("SHOT_DARK") != "":
+		prefs.theme = "dark"
+		apply_theme()
+	if OS.get_environment("SHOT_THEME") != "":
+		prefs.theme = OS.get_environment("SHOT_THEME")
+		apply_theme()
+	state.shopOpen = true
+	DebugTools.set_money(state, 2e6)
+	DebugTools.release_all(state, sets, prefs)
+	DebugTools.unlock_all(state)
+	for i in 14:
+		var e = DebugTools.hire_free(state)
+		if e:
+			Game.set_job(state, e, 1, Game.SKILL_KEYS[i % Game.SKILL_KEYS.size()], order[i % 3])
+	for id in order.slice(0, 4):
+		DebugTools.add_cards(state, sets, sets[id], 80)
+	for id in order.slice(0, 6):
+		Game.buy_boosters(state, sets[id], 20)
+	Game.price_spares(state, sets, 120, 0.0, 0.0)
+	for i in 20:
+		Game.tick(state, sets, 1, Game.now_ms())
+	redraw(true)
+	var n := 1
+	for pl in Strings.PLACES:
+		for t in pl.tabs:
+			switch_tab(t)
+			await snap.call("a%02d-%s" % [n, t])
+			n += 1
+	App.ui.staffSel = [state.staff[0].id, state.staff[2].id]
+	App.ui.staffFilter = "all"
+	switch_tab("staff")
+	await snap.call("b01-staff-sel")
+	App.ui.staffView = "routines"
+	redraw(true)
+	await snap.call("b02-staff-routines")
+	App.ui.staffView = "rules"
+	redraw(true)
+	await snap.call("b03-staff-rules")
+	App.ui.staffView = "team"
+	App.ui.binderQuery = "char"
+	switch_tab("binder")
+	await snap.call("b04-binder-search")
+	App.ui.binderQuery = ""
+	App.ui.roomSel = "acc"
+	switch_tab("storage")
+	await snap.call("b05-room-acc")
+	switch_tab("market")
+	await get_tree().create_timer(1.0).timeout
+	await snap.call("b06-phone-later")
+	show_card(sets[order[0]], sets[order[0]].cards[3])
+	show_card_full(sets[order[0]], sets[order[0]].cards[3])
+	await snap.call("b07-card-full")
+	close_overlay()
+	switch_tab("shop")
+	await snap.call("b08-shop-later")
+	var rt := Routines.create(state, "Long routine")
+	for e in state.staff:
+		Routines.assign(e, rt)
+	RoutineEditor.open(rt)
+	await snap.call("b09-routine")
+	close_overlay()
+	for i in 30:
+		Game._customer_visit(state, sets)
+	switch_tab("showcase")
+	await snap.call("b10-counter")
+	# 2.8.0: Phone search, warehouse rows, bulk in the card view.
+	App.ui.marketQuery = "char"
+	_panel("market").search.text = "char"
+	switch_tab("market")
+	await get_tree().create_timer(1.0).timeout
+	redraw(true)
+	await snap.call("b11-phone-search")
+	App.ui.marketQuery = ""
+	_panel("market").search.text = ""
+	for i in 3:
+		Game.buy_warehouse(state)
+	Game.upgrade_warehouse(state, state.properties.warehouses[1].id)
+	switch_tab("properties")
+	await snap.call("b12-warehouses")
+	var bc: Dictionary = sets[order[0]].cards[40]
+	state.binder[order[0]][bc.id] = 3
+	switch_tab("binder")
+	show_card(sets[order[0]], bc)
+	await snap.call("b13-card-bulk")
+	close_overlay()
+	print("shots: ", dir)
+	get_tree().quit()
+
+
+## Dropdowns, tooltips and the opening at the window's real zoom
+## (godot --path desktop -- --shots-ui), for checking pixel sharpness.
+func _shots_ui() -> void:
+	var dir := OS.get_environment("SHOTS_DIR")
+	if dir == "":
+		dir = ProjectSettings.globalize_path("user://shots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var snap := func(name: String):
+		await get_tree().create_timer(0.6).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
+	get_window().size = Vector2i(1280, 720)
+	state.setupDone = true
+	state.lastTick = Game.now_ms()
+	close_overlay()
+	DebugTools.set_money(state, 2000000)
+	DebugTools.unlock_all(state)
+	DebugTools.hire_free(state)
+	Routines.create(state, "Buy & open")
+	switch_tab("shop")
+	await snap.call("ui-00-shop")
+	var opts := _panel_host.find_children("*", "OptionButton", true, false)
+	if opts.size():
+		opts[0].show_popup()
+		await snap.call("ui-01-dropdown")
+		opts[0].get_popup().hide()
+	Game.buy_boosters(state, sets[order[0]], 3)
+	open_one(sets[order[0]])
+	await snap.call("ui-02-opening")
+	close_overlay()
+	switch_tab("staff")
+	await snap.call("ui-03-staff")
+	print("shots: ", dir)
+	get_tree().quit()
+
+
+## Walks the guided intro step by step with a throwaway save, one PNG per
+## step (godot --path desktop -- --tutorial-shots), for review.
+func _tutorial_shots() -> void:
+	var dir := OS.get_environment("SHOTS_DIR")
+	if dir == "":
+		dir = ProjectSettings.globalize_path("user://shots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var snap := func(name: String):
+		await get_tree().create_timer(0.5).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
+	await snap.call("t00-welcome")
+	state.setupDone = true
+	state.lastTick = Game.now_ms()
+	close_overlay()
+	redraw(true)
+	var n := 1
+	var guard := 0
+	while guard < 60:
+		guard += 1
+		redraw(true)
+		var step = Tutorial.current_step(state)
+		if step == null or not step.get("core", false):
+			break
+		await snap.call("t%02d-%s" % [n, step.id])
+		n += 1
+		if step.get("tab") and step.tab != _active:
+			switch_tab(step.tab)
+			continue
+		if Tutorial.is_info(step):
+			# open and close an overlay first: Next must still work (2.7.1)
+			show_news()
+			close_overlay()
+			_update_tutorial()
+			_tip_next.pressed.emit()
+			if Tutorial.current_step(state) != null and Tutorial.current_step(state).id == step.id:
+				print("TUTORIAL STUCK at ", step.id)
+				_tutorial_next()
+			continue
+		match str(step.done):
+			"boostersBought": act_buy(sets[order[0]], 1)
+			"boostersOpened":
+				open_one(sets[order[0]])
+				await snap.call("t%02d-opening" % n)
+				n += 1
+				close_overlay()
+			"cardsPriced": act_price()
+			"shopOpen": toggle_shop()
+			"customers", "cardsSold":
+				for i in 40:
+					Game.tick(state, sets, 1, Game.now_ms())
+					if Tutorial.check(step.done, state):
+						break
+				await get_tree().create_timer(2.0).timeout
+			_:
+				var d: String = str(step.done)
+				if d.begins_with("visited:"):
+					switch_tab(d.substr(8))
+	await snap.call("t%02d-end" % n)
+	print("tutorial shots: ", dir)
+	get_tree().quit()
+
+
 ## Frame times per tab with a busy shop (godot --path desktop -- --perf), for
 ## tuning. Uses a throwaway save like --shots.
 func _perf() -> void:
 	state.setupDone = true
+	state.shopOpen = true
 	state.lastTick = Game.now_ms()
 	close_overlay()
 	DebugTools.set_money(state, 2e7)
@@ -454,6 +697,7 @@ func _perf() -> void:
 ## times each step and prints the perf log lines.
 func _perf_staff() -> void:
 	state.setupDone = true
+	state.shopOpen = true
 	state.lastTick = Game.now_ms()
 	close_overlay()
 	DebugTools.set_money(state, 2e7)
@@ -516,69 +760,116 @@ func _build_shell() -> void:
 	var hb := U.hbox([], 8)
 	header.add_child(hb)
 	hb.add_child(U.label("IdleCardShop", "Head"))
-	_money = U.label("$0.00", "Strong")
-	_money.tooltip_text = "Cash"
-	_money.mouse_filter = Control.MOUSE_FILTER_PASS
-	hb.add_child(_money)
 	_day = U.label("", "Muted", Strings.TIPS.day)
 	hb.add_child(_day)
+	_open_btn = U.small("Open shop", func(): toggle_shop())
+	U.tag(_open_btn, "shop-toggle")
+	hb.add_child(_open_btn)
 	hb.add_child(U.grow())
-	_awards_btn = U.small("Achievements", func(): show_awards())
-	hb.add_child(_awards_btn)
-	_news_btn = U.small("News", func(): show_news())
+	_news_btn = U.small("News", func(): show_news(), Strings.TIPS.news)
 	U.tag(_news_btn, "news-btn")
 	hb.add_child(_news_btn)
+	_awards_btn = U.small("Achievements", func(): show_awards(), Strings.TIPS.awards)
+	hb.add_child(_awards_btn)
 	_shell.add_child(header)
-	_tab_bar = U.hbox([], 1)
-	var tabs_wrap := MarginContainer.new()
-	tabs_wrap.add_theme_constant_override("margin_left", 4)
-	tabs_wrap.add_theme_constant_override("margin_top", 3)
-	tabs_wrap.add_child(_tab_bar)
-	_shell.add_child(tabs_wrap)
-	for k in Strings.TAB_ORDER:
-		var key: String = k
-		var b := U.btn(Strings.TABS[key], func(): switch_tab(key), "Tab")
-		_tab_btns[key] = b
-		_tab_bar.add_child(b)
+	_header = header
+	U.tag(header, "header")
+	# Desktop 2.6.0 (Bento): one centred column at most 960 px wide, so a wide
+	# window does not spread the numbers, the floor and the work apart.
+	var center := CenterMax.new()
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_shell.add_child(center)
+	var col := U.vbox([], 4)
+	center.add_child(col)
+	col.add_child(U.gap(1))
+	col.add_child(_build_kpis())
+	# The shop floor is the menu: it stays above every place.
+	if floor_view == null:
+		floor_view = ShopFloor.new()
+		floor_view.on_paid = func(v): _sale_feedback(v)
+	elif floor_view.get_parent():
+		floor_view.get_parent().remove_child(floor_view)
+	floor_view.on_place = func(id): _go_place(id)
+	U.tag(floor_view, "floor")
+	var floor_box := PanelContainer.new()
+	floor_box.add_theme_stylebox_override("panel", Palette.box(Palette.c.bg, Palette.c.border, 1, Vector4(0, 0, 0, 0)))
+	floor_box.add_child(floor_view)
+	col.add_child(floor_box)
+	# The place tabs sit on the operations panel they switch (not on the floor).
+	var ops := U.vbox([], 0)
+	ops.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(ops)
+	_place_bar = U.hbox([], 1)
+	U.tag(_place_bar, "places")
+	_place_btns.clear()
+	for pl in Strings.PLACES:
+		var id: String = pl.id
+		var b := U.btn(pl.name, func(): _go_place(id), "Tab", Strings.PLACE_TIPS.get(id, ""))
+		_place_btns[id] = b
+		_place_bar.add_child(b)
+	_help_btn = U.small("?", func(): _show_help(), Strings.TIPS.help)
+	U.tag(_help_btn, "help")
+	var prow := U.hbox([_place_bar, U.grow(), _help_btn], 2)
+	prow.alignment = BoxContainer.ALIGNMENT_END
+	ops.add_child(prow)
 	var body := PanelContainer.new()
 	body.add_theme_stylebox_override("panel", Palette.box(Palette.c.surface, Palette.c.border, 1, Vector4(0, 0, 0, 0)))
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_shell.add_child(body)
+	ops.add_child(body)
+	col.add_child(U.gap(1))
+	var body_v := U.vbox([], 0)
+	body.add_child(body_v)
+	_sub_bar = U.hbox([], 2)
+	_sub_btns.clear()
+	var sub_wrap := MarginContainer.new()
+	for side in ["left", "top", "right"]:
+		sub_wrap.add_theme_constant_override("margin_" + side, 4)
+	sub_wrap.add_child(_sub_bar)
+	body_v.add_child(sub_wrap)
+	for pl in Strings.PLACES:
+		if pl.tabs.size() < 2:
+			continue
+		for t in pl.tabs:
+			var key: String = t
+			var b := U.btn(Strings.TABS[key], func(): switch_tab(key), "Tab", Strings.TAB_TIPS.get(key, ""))
+			_sub_btns[key] = b
+			_sub_bar.add_child(b)
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(_scroll)
+	body_v.add_child(_scroll)
 	_panel_host = MarginContainer.new()
 	_panel_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_panel_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for side in ["left", "right", "top", "bottom"]:
 		_panel_host.add_theme_constant_override("margin_" + side, 5)
 	_scroll.add_child(_panel_host)
-	floor_view = ShopFloor.new()
-	floor_view.on_paid = func(v): _sale_feedback(v)
+	_build_ticker()
 
+	# Tutorial: the spotlight dims everything but the step's target, and the
+	# tip box sits above it, centred, away from the target.
+	_hl = Spotlight.new()
+	_hl.scroll = _scroll
+	_hl.visible = false
+	add_child(_hl)
 	_tip = PanelContainer.new()
 	_tip.theme_type_variation = "Tip"
+	_tip.mouse_filter = Control.MOUSE_FILTER_STOP
+	_tip_title = U.label("", "Head")
 	_tip_text = U.label("")
 	_tip_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tip_text.custom_minimum_size.x = 260
+	_tip_text.custom_minimum_size.x = TIP_W
+	_tip_count = U.label("", "Muted")
 	var skip := U.btn("Skip tutorial", func():
 		confirm_box(Strings.SKIP_TUTORIAL, "Skip", func():
-			Tutorial.skip(state)
-			_bonus_paid()
+			# 2.8.0: the toast only when the bonus is paid now (once per save).
+			if Tutorial.skip(state):
+				_bonus_paid()
 			redraw()), "Link")
-	_tip.add_child(U.hbox([_tip_text, skip], 6))
-	_tip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_tip.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_tip.position.y -= 6
+	_tip_next = U.btn("Next", func(): _tutorial_next(), "Primary", Strings.TIPS.tutorialNext)
+	_tip.add_child(U.vbox([_tip_title, _tip_text, U.hbox([_tip_count, U.grow(), skip, _tip_next], 6)], 4))
 	_tip.visible = false
 	add_child(_tip)
-	_hl = Control.new()
-	_hl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var hl := _hl
-	_hl.draw.connect(func(): _draw_highlight(hl))
-	add_child(_hl)
 	_floaters = Control.new()
 	_floaters.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_floaters.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -615,14 +906,10 @@ func apply_theme() -> void:
 		_toast.queue_free()
 		var overlay_open := _overlay.visible
 		_overlay.queue_free()
-		var keep_floor := floor_view
-		if keep_floor.get_parent():
-			keep_floor.get_parent().remove_child(keep_floor)
+		if floor_view.get_parent():
+			floor_view.get_parent().remove_child(floor_view)
 		_panels.clear()
-		_tab_btns.clear()
 		_build_shell()
-		floor_view.queue_free()
-		floor_view = keep_floor
 		_last_sig = ""
 		if overlay_open and not state.get("setupDone", false):
 			_show_setup()
@@ -693,7 +980,9 @@ func switch_tab(tab: String) -> void:
 	PerfLog.line("tab", 0.0, tab)
 	_active = tab
 	state.flags.visited[tab] = true
+	_switching = true
 	redraw(true)
+	_switching = false
 	scroll_top()
 
 
@@ -705,8 +994,6 @@ func scroll_top() -> void:
 func _panel(tab: String) -> TabPanel:
 	if not _panels.has(tab):
 		var p: TabPanel = TABS[tab].new()
-		if tab == "shop":
-			p.floor_view = floor_view
 		_panels[tab] = p
 	return _panels[tab]
 
@@ -716,19 +1003,14 @@ func _panel(tab: String) -> TabPanel:
 ## rebuild at most every min_render_ms.
 var rebuilds := 0
 var rebuild_ms := 0.0
+var _switching := false
 
 
 func redraw(force := false, idle := false) -> void:
 	if state.is_empty() or _shell == null or App.catching_up:
 		return
 	_update_header()
-	for k in _tab_btns:
-		var vis := tab_visible(k)
-		var b: Button = _tab_btns[k]
-		b.visible = vis
-		b.theme_type_variation = "TabOn" if k == _active else "Tab"
-		var fresh: bool = vis and not state.flags.visited.get(k, false) and k != "settings" and k != "shop"
-		b.text = Strings.TABS[k] + (" ●" if fresh else "")
+	_update_places()
 	var p := _panel(_active)
 	var sg0 := PerfLog.now()
 	var sig := _active + "|" + p.sig()
@@ -737,7 +1019,18 @@ func redraw(force := false, idle := false) -> void:
 		PerfLog.line("sig", sg_ms, _active)
 	var now := Time.get_ticks_msec()
 	var due: bool = not idle or p.min_render_ms == 0 or now - _last_render >= p.min_render_ms
-	if force or (sig != _last_sig and due):
+	# 2.8.0: coming back to a tab whose signature did not change reuses the
+	# controls built last time (switching Back room / Properties lagged).
+	if force and _switching and p.built_sig == sig and p.get_child_count() > 0:
+		if _panel_host.get_child_count() and _panel_host.get_child(0) != p:
+			_panel_host.remove_child(_panel_host.get_child(0))
+		if p.get_parent() == null:
+			_panel_host.add_child(p)
+		p.refresh()
+		_last_sig = sig
+		_last_render = now
+		PerfLog.line("rebuild", 0.0, "%s reused" % _active)
+	elif force or (sig != _last_sig and due):
 		var fo := get_viewport().gui_get_focus_owner()
 		var typing: bool = fo is LineEdit and _panel_host.is_ancestor_of(fo)
 		if not typing or force:
@@ -747,6 +1040,7 @@ func redraw(force := false, idle := false) -> void:
 				_panel_host.add_child(p)
 			var rb0 := Time.get_ticks_usec()
 			p.rebuild()
+			p.built_sig = sig
 			rebuilds += 1
 			rebuild_ms += (Time.get_ticks_usec() - rb0) / 1000.0
 			PerfLog.done("rebuild", _active, rb0, "%d nodes%s  sig %s -> %s" % [PerfLog.count(p), " forced" if force else "", _last_sig.left(80), sig.left(80)])
@@ -782,11 +1076,262 @@ func _loop() -> void:
 		PerfLog.line("idle", rms, "live update %s" % _active)
 
 
+# ---------- Places (desktop 2.5.0) ----------
+
+func _place_of(tab: String) -> Dictionary:
+	for pl in Strings.PLACES:
+		if tab in pl.tabs:
+			return pl
+	return Strings.PLACES[0]
+
+
+func _place_by_id(id: String) -> Dictionary:
+	for pl in Strings.PLACES:
+		if pl.id == id:
+			return pl
+	return {}
+
+
+func _place_tabs(pl: Dictionary) -> Array:
+	return pl.tabs.filter(func(t): return tab_visible(t))
+
+
+## Places bar and floor hotspots: go to a place's last open tab (or its first
+## open one). The news board opens News.
+func _go_place(id: String) -> void:
+	if id == "news":
+		show_news()
+		return
+	var pl := _place_by_id(id)
+	var tabs := _place_tabs(pl)
+	if tabs.is_empty():
+		return
+	var last: String = _place_last.get(id, "")
+	switch_tab(last if last in tabs else tabs[0])
+
+
+## The button the player presses to reach a tab: the place's own tab button
+## when the place is open and has several, else the place button.
+func _tab_btn(tab: String) -> Control:
+	var pl := _place_of(tab)
+	if pl.tabs.size() > 1 and _place_of(_active).id == pl.id:
+		return _sub_btns.get(tab)
+	return _place_btns.get(pl.id)
+
+
+func _go_name(tab: String) -> String:
+	var pl := _place_of(tab)
+	if pl.tabs.size() > 1 and _place_of(_active).id == pl.id:
+		return Strings.TABS[tab]
+	return "the " + pl.name if pl.id in ["counter", "binder", "phone", "backroom", "staffroom", "office"] else pl.name
+
+
+func _update_places() -> void:
+	var here := _place_of(_active)
+	_place_last[here.id] = _active
+	for pl in Strings.PLACES:
+		var b: Button = _place_btns.get(pl.id)
+		if b == null:
+			continue
+		var tabs := _place_tabs(pl)
+		b.visible = tabs.size() > 0
+		b.theme_type_variation = "TabOn" if pl.id == here.id else "Tab"
+		var fresh := false
+		for t in tabs:
+			if t != "settings" and t != "shop" and not state.flags.visited.get(t, false):
+				fresh = true
+		b.text = pl.name + (" ●" if fresh else "")
+	var subs := _place_tabs(here) if here.tabs.size() > 1 else []
+	_sub_bar.get_parent().visible = subs.size() > 1
+	for t in _sub_btns:
+		var b: Button = _sub_btns[t]
+		b.visible = t in subs
+		b.theme_type_variation = "TabOn" if t == _active else "Tab"
+		var fresh: bool = b.visible and not state.flags.visited.get(t, false)
+		b.text = Strings.TABS[t] + (" ●" if fresh else "")
+	if floor_view and floor_view.current != here.id:
+		floor_view.current = here.id
+		floor_view.queue_redraw()
+
+
+func _show_help() -> void:
+	var title: String = Strings.TABS.get(_active, "")
+	var here := _place_of(_active)
+	if here.tabs.size() == 1:
+		title = here.name
+	_modal([U.label(title, "Head"), U.wrap(Strings.HELP.get(_active, ""), "", 240), U.hbox([U.grow(), U.btn("OK", close_overlay, "Primary")])], 260)
+
+
+# ---------- Market ticker (desktop 2.5.0) ----------
+
+func _build_ticker() -> void:
+	_ticker = PanelContainer.new()
+	_ticker.add_theme_stylebox_override("panel", Palette.box(Palette.c.surface, Palette.c.border, 0, Vector4(4, 1, 4, 1), 1))
+	_ticker.mouse_filter = Control.MOUSE_FILTER_STOP
+	_ticker.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_ticker.tooltip_text = Strings.TIPS.ticker
+	_ticker.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			switch_tab("market"))
+	U.tag(_ticker, "ticker")
+	_ticker_clip = Control.new()
+	_ticker_clip.clip_contents = true
+	_ticker_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ticker_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ticker_label = RichTextLabel.new()
+	_ticker_label.bbcode_enabled = true
+	_ticker_label.fit_content = true
+	_ticker_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_ticker_label.scroll_active = false
+	_ticker_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ticker_label.add_theme_color_override("default_color", Palette.c.text)
+	_ticker_clip.add_child(_ticker_label)
+	var head := U.label("Market", "Head")
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := U.hbox([head, _ticker_clip], 6)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ticker.add_child(row)
+	_ticker_clip.custom_minimum_size.y = 11
+	_shell.add_child(_ticker)
+	_ticker_text()
+
+
+## One ticker item (desktop 2.6.0): card, collection and number, then the day's
+## change in value, green with an up arrow or red with a down arrow.
+func _ticker_item(it: Dictionary) -> String:
+	var up: bool = it.d >= 0
+	var col: Color = Palette.c.up if up else Palette.c.down
+	return "%s [color=#%s]%s · %s[/color] [color=#%s]%s %s%s (%s%.1f%%)[/color]" % [it.name, Palette.c.muted.to_html(false), it.set, it.num,
+		col.to_html(false), "▲" if up else "▼", "+" if up else "−", Fmt.money(absf(it.d)), "+" if up else "−", absf(it.p) * 100.0]
+
+
+func _ticker_text() -> void:
+	if _ticker_label == null:
+		return
+	var parts: Array = _ticker_items.map(func(n): return _ticker_item(n))
+	var sep := "   [color=#%s]·[/color]   " % Palette.c.muted.to_html(false)
+	_ticker_label.text = sep.join(parts) if parts.size() else "[color=#%s]Quiet market today[/color]" % Palette.c.muted.to_html(false)
+	_ticker_label.reset_size()
+	_ticker_label.size.x = _ticker_label.get_content_width() + 4
+	_ticker_x = 0.0
+
+
+## The day's biggest moves in card value, every card of every released set,
+## worked out off the main thread once per market day. The ticker shows the
+## market whether or not the player owns the cards (Nicolas, 2026-11-29).
+func _ticker_step(delta: float) -> void:
+	if state.is_empty() or _ticker == null or not state.get("setupDone", false):
+		return
+	if _ticker_job != -1 and WorkerThreadPool.is_task_completed(_ticker_job):
+		WorkerThreadPool.wait_for_task_completion(_ticker_job)
+		_ticker_job = -1
+		_ticker_mutex.lock()
+		_ticker_items = _ticker_res if _ticker_res != null else []
+		_ticker_mutex.unlock()
+		_ticker_text()
+	if _ticker_job == -1 and int(state.day) != _ticker_day:
+		_ticker_day = int(state.day)
+		var ids := App.released().duplicate()
+		var day := _ticker_day
+		var all_sets := sets
+		_ticker_job = WorkerThreadPool.add_task(func():
+			var moves: Array = []
+			for id in ids:
+				var st: Dictionary = all_sets[id]
+				for c in st.cards:
+					var v := Market.market_value(st, c, day)
+					var v0 := Market.market_value(st, c, day - 1)
+					if v0 <= 0:
+						continue
+					var p := v / v0 - 1.0
+					if absf(p) >= 0.005 and v >= 0.25:
+						moves.append({"name": c.name, "set": st.name, "num": str(c.get("number", c.id)), "d": v - v0, "p": p})
+			moves.sort_custom(func(a, b): return absf(a.p) > absf(b.p))
+			_ticker_mutex.lock()
+			_ticker_res = moves.slice(0, 16)
+			_ticker_mutex.unlock(), false, "Ticker moves")
+	var w := _ticker_clip.size.x
+	var lw := _ticker_label.size.x
+	if prefs.get("reduceMotion", false) or lw <= w:
+		_ticker_label.position = Vector2(0, 0)
+		return
+	_ticker_x -= delta * 14.0
+	if _ticker_x < -(lw + 40.0):
+		_ticker_x = w
+	_ticker_label.position = Vector2(roundf(_ticker_x), 0)
+
+
+# ---------- KPI strip (desktop 2.6.0) ----------
+
+var _kpi := {}
+var _kpi_memo := {}
+
+
+func _build_kpis() -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Palette.box(Palette.c.surface, Palette.c.border, 1, Vector4(4, 3, 4, 3)))
+	var h := U.hbox([], 4)
+	p.add_child(h)
+	U.tag(p, "kpis")
+	_kpi.clear()
+	# 2.7.0: label on top, value below, each centred in an equal share.
+	for k in [["cash", "Cash"], ["today", "Today"], ["sealed", "Sealed"], ["spares", "Spares"], ["onsale", "On sale"], ["staff", "Staff"]]:
+		var v := U.label("", "Strong")
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if k[0] == "cash":
+			_money = v
+			_money.tooltip_text = "Cash"
+			_money.mouse_filter = Control.MOUSE_FILTER_PASS
+		_kpi[k[0]] = v
+		var l := U.label(k[1], "Muted", Strings.KPI_TIPS.get(k[0], ""))
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var col := U.vbox([l, v], 1)
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(col)
+	return p
+
+
+func _update_kpis() -> void:
+	if _kpi.is_empty():
+		return
+	var s := state
+	var L: Array = s.get("ledger", [])
+	var tin := 0.0
+	if L.size() and L.back().day == s.day:
+		for k in L.back().in:
+			tin += float(L.back().in[k])
+	var sealed := 0.0
+	for id in s.stock:
+		sealed += float(s.stock[id])
+	var key := "%s|%s|%s|%s|%s" % [s.get("_binderVer", 0), s.stats.cardsListed, s.showcase.size(), s.day, App.ui.get("priceKeep", "1")]
+	if _kpi_memo.get("k") != key:
+		_kpi_memo.k = key
+		var n := 0.0
+		var keep := float(App.ui.get("priceKeep", "1"))
+		for sid in s.binder:
+			var cards: Dictionary = s.binder[sid]
+			for cid in cards:
+				if cards[cid] > keep:
+					n += cards[cid] - keep
+		_kpi_memo.spares = n
+	var vals := {"today": "+" + Fmt.money(tin), "sealed": Fmt.num(sealed), "spares": Fmt.num(_kpi_memo.spares),
+		"onsale": "%s / %s" % [Fmt.num(s.showcase.size()), Fmt.num(Game.showcase_capacity(s))], "staff": Fmt.num(s.staff.size())}
+	for k in vals:
+		if _kpi[k].text != vals[k]:
+			_kpi[k].text = vals[k]
+
+
 # ---------- Header ----------
 
 func _update_header() -> void:
 	_set_money(state.money)
-	var t := (Market.day_label(state.day, state.firstDay) if state.get("day") != null else "") + " · next " + Fmt.clock(Market.ms_until_next_day(Game.now_ms()))
+	_update_kpis()
+	var open := Game.is_open(state)
+	var t := (Market.day_label(state.day, state.firstDay) if state.get("day") != null else "") + (" · next " + Fmt.clock(Market.ms_until_next_day(Game.game_now(state, Game.now_ms()))) if open else " · closed")
+	_open_btn.text = "Close shop" if open else "Open shop"
+	_open_btn.theme_type_variation = "Small" if open else "Primary"
+	_open_btn.tooltip_text = Strings.TIPS.closeShop if open else Strings.TIPS.openShop
 	if _day.text != t:
 		_day.text = t
 	_awards_btn.text = "Achievements %d/%d" % [state.achievements.size(), Achievements.list(sets).size()]
@@ -822,7 +1367,12 @@ func _float_money(v: float) -> void:
 	if prefs.reduceMotion or v <= 0 or _money == null:
 		return
 	var l := U.label("+" + Fmt.money(v), "Up")
-	l.position = _money.global_position + Vector2(_money.size.x + 4, 0)
+	# 2.8.1: right after the Today value (it sat between Cash and Today).
+	var at: Label = _kpi.get("today", _money)
+	var f := at.get_theme_font("font")
+	var w := f.get_string_size(at.text, HORIZONTAL_ALIGNMENT_LEFT, -1, at.get_theme_font_size("font_size")).x
+	var x := at.global_position.x + (at.size.x + w) / 2.0 if at.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER else at.global_position.x + w
+	l.position = Vector2(x + 4, at.global_position.y)
 	_floaters.add_child(l)
 	var tw := create_tween().set_parallel()
 	tw.tween_property(l, "position:y", l.position.y + 10, 1.4)
@@ -862,47 +1412,113 @@ func _update_tutorial() -> void:
 func _update_tutorial_body() -> void:
 	var paid: bool = state.tutorial.get("bonus", false)
 	var step = Tutorial.current_step(state)
+	state["_guided"] = Tutorial.guided(state)
 	if not paid and state.tutorial.get("bonus", false):
 		_bonus_paid()
 	if step == null or _overlay.visible:
 		_tip.visible = false
+		_hl.visible = false
 		_hl_target = null
-		_hl.queue_redraw()
+		_tip_step = null
+		# 2.7.1: forget the shown step too, so it is set up again (with its
+		# Next button wired to it) when the overlay closes.
+		_tip_id = ""
 		return
-	if _tip_id != step.id:
-		_tip_id = step.id
-		_tip_text.text = step.text
+	var go_tab := ""
+	if step.get("tab") and step.tab != _active and tab_visible(step.tab):
+		go_tab = step.tab
+	var key: String = step.id + "|" + go_tab
+	if _tip_id != key:
+		_tip_id = key
+		_tip_step = step
+		_tip_go = go_tab != ""
+		if go_tab != "":
+			_tip_title.text = step.get("title", Strings.TABS[go_tab])
+			_tip_text.text = Strings.TUTORIAL_GO % _go_name(go_tab)
+		else:
+			_tip_title.text = step.get("title", "")
+			_tip_text.text = step.text
+		_tip_title.visible = _tip_title.text != ""
+		_tip_next.visible = go_tab == "" and Tutorial.is_info(step)
+		_tip_count.text = _core_count(step)
 		_tip.reset_size()
-		_tip.position = Vector2((size.x - _tip.size.x) / 2, size.y - _tip.size.y - 6)
+		_hl_target = null
+		var t := _tut_target(step, go_tab)
+		if t and _scroll.is_ancestor_of(t):
+			_scroll.ensure_control_visible(t)
 	_tip.visible = true
-	var target: Control = null
-	var sel: String = step.get("target", "")
-	var tab_sel := RegEx.create_from_string("^\\[data-tab='(\\w+)'\\]$").search(sel)
-	if step.get("tab") and step.tab != _active:
-		target = _tab_btns.get(step.tab)
-	elif tab_sel:
-		target = _tab_btns.get(tab_sel.get_string(1))
-	elif TUT_TARGETS.has(step.id):
-		var t = U.tags.get(TUT_TARGETS[step.id])
-		target = t if is_instance_valid(t) and t.is_visible_in_tree() else null
+	var target := _tut_target(step, go_tab)
 	_hl_target = target
-	_hl.queue_redraw()
+	_hl_whole = target == null and (go_tab == "" and Tutorial.is_info(step))
+	_update_highlight()
 
 
+## Step count of the guided intro, "3 / 22".
+func _core_count(step: Dictionary) -> String:
+	if not step.get("core", false):
+		return ""
+	var core: Array = Tutorial.data.steps.filter(func(st): return st.get("core", false))
+	return "%d / %d" % [core.find(step) + 1, core.size()]
+
+
+## The control a step points at: "tab:<tab>", a U.tag name, or the tab button
+## when the player has to go to another tab first.
+func _tut_target(step: Dictionary, go_tab: String) -> Control:
+	if go_tab != "":
+		return _tab_btn(go_tab)
+	var sel: String = str(step.get("target", "")) if step.get("target") != null else ""
+	if sel == "":
+		return null
+	if sel.begins_with("tab:"):
+		return _tab_btn(sel.substr(4))
+	var t = U.tags.get(sel)
+	return t if t is Control and is_instance_valid(t) and t.is_visible_in_tree() else null
+
+
+func _tutorial_next() -> void:
+	if _tip_step != null:
+		Tutorial.ack(state, _tip_step.id)
+		_tip_id = ""
+		save_game(true)
+		redraw()
+
+
+## Every frame: follow the target (layouts move), place the tip away from it.
 func _update_highlight() -> void:
-	if _hl_target and not prefs.reduceMotion:
-		_hl.queue_redraw()
-
-
-func _draw_highlight(hl: Control) -> void:
-	if hl != _hl:
+	if _hl == null or not _tip.visible:
 		return
-	if _hl_target == null or not is_instance_valid(_hl_target) or not _hl_target.is_visible_in_tree():
-		return
-	var r := _hl_target.get_global_rect().grow(2)
-	var a := 1.0 if prefs.reduceMotion else 0.55 + 0.45 * sin(Time.get_ticks_msec() / 220.0)
-	_hl.draw_rect(r, Color(Palette.c.accent, a), false, 1)
-	_hl.draw_rect(r.grow(1), Color(Palette.c.accent, a * 0.4), false, 1)
+	var t := _hl_target
+	var info: bool = _tip_next.visible
+	if t != null and is_instance_valid(t) and t.is_visible_in_tree():
+		_hl.pulse = not prefs.reduceMotion
+		# Info steps, tab changes and the guided intro hold the player to the
+		# step; later action steps (tours) only dim, so nothing can lock up.
+		var hold: bool = info or _tip_step == null or _tip_step.get("core", false) or _tip_go
+		var r := t.get_global_rect()
+		# A target inside the scrolling panel is cut to the visible part, so
+		# the spotlight stays right while the player scrolls (2.7.1).
+		if _scroll.is_ancestor_of(t):
+			r = r.intersection(_scroll.get_global_rect())
+		_hl.show_hole(r, hold)
+	elif _hl_whole:
+		_hl.pulse = false
+		_hl.show_hole(Rect2(), true)
+	else:
+		# Target not on screen: no spotlight, nothing blocked.
+		_hl.visible = false
+	_tip.reset_size()
+	var w := _tip.size.x
+	var h := _tip.size.y
+	var y := (size.y - h) / 2.0
+	if _hl.visible and _hl.has_hole:
+		var r := _hl.hole
+		if r.get_center().y > size.y / 2.0:
+			y = maxf(4.0, r.position.y - h - 10.0)
+		else:
+			y = minf(size.y - h - 4.0, r.end.y + 10.0)
+	_tip.position = Vector2(roundf((size.x - w) / 2.0), roundf(y))
+	if not info and not _hl.visible:
+		_tip.position.y = size.y - h - 6
 
 
 func _bonus_paid() -> void:
@@ -1000,7 +1616,9 @@ func _import_path(path: String) -> void:
 	_clear_release_all()
 	Game.prepare(next, sets)
 	_set_state(next)
-	run_catch_up(Game.now_ms(), true, func(): if not _overlay.visible: message("Save imported."))
+	run_catch_up(Game.now_ms(), true, func():
+		_close_migrated()
+		if not _overlay.visible: message("Save imported."))
 
 
 func _set_state(s: Dictionary) -> void:
@@ -1011,9 +1629,8 @@ func _set_state(s: Dictionary) -> void:
 	_panels.clear()
 	for c in _panel_host.get_children():
 		_panel_host.remove_child(c)
-	if floor_view.get_parent():
-		floor_view.get_parent().remove_child(floor_view)
 	floor_view.people.clear()
+	_ticker_day = -999999
 
 
 func _clear_release_all() -> void:
@@ -1030,6 +1647,7 @@ func ask_reset() -> void:
 		var s := Game.new_state(sets, order, Game.now_ms())
 		Game.prepare(s, sets)
 		_set_state(s)
+		_active = "shop"
 		_show_setup())
 
 
@@ -1041,6 +1659,12 @@ func run_catch_up(now: int, show_overlay: bool, after: Callable = Callable()) ->
 	# Time the game was closed (or asleep) holds back releases; a debug skip does not.
 	var offline := not _debug_skip
 	_debug_skip = false
+	if not Game.is_open(state):
+		# A closed shop waits: nothing to simulate.
+		Game.pass_closed(state, now)
+		if after.is_valid():
+			after.call()
+		return
 	var seconds: float = (now - state.lastTick) / 1000.0
 	if seconds < 1:
 		state.lastTick = now
@@ -1195,9 +1819,9 @@ func message(text: String) -> void:
 
 
 func _show_setup() -> void:
-	var title := U.label("IdleCardShop", "Head")
+	var title := U.label(Strings.WELCOME_TITLE, "Head")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_modal([title, U.gap(6), U.hbox([U.grow(), U.btn("Open the shop", func():
+	_modal([title, U.gap(4), U.wrap(Strings.WELCOME, "", 260), U.gap(6), U.hbox([U.grow(), U.btn("Start", func():
 		state.setupDone = true
 		var now := Game.now_ms()
 		state.lastTick = now
@@ -1205,7 +1829,7 @@ func _show_setup() -> void:
 		Game.tick(state, sets, 0, now)
 		close_overlay()
 		save_game()
-		redraw(true), "Primary"), U.grow()])], 180)
+		redraw(true), "Primary"), U.grow()])], 280)
 
 
 # ---------- News and awards ----------
@@ -1229,7 +1853,7 @@ func _release_note(title: String):
 	return null
 
 
-func show_news() -> void:
+func show_news(open_tab := "") -> void:
 	_news_more = {"game": false, "updates": false}
 	var seen := {}
 	for id in state.newsSeen:
@@ -1240,6 +1864,8 @@ func show_news() -> void:
 		if not seen.has(n.id):
 			upd += 1
 	_news_tab = "updates" if Game.unread_notices(state) == 0 and upd > 0 else "game"
+	if open_tab in ["game", "updates"]:
+		_news_tab = open_tab
 	Game.mark_notices_read(state)
 	for n in _visible_notes():
 		if not state.newsSeen.has(n.id):
@@ -1345,11 +1971,24 @@ func _show_card_body(st: Dictionary, c: Dictionary) -> void:
 		U.kv("In binder", U.label(str(have)))])
 	info.custom_minimum_size.x = 160
 	var btns := U.hbox()
+	var bulk := U.hbox()
 	if can_list:
 		if Game.free_slots(state) > 0:
 			btns.add_child(U.btn("List", func(): show_list_form(st, c), "Primary", Strings.TIPS.list))
 		else:
 			btns.add_child(U.label("showcase full", "Muted"))
+	if have > 0:
+		# 2.8.0: sell this card to the bulk buyer for a fraction of market.
+		var each := now * Game.BULK_RATE
+		bulk.add_child(U.btn("Bulk " + Fmt.money(each), func():
+			if Game.bulk_card(state, st, c, 1) > 0:
+				sfx("coin")
+				show_card(st, c), "", Strings.TIPS.bulkCard))
+		if have > 1:
+			bulk.add_child(U.btn("Bulk all", func():
+				if Game.bulk_card(state, st, c, have) > 0:
+					sfx("coin")
+					show_card(st, c), "", Strings.TIPS.bulkCardAll))
 	if Game.set_unlocked(state, st):
 		var b := U.btn("Buy " + Fmt.money(cost), func():
 			if Game.buy_single(state, sets, st, c):
@@ -1362,9 +2001,41 @@ func _show_card_body(st: Dictionary, c: Dictionary) -> void:
 	btns.add_child(U.grow())
 	btns.add_child(U.btn("Done", close_overlay))
 	info.add_child(U.gap(4))
+	if bulk.get_child_count():
+		info.add_child(bulk)
 	info.add_child(btns)
 	var cv := CardTilt.new().setup(st, c)
+	cv.tooltip_text = "Full size"
+	cv.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	cv.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			show_card_full(st, c))
+	U.tag(cv, "card-big")
 	_modal([U.hbox([cv, info], 8)])
+
+
+## The card alone, as big as the window allows, with tilt and foil (2.6.0).
+## A click anywhere goes back to the card detail.
+func show_card_full(st: Dictionary, c: Dictionary) -> void:
+	_clear_overlay()
+	var dim := ColorRect.new()
+	dim.color = Color(0.06, 0.05, 0.03, 0.85)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_overlay.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.add_child(center)
+	var zoom := maxf(1.0, floorf((size.y - 16.0) / CardView.SIZES.lg.y * 10.0) / 10.0)
+	center.add_child(CardTilt.new().setup(st, c, zoom))
+	dim.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			show_card(st, c))
+	center.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			show_card(st, c))
+	center.mouse_filter = Control.MOUSE_FILTER_PASS
+	_overlay.visible = true
 
 
 func _lf_reset(st: Dictionary, c: Dictionary) -> void:
@@ -1390,9 +2061,11 @@ func _show_list_form_body(st: Dictionary, c: Dictionary) -> void:
 	var mx := _lf_max(st, c)
 	_lf.n = maxi(1, mini(_lf.n, maxi(mx, 1)))
 	var qty := LineEdit.new()
+	qty.keep_editing_on_text_submit = true # 2.8.0: Enter keeps typing
 	qty.text = str(_lf.n)
 	qty.custom_minimum_size.x = 36
 	var price := LineEdit.new()
+	price.keep_editing_on_text_submit = true # 2.8.0: Enter keeps typing
 	price.text = "%.2f" % _lf.price
 	price.custom_minimum_size.x = 50
 	var off := U.label("", "Muted", Strings.TIPS.customers)
@@ -1418,7 +2091,7 @@ func _show_list_form_body(st: Dictionary, c: Dictionary) -> void:
 		upd.call()
 	var info := U.vbox([U.label(c.name, "Head"), U.kv("Market", U.label(Fmt.money(now))), U.kv("In binder", U.label(str(have))),
 		U.hbox([U.label("Quantity", "Muted"), U.grow(), U.small("−", func(): set_n.call(_lf.n - 1)), qty,
-			U.small("+", func(): set_n.call(_lf.n + 1)), U.small("Max", func(): set_n.call(mx))]),
+			U.small("+", func(): set_n.call(_lf.n + 1)), U.small("Max", func(): set_n.call(mx), Strings.TIPS.listMax)]),
 		U.hbox([U.label("Price", "Muted"), U.grow(), off, price, U.small("Market", func():
 			_lf.price = Game.tag_price(now, 0)
 			price.text = "%.2f" % _lf.price
@@ -1464,6 +2137,11 @@ func _open_one_body(st: Dictionary) -> void:
 		return
 	_clear_overlay()
 	_overlay.visible = true
+	if prefs.get("skipOpening", false):
+		sfx("tear")
+		_opening_summary(st, res)
+		_update_tutorial()
+		return
 	var op := Opening.new().setup(st, res)
 	op.finished.connect(func(): _opening_summary(st, res))
 	_overlay.add_child(op)
@@ -1587,12 +2265,38 @@ func ask_fire(e: Dictionary) -> void:
 		redraw(true))
 
 
+## Saves from before v9 start closed, once their time away is simulated.
+func _close_migrated() -> void:
+	if SaveData.closed_on_load:
+		SaveData.closed_on_load = false
+		Game.set_open(state, false)
+		save_game()
+		redraw(true)
+
+
+func toggle_shop() -> void:
+	if App.catching_up:
+		return
+	var now := Game.now_ms()
+	# Settle the time so far under the current state before switching.
+	if Game.is_open(state):
+		var dt: float = (now - state.lastTick) / 1000.0
+		if dt > 0 and dt <= LIVE_MAX_DT:
+			Game.tick(state, sets, dt, now)
+	else:
+		Game.pass_closed(state, now)
+	Game.set_open(state, not Game.is_open(state))
+	save_game()
+	redraw(true)
+
+
 func debug_skip(days: int) -> void:
 	if App.catching_up:
 		return
-	var ms := DebugTools.ms_to_next_set(state, sets, Game.now_ms()) if days < 0 else days * Market.DAY_MS
+	var ms := DebugTools.ms_to_next_set(state, sets, Game.game_now(state, Game.now_ms())) if days < 0 else days * Market.DAY_MS
 	if ms <= 0:
 		return
+	Game.set_open(state, true)
 	Game.clock_offset += ms
 	prefs_changed()
 	_debug_skip = true

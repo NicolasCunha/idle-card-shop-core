@@ -202,6 +202,7 @@ static func option(items: Array, selected, cb: Callable, tip := "") -> OptionBut
 
 static func edit(text: String, cb: Callable, width := 40, placeholder := "") -> LineEdit:
 	var e := LineEdit.new()
+	e.keep_editing_on_text_submit = true # 2.8.0: Enter keeps typing
 	e.text = text
 	e.custom_minimum_size.x = width
 	e.placeholder_text = placeholder
@@ -262,3 +263,42 @@ static func feeling_tag(f: String, tip := "") -> Label:
 
 static func signed(x: float, text: String) -> Label:
 	return label(text, "Up" if x >= 0 else "Down")
+
+
+## Segmented choice (2.6.0): small buttons, the selected one lit. items:
+## [[value, text], ...]; cb gets the value.
+static func seg(items: Array, selected, cb: Callable, tip := "") -> HBoxContainer:
+	var h := hbox([], 1)
+	for it in items:
+		var v = it[0]
+		var b := small(str(it[1]), func(): cb.call(v), tip if it.size() < 3 else str(it[2]))
+		b.toggle_mode = false
+		if str(v) == str(selected):
+			b.theme_type_variation = "SmallOn"
+		h.add_child(b)
+	return h
+
+
+## One row of a list + detail picker: text on the left, a muted count on the
+## right, lit when selected.
+static func pick(text: String, count: String, on: bool, cb: Callable) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.theme_type_variation = "PickOn" if on else "Pick"
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.clip_text = true
+	b.text = text
+	if count != "":
+		var c := label(count, "Muted")
+		c.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+		c.offset_left = -40
+		c.offset_right = -3
+		c.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(c)
+	b.pressed.connect(func():
+		if on_click.is_valid():
+			on_click.call()
+		cb.call())
+	return b

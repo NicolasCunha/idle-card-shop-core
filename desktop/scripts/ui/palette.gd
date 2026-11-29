@@ -1,5 +1,5 @@
 class_name Palette
-## The 11 colour themes of the web game (css/style.css) and the Godot Theme
+## The colour themes of the web game (css/style.css) and the Godot Theme
 ## built from them: flat pixel boxes, 1 px borders, the hand-drawn pixel font.
 
 const THEMES := {
@@ -11,7 +11,11 @@ const THEMES := {
 	"sepia": ["#ede3cf", "#f7f0e1", "#e3d5bb", "#3f3222", "#7d6a51", "#d6c4a4", "#8c6a3a", "#e8d6b4", "#fffaf0", "#56804a", "#a8523f"],
 	"mint": ["#e2f1ea", "#f4fbf7", "#d2e8dd", "#23443a", "#5c8275", "#bfdccf", "#2f9273", "#cdeee0", "#f3fffa", "#2f8a4f", "#b3544a"],
 	"forest": ["#18221b", "#202d24", "#29382d", "#e2eedf", "#9cb39f", "#34473a", "#8fbf6a", "#34502f", "#14200f", "#9fd38f", "#e8957f"],
-	"midnight": ["#141826", "#1c2233", "#252c40", "#e3e7f3", "#9aa3bd", "#323a52", "#7f9cf0", "#2d3a66", "#0f1526", "#8cc9a0", "#ee9a8c"],
+	# 2.9.0: Midnight, Violet, Holo and Sage match the download page's themes.
+	"midnight": ["#0e1120", "#171b2e", "#20263d", "#eef0fb", "#9aa3c7", "#2a3050", "#f5c451", "#3a3420", "#1a1405", "#8cc9a0", "#ee9a8c"],
+	"violet": ["#f4f3ef", "#ffffff", "#ecebe5", "#1c1b22", "#6b6878", "#dedbd2", "#6d5dfc", "#e6e2ff", "#ffffff", "#3f8a5a", "#b3544a"],
+	"holo": ["#0b0b10", "#15151d", "#1d1d28", "#f2f1f7", "#a19fb3", "#2a2a38", "#5eead4", "#1c3a3a", "#0b0b10", "#8cd9a0", "#f0979a"],
+	"sage": ["#0f1a17", "#16241f", "#1d2e27", "#ecf4ee", "#9db5a7", "#25392f", "#7ee0b5", "#1f3d31", "#0b1712", "#9fd38f", "#e8957f"],
 	"ember": ["#211614", "#2c1d1a", "#382622", "#f3e2d9", "#bd9a8c", "#4a332d", "#e8814f", "#5a3022", "#26130b", "#9bcf8a", "#f0978a"],
 }
 const KEYS := ["bg", "surface", "surface2", "text", "muted", "border", "accent", "accent_soft", "accent_text", "up", "down"]
@@ -83,6 +87,50 @@ static func pixel_font() -> FontFile:
 	return f
 
 
+## Star icons for the Binder collection picker (2.7.1): a 9x9 pixel star,
+## filled yellow with a dark rim for a master set, the rim alone in yellow for
+## a base set.
+const STAR_MASK := [
+	"....#....",
+	"...###...",
+	"...###...",
+	"#########",
+	".#######.",
+	"..#####..",
+	"..#####..",
+	".###.###.",
+	".##...##.",
+]
+static var _stars := {}
+
+
+static func star_icon(filled: bool) -> ImageTexture:
+	if _stars.has(filled):
+		return _stars[filled]
+	var img := Image.create_empty(9, 9, false, Image.FORMAT_RGBA8)
+	var on := func(x: int, y: int) -> bool:
+		return x >= 0 and y >= 0 and x < 9 and y < 9 and STAR_MASK[y][x] == "#"
+	var gold := Color("#f0c040")
+	var rim := Color("#a87418")
+	for y in 9:
+		for x in 9:
+			if not on.call(x, y):
+				continue
+			var edge: bool = not (on.call(x - 1, y) and on.call(x + 1, y) and on.call(x, y - 1) and on.call(x, y + 1))
+			if filled:
+				img.set_pixel(x, y, rim if edge else gold)
+			elif edge:
+				img.set_pixel(x, y, gold)
+	_stars[filled] = ImageTexture.create_from_image(img)
+	return _stars[filled]
+
+
+## A transparent icon: holds the place of an unticked mark (a
+## PlaceholderTexture2D draws a magenta pixel).
+static func blank(w: int, h: int) -> ImageTexture:
+	return ImageTexture.create_from_image(Image.create_empty(w, h, false, Image.FORMAT_RGBA8))
+
+
 static func box(bg: Color, border: Color, bw := 1, pad := Vector4(3, 2, 3, 2), bottom := -1) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
@@ -105,10 +153,14 @@ static func empty(pad := 0) -> StyleBoxEmpty:
 
 
 static func _button(t: Theme, type: String, bg: Color, fg: Color, hover: Color, edge: Color, pad: Vector4) -> void:
+	# 2.7.0: the pixel font's 2 px of descent sit under the caps, so one pixel
+	# moves from the bottom pad to the top and the text looks centred.
+	if pad.w >= 1:
+		pad = Vector4(pad.x, pad.y + 1, pad.z, pad.w - 1)
 	t.set_stylebox("normal", type, box(bg, edge, 1, pad, 2))
 	t.set_stylebox("hover", type, box(hover, edge, 1, pad, 2))
-	t.set_stylebox("pressed", type, box(hover.darkened(0.06), edge, 1, Vector4(pad.x, pad.y + 1, pad.z, pad.w - 1), 1))
-	t.set_stylebox("hover_pressed", type, box(hover.darkened(0.06), edge, 1, Vector4(pad.x, pad.y + 1, pad.z, pad.w - 1), 1))
+	t.set_stylebox("pressed", type, box(hover.darkened(0.06), edge, 1, Vector4(pad.x, pad.y + (1 if pad.w >= 1 else 0), pad.z, maxf(0, pad.w - 1)), 1))
+	t.set_stylebox("hover_pressed", type, box(hover.darkened(0.06), edge, 1, Vector4(pad.x, pad.y + (1 if pad.w >= 1 else 0), pad.z, maxf(0, pad.w - 1)), 1))
 	t.set_stylebox("disabled", type, box(c.surface, c.border, 1, pad, 1))
 	var focus := box(Color(0, 0, 0, 0), c.accent, 1, pad)
 	focus.draw_center = false
@@ -136,7 +188,15 @@ static func build_theme() -> Theme:
 	t.set_type_variation("Danger", "Button")
 	_button(t, "Danger", c.danger, c.accent_text if not dark else c.bg, c.danger.lightened(0.1), c.danger.darkened(0.3), pad)
 	t.set_type_variation("Small", "Button")
-	_button(t, "Small", c.surface2, c.text, c.accent_soft, edge, Vector4(3, 1, 3, 1))
+	_button(t, "Small", c.surface2, c.text, c.accent_soft, edge, Vector4(3, 1, 3, 2))
+	# 2.6.0: lit segment, and list + detail rows.
+	t.set_type_variation("SmallOn", "Button")
+	_button(t, "SmallOn", c.accent_soft, c.text, c.accent_soft, c.accent, Vector4(3, 1, 3, 2))
+	t.set_type_variation("Pick", "Button")
+	_button(t, "Pick", c.surface, c.text, c.surface2, c.surface, Vector4(3, 1, 3, 2))
+	t.set_stylebox("normal", "Pick", box(c.surface, c.surface, 0, Vector4(3, 2, 3, 1)))
+	t.set_type_variation("PickOn", "Button")
+	_button(t, "PickOn", c.accent_soft, c.text, c.accent_soft, c.accent, Vector4(3, 1, 3, 2))
 	t.set_type_variation("Link", "Button")
 	for k in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		t.set_stylebox(k, "Link", empty(1))
@@ -146,13 +206,13 @@ static func build_theme() -> Theme:
 	t.set_color("font_disabled_color", "Link", c.muted)
 	# Tabs: flat until active.
 	t.set_type_variation("Tab", "Button")
-	_button(t, "Tab", c.bg, c.muted, c.surface2, c.bg, Vector4(4, 2, 4, 2))
-	t.set_stylebox("normal", "Tab", box(c.bg, c.bg, 0, Vector4(4, 2, 4, 3)))
+	_button(t, "Tab", c.bg, c.muted, c.surface2, c.bg, Vector4(4, 3, 4, 2))
+	t.set_stylebox("normal", "Tab", box(c.bg, c.bg, 0, Vector4(4, 4, 4, 1)))
 	t.set_color("font_color", "Tab", c.muted)
 	t.set_color("font_hover_color", "Tab", c.text)
 	t.set_type_variation("TabOn", "Button")
-	_button(t, "TabOn", c.surface, c.text, c.surface, c.border, Vector4(4, 2, 4, 2))
-	var on := box(c.surface, c.border, 1, Vector4(4, 2, 4, 3), 0)
+	_button(t, "TabOn", c.surface, c.text, c.surface, c.border, Vector4(4, 3, 4, 2))
+	var on := box(c.surface, c.border, 1, Vector4(4, 4, 4, 1), 0)
 	t.set_stylebox("normal", "TabOn", on)
 	t.set_stylebox("hover", "TabOn", on)
 
@@ -170,6 +230,9 @@ static func build_theme() -> Theme:
 	t.set_color("font_color", "Strong", c.text)
 	t.set_color("font_outline_color", "Strong", c.text)
 	t.set_constant("outline_size", "Strong", 0)
+	t.set_type_variation("Big", "Label")
+	t.set_color("font_color", "Big", c.text)
+	t.set_font_size("font_size", "Big", 18)
 
 	t.set_stylebox("panel", "PanelContainer", box(c.surface, c.border, 1, Vector4(5, 4, 5, 4)))
 	t.set_type_variation("Flat", "PanelContainer")
@@ -207,9 +270,9 @@ static func build_theme() -> Theme:
 	t.set_color("font_hover_color", "PopupMenu", c.text)
 	t.set_color("font_disabled_color", "PopupMenu", c.muted)
 	t.set_icon("radio_checked", "PopupMenu", icon("dot"))
-	t.set_icon("radio_unchecked", "PopupMenu", PlaceholderTexture2D.new())
+	t.set_icon("radio_unchecked", "PopupMenu", blank(5, 5))
 	t.set_icon("checked", "PopupMenu", icon("check"))
-	t.set_icon("unchecked", "PopupMenu", PlaceholderTexture2D.new())
+	t.set_icon("unchecked", "PopupMenu", blank(7, 6))
 	t.set_constant("v_separation", "PopupMenu", 2)
 	t.set_constant("h_separation", "PopupMenu", 3)
 	t.set_constant("item_start_padding", "PopupMenu", 2)
