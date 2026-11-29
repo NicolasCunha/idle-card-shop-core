@@ -541,4 +541,15 @@ func _test_collection_packs() -> void:
 	ok(data.order.size() == before.order.size() + 1, "no duplicate collection")
 	var st := Game.new_state(data.sets, data.order, 1795800001000)
 	ok(st is Dictionary, "a new game starts with packs installed")
+	# The state file orders packs (release order) and survives a round trip.
+	_write_pack(ProjectSettings.globalize_path(dir + "aa-test.zip"), "aa-test", 2)
+	var cs := CollectionPacks.load_state()
+	ok(cs.sources == CollectionPacks.DEFAULT_SOURCES and cs.installed.is_empty(), "collections state defaults")
+	cs.installed = {"zz-test": {"file": "zz-test.zip", "rank": 1}, "aa-test": {"file": "aa-test.zip", "rank": 2}}
+	ok(CollectionPacks.save_state(cs), "collections state saves")
+	var ids := CollectionPacks.mount_installed().map(func(p): return String(p).get_file().get_basename())
+	ok(ids.find("zz-test") >= 0 and ids.find("zz-test") < ids.find("aa-test"), "packs load in rank order", str(ids))
+	var pk := CollectionPicker.new()
+	ok(pk is VBoxContainer, "collections screen script loads")
+	pk.free()
 	CollectionPacks.dir_override = ""

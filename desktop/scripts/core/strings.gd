@@ -166,6 +166,8 @@ const TIPS := {
 	"export": "Write the save to a file you can keep or move.",
 	"import": "Load a save file. Replaces this game.",
 	"saveFolder": "Folder with the save, its backups and settings.",
+	"collections": "Pick the card collections to download. Removing one deletes its cards from your save.",
+	"addSource": "A GitHub repo whose latest release has a catalog.json, like NicolasCunha/idle-card-shop-pokemon-cdn.",
 	"reset": "Start a new shop. This game is lost.",
 	"quit": "Save and close the game.",
 	"accessory": "Bought at cost into storage, to sell on the shelf.",

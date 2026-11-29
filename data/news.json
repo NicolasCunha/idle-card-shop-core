@@ -1,6 +1,13 @@
 {
   "items": [
     {
+      "id": "2026-11-29-collections",
+      "date": "2026-11-29",
+      "version": "3.0.0",
+      "title": "Pick your collections",
+      "text": "Card collections are downloads now. Add or remove them in Settings, Collections. Removing one deletes its cards from your save."
+    },
+    {
       "id": "2026-11-29-counter",
       "date": "2026-11-29",
       "version": "2.7.0",
