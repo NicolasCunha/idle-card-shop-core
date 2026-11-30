@@ -273,11 +273,11 @@ func build() -> void:
 	U.inner(lbox).add_child(list)
 	for id in rel:
 		var sid: String = id
-		list.add_child(U.pick("%02d %s" % [App.order.find(sid) + 1, App.sets[sid].name], "", sel == sid, func():
+		list.add_child(U.set_badge(U.pick("%02d %s" % [App.order.find(sid) + 1, App.sets[sid].name], "", sel == sid, func():
 			App.ui.phoneSel = sid
 			App.ui.marketPage = 0
 			App.ui.phoneRarity = ""
-			App.main.redraw(true)))
+			App.main.redraw(true)), App.sets[sid]))
 	var det := U.vbox([], 3)
 	det.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	md.add_child(det)
@@ -286,7 +286,7 @@ func build() -> void:
 	if sel == "":
 		return
 	var st: Dictionary = App.sets[sel]
-	det.add_child(U.label(st.name, "Head"))
+	det.add_child(U.hbox([U.game_badge(st), U.label(st.name, "Head")], 3))
 	det.add_child(U.hbox([_boosters_box(st), _box_box(st)], 4))
 
 	# Card prices of the chosen collection.

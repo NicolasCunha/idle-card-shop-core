@@ -184,9 +184,9 @@ func build() -> void:
 	for id in rel:
 		var sid: String = id
 		var n := App.order.find(sid) + 1
-		var b := U.pick("%02d %s" % [n, App.sets[sid].name], "", sel == sid, func():
+		var b := U.set_badge(U.pick("%02d %s" % [n, App.sets[sid].name], "", sel == sid, func():
 			App.ui.roomSel = sid
-			App.main.redraw(true))
+			App.main.redraw(true)), App.sets[sid])
 		live(func():
 			var k := _owned_of(sid)
 			b.tooltip_text = "%s sealed" % Fmt.num(k)
@@ -215,7 +215,7 @@ func build() -> void:
 		det.add_child(gr)
 	elif sel != "":
 		var st: Dictionary = App.sets[sel]
-		det.add_child(U.hbox([U.label(st.name, "Head"), U.label("released %d of %d" % [rel.find(sel) + 1, rel.size()], "Muted")], 6))
+		det.add_child(U.hbox([U.game_badge(st), U.label(st.name, "Head"), U.label("released %d of %d" % [rel.find(sel) + 1, rel.size()], "Muted")], 6))
 		det.add_child(U.hbox([_good_box("Boosters", "b:" + sel), _good_box("Booster box", "x:" + sel)], 4))
 		det.add_child(U.hbox([U.small("Buy at Phone", func():
 			App.ui.phoneSel = sel

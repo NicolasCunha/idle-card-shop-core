@@ -646,6 +646,9 @@ func _shots_ui() -> void:
 				await snap.call("ui-%s-picker-%d" % [tab, i])
 				sub.hide()
 		root.hide()
+	for tab in ["market", "storage", "showcase"]:
+		switch_tab(tab)
+		await snap.call("ui-%s-badges" % tab)
 	Game.buy_boosters(state, sets[order[0]], 3)
 	open_one(sets[order[0]])
 	await snap.call("ui-02-opening")

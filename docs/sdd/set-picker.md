@@ -23,6 +23,6 @@ Godot note: `PopupMenu.max_size` needs both axes set (a 0 width turns the cap of
 - No save change (`state._games` is a runtime cache).
 - Tutorial rev 22 → 23: info step `games` on the Distributor picker, shown once released collections come from two games (`twoGames`).
 
-## Not done
+## Badges elsewhere
 
-- Phone's collection list, Showcase and Storage rows do not show game badges yet.
+With two or more games out, the game badge also sits before collection names in the Phone and Storage lists and their detail titles, and in Showcase sale and customer rows (`U.game_badge`, `U.set_line`, `U.set_badge`). With one game nothing changes.

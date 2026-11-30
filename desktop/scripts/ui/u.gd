@@ -281,6 +281,37 @@ static func seg(items: Array, selected, cb: Callable, tip := "") -> HBoxContaine
 
 ## One row of a list + detail picker: text on the left, a muted count on the
 ## right, lit when selected.
+## 3.1.0: true when released collections come from more than one game; only
+## then do collection names carry a game badge.
+static func many_games() -> bool:
+	return SetPicker.games(App.released()).size() > 1
+
+
+## The game badge of a collection (P, M...), or an empty spacer with one game.
+static func game_badge(st: Dictionary) -> Control:
+	if not many_games():
+		return gap(0)
+	var t := TextureRect.new()
+	t.texture = Palette.game_icon(SetPicker.game_of(st))
+	t.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	t.tooltip_text = SetPicker.game_name(SetPicker.game_of(st))
+	return t
+
+
+## Collection name with its game badge in front (Showcase, Storage, Phone).
+static func set_line(st: Dictionary, rest: String, style := "Muted") -> HBoxContainer:
+	return hbox([game_badge(st), label(st.name + rest, style)], 2)
+
+
+## A list button for a collection, with the game badge as its icon.
+static func set_badge(b: Button, st: Dictionary) -> Button:
+	if many_games():
+		b.icon = Palette.game_icon(SetPicker.game_of(st))
+		for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
+			b.add_theme_color_override(k, Color.WHITE)
+	return b
+
+
 static func pick(text: String, count: String, on: bool, cb: Callable) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
