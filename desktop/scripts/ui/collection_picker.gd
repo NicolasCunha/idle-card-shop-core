@@ -215,9 +215,9 @@ func _update_go() -> void:
 		_go.text = "Remove %d" % p.drop.size()
 	else:
 		_go.text = "Play" if not can_cancel else "Done"
-	_go.disabled = kept == 0
+	# 3.2.0: none is allowed; the game then has only the test set.
 	if kept == 0:
-		_status.text = "pick one" if _catalogs.size() else "offline"
+		_status.text = "test set only" if _catalogs.size() else "offline"
 
 
 static func _mb(bytes: int) -> String:
@@ -232,7 +232,15 @@ func _apply() -> void:
 	var p := _plan()
 	if p.drop.size():
 		var names := ", ".join(p.drop.map(func(it): return str(it.name)))
-		_confirm("Remove %s? Its cards, stock and supply leave your save." % names, func(): _run(p))
+		# 3.2.0: name every save that holds cards of them (Nicolas, 2026-11-30).
+		var users := {}
+		for it in p.drop:
+			for m in SaveData.slots_using(str(it.id)):
+				users[SaveData.shop_name(m.get("name"))] = true
+		var text := "Remove %s?" % names
+		if users.size():
+			text += "\nUsed by %s.\nTheir cards, stock and supply are deleted." % ", ".join(users.keys())
+		_confirm(text, func(): _run(p))
 	else:
 		_run(p)
 

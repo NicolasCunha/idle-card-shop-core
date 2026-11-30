@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_test_v9()
 	_test_26()
 	_test_set_picker()
+	_test_32()
 	_test_collection_packs() # last: mounts test packs over res://
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
@@ -458,7 +459,7 @@ func _test_26() -> void:
 		have[secret[0].id] = 0
 		ok(BT.star_text(BT.stars(s, tr)) == "☆", "selling a secret takes the filled star away")
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
-	ok(int(Tutorial.data.revision) == 23, "tutorial rev 23")
+	ok(int(Tutorial.data.revision) == 24, "tutorial rev 24")
 	ok(Fmt.money(1.5e12) == "$1.50T" and Fmt.money(1e15) == "$1.00Qa" and Fmt.money(2e40).contains("e40"), "big money uses T, Qa and e", Fmt.money(1e15) + " " + Fmt.money(2e40))
 	# 2.8.0: bulk one card, ownership version, tutorial bonus once, warehouse upgrades.
 	var bk := Game.new_state(sets, data.order, 1795800001000)
@@ -543,6 +544,81 @@ func _write_pack(path: String, id: String, cards: int, foil_rects: Dictionary = 
 		z.write_file(png)
 		z.close_file()
 	z.close()
+
+
+## 3.2.0: shop name (save v10), several saves, the test set, the menu.
+func _test_32() -> void:
+	var data := GameData.load_collections()
+	var sets: Dictionary = data.sets
+	# v9 -> v10: old saves get an empty name; a name set by Rename is kept.
+	var old := {"game": "idlecardshop", "saveVersion": 9, "state": {"money": 50, "seed": "x"}}
+	var r = SaveData.restore(old, sets, data.order)
+	ok(r is Dictionary and r.shopName == "", "v9 save gets an empty shop name")
+	old.state["shopName"] = "Dusty Otter"
+	r = SaveData.restore(old, sets, data.order)
+	ok(r.shopName == "Dusty Otter", "a name written into a v9 file is kept")
+	old.state["shopName"] = "  " + "x".repeat(60)
+	r = SaveData.restore(old, sets, data.order)
+	ok(r.shopName.length() == 40, "names are cut to 40", str(r.shopName.length()))
+	old.state["shopName"] = 12
+	r = SaveData.restore(old, sets, data.order)
+	ok(r.shopName == "", "a bad name is dropped")
+	ok(SaveData.shop_name("") == "IdleCardShop" and SaveData.shop_name(" Fox ") == "Fox", "empty name shows IdleCardShop")
+	var long := 0
+	for a in Strings.NAME_ADJECTIVES:
+		for n in Strings.NAME_NOUNS:
+			long = maxi(long, ("%s %s" % [a, n]).length())
+	ok(long <= 40 and Strings.random_shop_name().split(" ").size() == 2, "random names: adjective + noun, at most 40", str(long))
+	# Save slots in a temp folder.
+	var dir := "user://test-saves-%d/" % Time.get_ticks_usec()
+	SaveData.dir_override = dir
+	var a := Game.new_state(sets, data.order, 1795800001000)
+	a.setupDone = true
+	a.shopName = "Shop A"
+	a.binder[data.order[0]] = {sets[data.order[0]].cards[0].id: 3}
+	var b := Game.new_state(sets, data.order, 1795800001000)
+	b.setupDone = true
+	b.shopName = "Shop B"
+	var ia := SaveData.new_slot_id()
+	SaveData.slot = ia
+	ok(SaveData.save_local(a), "save shop A")
+	SaveData.save_local(a)
+	var ib := ia + "b"
+	SaveData.slot = ib
+	SaveData.save_local(b)
+	var list := SaveData.list_slots()
+	ok(list.size() == 2, "two saves listed", str(list.size()))
+	ok(FileAccess.file_exists(SaveData.slot_path(ia) + ".1"), "each save keeps its own backups")
+	var ma := SaveData.read_meta(ia)
+	ok(ma.name == "Shop A" and ma.cards == 3 and data.order[0] in ma.sets, "meta: name, cards, collections used", str(ma))
+	ok(SaveData.slots_using(data.order[0]).map(func(m): return m.id) == [ia], "remove confirm finds the save that uses a collection")
+	ok(SaveData.rename_slot(ib, "Renamed B") and SaveData.load_slot(ib, sets, data.order).shopName == "Renamed B" and SaveData.read_meta(ib).name == "Renamed B", "rename a save that is not loaded")
+	var la = SaveData.load_slot(ia, sets, data.order)
+	ok(la is Dictionary and la.shopName == "Shop A" and la.binder[data.order[0]].size() == 1, "load a save back")
+	SaveData.delete_slot(ia)
+	ok(SaveData.list_slots().size() == 1 and not FileAccess.file_exists(SaveData.slot_path(ia) + ".1"), "delete removes a save with its backups")
+	SaveData.delete_slot(ib)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(dir))
+	SaveData.dir_override = ""
+	SaveData.slot = ""
+	# The test set used when no collection is installed.
+	var path := GameData.content_root() + "data/placeholder.json"
+	var built := GameData.build_collections([path], [GameData.read_json(path)], [""])
+	ok(built.order == ["placeholder"], "test set loads")
+	if built.order.size():
+		var ph: Dictionary = built.sets.placeholder
+		var rar := {}
+		for c in ph.cards:
+			rar[c.rarity] = rar.get(c.rarity, 0) + 1
+		ok(rar.size() == ph.rarities.size() and rar.values().all(func(n): return n == 1), "test set: one card per rarity", str(rar))
+		var ps := Game.new_state(built.sets, built.order, 1795800001000)
+		ps.setupDone = true
+		ps.money = 1000
+		Game.tick(ps, built.sets, 0, 1795800001000)
+		var bought := Game.buy_boosters(ps, ph, 2)
+		var opened := Game.open_boosters(ps, built.sets, ph, bought)
+		ok(bought == 2 and opened.size() > 0, "test set: buy and open boosters", "%d bought, %d opened" % [bought, opened.size()])
+	ok(load("res://scripts/ui/start_menu.gd").can_instantiate(), "start menu script loads")
 
 
 func _test_collection_packs() -> void:

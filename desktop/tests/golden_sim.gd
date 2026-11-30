@@ -70,6 +70,7 @@ static func run(sets: Dictionary, order: Array, accessories: Array) -> Dictionar
 			dump.erase("releaseDelay")
 			dump.erase("shopOpen") # desktop-only (save v9)
 			dump.erase("closedMs")
+			dump.erase("shopName") # desktop-only (save v10)
 			# Desktop 2.4.0 unlocks Showcase on the first priced card and
 			# Finances on the first sale; the web did both on the first sale.
 			dump.unlocked.erase("showcase")

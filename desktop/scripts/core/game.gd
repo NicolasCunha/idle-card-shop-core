@@ -284,6 +284,7 @@ static func new_state(sets: Dictionary, order: Array, now: int = -1) -> Dictiona
 	var first: String = order[0] if order.size() > 0 else ""
 	return {
 		"seed": new_seed(),
+		"shopName": "", # 3.2.0, save v10: "" shows IdleCardShop
 		"money": START_MONEY,
 		"stock": {},
 		"binder": {},

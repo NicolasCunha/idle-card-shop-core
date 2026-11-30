@@ -5,10 +5,31 @@ class_name SaveData
 ## sanitized. Unknown cards and collections are skipped.
 
 const GAME_ID := "idlecardshop"
-const SAVE_VERSION := 9
-const GAME_VERSION := "3.1.0"
-const SAVE_PATH := "user://save.json"
+const SAVE_VERSION := 10
+const GAME_VERSION := "3.2.0"
+## Before 3.2.0 the one save lived here; it moves into SAVES_DIR on first start.
+const LEGACY_PATH := "user://save.json"
+## 3.2.0: several saves, each its own shop (docs/sdd/start-menu.md). Each save
+## is <id>.json with its backups <id>.json.1 .. .3 and a small <id>.meta.json
+## (name, day, cash...) that the Load game list reads.
+const SAVES_DIR := "user://saves/"
 const BACKUPS := 3
+
+static var dir_override := "" # tests
+## The save being played ("" before one is picked).
+static var slot := ""
+
+
+static func saves_dir() -> String:
+	return dir_override if dir_override != "" else SAVES_DIR
+
+
+static func slot_path(id: String) -> String:
+	return saves_dir().path_join(id + ".json")
+
+
+static func meta_path(id: String) -> String:
+	return saves_dir().path_join(id + ".meta.json")
 
 
 static func _migrate_1(state):
@@ -99,6 +120,15 @@ static func _migrate_8(state):
 			t["rev"] = maxi(14, int(JS.num(t.get("rev"))))
 	return state
 
+## v10 (desktop 3.2.0): the shop's name (shopName, at most 40 characters).
+## Old saves start with no name, so they show IdleCardShop until renamed
+## (Nicolas, 2026-11-30). A name set by Rename in the Load game list on a file
+## that was not loaded yet is kept.
+static func _migrate_9(state):
+	if state is Dictionary and state.size() and not state.get("shopName") is String:
+		state["shopName"] = ""
+	return state
+
 ## Set when a save from before v9 was migrated: close it after its catch-up.
 static var closed_on_load := false
 
@@ -123,6 +153,7 @@ static func migrate(file):
 			6: state = _migrate_6(state)
 			7: state = _migrate_7(state)
 			8: state = _migrate_8(state)
+			9: state = _migrate_9(state)
 			_: return "Missing migration v%d -> v%d" % [v, v + 1]
 		v += 1
 	return state
@@ -191,6 +222,7 @@ static func sanitize(state: Dictionary, sets: Dictionary) -> Dictionary:
 	if not _finite(state.closedMs) or state.closedMs < 0:
 		state.closedMs = 0
 	state.closedMs = int(state.closedMs)
+	state.shopName = clean_name(state.shopName)
 	if not state.seed is String or state.seed == "":
 		state.seed = Market.LEGACY_SEED
 	state.shelf = state.shelf.filter(func(it): return it is Dictionary and it.get("g") is String and Game.good_info(sets, it.g) != null \
@@ -295,9 +327,10 @@ static func to_json(state: Dictionary, indent: String = "") -> String:
 	return JSON.stringify(serialize(state), indent, false)
 
 
-## Writes user://save.json, keeping the last BACKUPS saves as save.json.1 .. .3.
+## Writes the current save, keeping the last BACKUPS as <id>.json.1 .. .3,
+## and its meta file.
 static func save_local(state: Dictionary) -> bool:
-	return write_local(JSON.stringify(serialize(state), "", false))
+	return write_local(JSON.stringify(serialize(state), "", false), meta_of(state))
 
 
 ## Autosave off the main thread: the state is copied here (serialize strips
@@ -313,9 +346,11 @@ static func save_local_async(state: Dictionary) -> bool:
 		WorkerThreadPool.wait_for_task_completion(_save_task)
 		_save_task = -1
 	var data := serialize(state)
+	var meta := meta_of(state)
+	var id := slot
 	_save_task = WorkerThreadPool.add_task(func():
 		var t0 := PerfLog.now()
-		write_local(JSON.stringify(data, "", false))
+		write_local(JSON.stringify(data, "", false), meta, id)
 		PerfLog.done("save", "autosave write (worker)", t0), false, "Autosave")
 	return true
 
@@ -327,42 +362,188 @@ static func finish_async() -> void:
 		_save_task = -1
 
 
-static func write_local(text: String) -> bool:
-	var tmp := SAVE_PATH + ".tmp"
+static func write_local(text: String, meta: Dictionary = {}, id: String = "") -> bool:
+	if id == "":
+		id = slot
+	if id == "":
+		return false
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(saves_dir()))
+	var path := slot_path(id)
+	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		push_error("Save failed: %s" % error_string(FileAccess.get_open_error()))
 		return false
 	f.store_string(text)
 	f.close()
-	var dir := DirAccess.open("user://")
-	if FileAccess.file_exists(SAVE_PATH):
+	var dir := DirAccess.open(saves_dir())
+	if FileAccess.file_exists(path):
 		for i in range(BACKUPS - 1, 0, -1):
-			var from := "%s.%d" % [SAVE_PATH, i]
+			var from := "%s.%d" % [path, i]
 			if FileAccess.file_exists(from):
-				dir.rename(from, "%s.%d" % [SAVE_PATH, i + 1])
-		dir.rename(SAVE_PATH, SAVE_PATH + ".1")
-	return dir.rename(tmp, SAVE_PATH) == OK
+				dir.rename(from, "%s.%d" % [path, i + 1])
+		dir.rename(path, path + ".1")
+	var ok := dir.rename(tmp, path) == OK
+	if ok and meta.size():
+		_write_meta(id, meta)
+	return ok
 
 
-## The local save, a restored state, or null when there is none or it is broken
-## (a broken save is kept aside as save.json.broken).
-static func load_local(sets: Dictionary, order: Array):
-	if not FileAccess.file_exists(SAVE_PATH):
-		return null
-	var text := FileAccess.get_file_as_string(SAVE_PATH)
-	var data = JSON.parse_string(text)
+## The save `id` restored, or an error String (a broken save is copied aside
+## as <id>.json.broken).
+static func load_slot(id: String, sets: Dictionary, order: Array):
+	var path := slot_path(id)
+	if not FileAccess.file_exists(path):
+		return "Save not found"
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
 	var state = restore(data, sets, order) if data != null else "Invalid JSON"
 	if state is String:
-		push_error("Could not load save: %s" % state)
-		DirAccess.open("user://").copy(SAVE_PATH, SAVE_PATH + ".broken")
-		return null
+		push_error("Could not load save %s: %s" % [id, state])
+		DirAccess.open(saves_dir()).copy(path, path + ".broken")
 	return state
 
 
-static func clear_local() -> void:
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.open("user://").remove(SAVE_PATH)
+## A new save id: time plus a random tail, so two shops never share a file.
+static func new_slot_id() -> String:
+	return "shop-%d-%04x" % [int(Time.get_unix_time_from_system()), randi() % 0x10000]
+
+
+## Deletes a save with its backups and meta file.
+static func delete_slot(id: String) -> void:
+	var path := slot_path(id)
+	for p in [path, path + ".1", path + ".2", path + ".3", path + ".tmp", meta_path(id)]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+
+
+## Renames a save that is not loaded: sets state.shopName in its file.
+static func rename_slot(id: String, name: String) -> bool:
+	var path := slot_path(id)
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	if not data is Dictionary or not data.get("state") is Dictionary:
+		return false
+	data.state["shopName"] = clean_name(name)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(data, "", false))
+	f.close()
+	var meta := read_meta(id)
+	if meta.size():
+		meta.name = data.state.shopName
+		_write_meta(id, meta)
+	return true
+
+
+## Moves the save from before 3.2.0 (user://save.json and its backups) into
+## the saves folder as the first shop. Returns its id, or "".
+static func migrate_legacy() -> String:
+	if not FileAccess.file_exists(LEGACY_PATH):
+		return ""
+	var id := new_slot_id()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(saves_dir()))
+	var to := slot_path(id)
+	for suffix in ["", ".1", ".2", ".3", ".broken"]:
+		var from: String = LEGACY_PATH + suffix
+		if FileAccess.file_exists(from):
+			DirAccess.rename_absolute(ProjectSettings.globalize_path(from), ProjectSettings.globalize_path(to + suffix))
+	return id
+
+
+# ---------- Save list (meta files) ----------
+
+## What the Load game list shows of a save, without loading it.
+static func meta_of(state: Dictionary) -> Dictionary:
+	var cards := 0
+	var used := {}
+	for which in ["binder", "stock"]:
+		var map = state.get(which)
+		if not map is Dictionary:
+			continue
+		for sid in map:
+			var m = map[sid]
+			var n := 0
+			if m is Dictionary:
+				for k in m:
+					n += int(JS.num(m[k]))
+			elif m is float or m is int:
+				n = int(m)
+			if n > 0:
+				used[sid] = true
+			if which == "binder":
+				cards += n
+	var day = state.get("day")
+	return {
+		"name": clean_name(state.get("shopName", "")),
+		"day": Market.day_label(int(day), state.get("firstDay")) if day is int or day is float else "Day 1",
+		"money": JS.num(state.get("money")),
+		"cards": cards,
+		"staff": state.staff.size() if state.get("staff") is Array else 0,
+		"fame": int(JS.num(state.get("upgrades", {}).get("fame", 0))) if state.get("upgrades") is Dictionary else 0,
+		"sets": used.keys(),
+		"savedAt": int(Time.get_unix_time_from_system()),
+	}
+
+
+static func _write_meta(id: String, meta: Dictionary) -> void:
+	var f := FileAccess.open(meta_path(id), FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(meta))
+
+
+static func read_meta(id: String) -> Dictionary:
+	var p := meta_path(id)
+	var m = JSON.parse_string(FileAccess.get_file_as_string(p)) if FileAccess.file_exists(p) else null
+	return m if m is Dictionary else {}
+
+
+## Every save, newest first: [{id, name, day, money, cards, staff, fame,
+## sets, savedAt}]. A save without a meta file (moved from before 3.2.0) is
+## read once to make one.
+static func list_slots() -> Array:
+	var out := []
+	var d := saves_dir()
+	if not DirAccess.dir_exists_absolute(d):
+		return out
+	for f in DirAccess.get_files_at(d):
+		var fname := String(f)
+		if not fname.ends_with(".json") or fname.ends_with(".meta.json"):
+			continue
+		var id := fname.trim_suffix(".json")
+		var m := read_meta(id)
+		if m.is_empty():
+			var data = JSON.parse_string(FileAccess.get_file_as_string(slot_path(id)))
+			if not data is Dictionary or not data.get("state") is Dictionary:
+				continue
+			m = meta_of(data.state)
+			m.savedAt = int(FileAccess.get_modified_time(slot_path(id)))
+			_write_meta(id, m)
+		m.id = id
+		out.append(m)
+	out.sort_custom(func(a, b): return JS.num(a.get("savedAt")) > JS.num(b.get("savedAt")))
+	return out
+
+
+## The saves that hold cards of collection `set_id` (Collections remove confirm).
+static func slots_using(set_id: String) -> Array:
+	return list_slots().filter(func(m): return m.get("sets") is Array and set_id in m.sets)
+
+
+# ---------- Shop name ----------
+
+const NAME_MAX := 40
+const DEFAULT_NAME := "IdleCardShop"
+
+
+static func clean_name(v) -> String:
+	if not v is String:
+		return ""
+	return v.strip_edges().left(NAME_MAX)
+
+
+static func shop_name(name) -> String:
+	var n := clean_name(name)
+	return n if n != "" else DEFAULT_NAME
 
 
 ## Import from a file path (web or desktop export). Returns state or error String.
@@ -400,6 +581,8 @@ const DEFAULT_PREFS := {
 	"resolution": "1280x720",
 	"folds": {}, # folded list boxes, by key (U.fold)
 	"windowMode": "", # windowed, borderless or fullscreen; "" = from the old fullscreen pref
+	"lastSlot": "", # 3.2.0: the save played last
+	"resumeSlot": "", # 3.2.0: save to reopen after a restart (collections changed)
 }
 
 

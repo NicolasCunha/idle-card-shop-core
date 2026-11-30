@@ -396,6 +396,8 @@ Awards for milestones (first sale, 100/1,000/10,000 cards sold, boosters opened,
 
 On load, the game simulates 100% of the time since the last save, with no cap and no penalty, behind a progress bar; the save lives in localStorage and can be exported and imported as versioned JSON.
 
+**Main menu, shop names and several saves** (desktop 3.2.0, Nicolas 2026-11-30, `docs/sdd/start-menu.md`): a main menu (New game, Load game, Settings, Quit) opens before the game and with Esc in it. Each New game is its own shop with its own save; the player names it (up to 40 characters, Random adjective + noun, empty = IdleCardShop), and the name replaces IdleCardShop at the top left. Load game lists every shop to load, rename, export or delete. Each shop catches up its own time away when loaded.
+
 **Offline simulation**
 
 - Uses exactly the same rules as live play (the same tick function), in 1 s steps (2 s after more than a day).

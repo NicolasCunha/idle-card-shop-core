@@ -39,6 +39,11 @@ var state: Dictionary = {}
 var prefs: Dictionary = {}
 
 var _loader: Loader
+## 3.2.0: no collection installed, so the built-in test set is loaded.
+var placeholder := false
+var _menu: StartMenu
+var _backdrop: Control
+var _name_label: Label
 var _cu_t0 := 0
 var _loading: VBoxContainer
 var _rows := {}
@@ -169,6 +174,9 @@ func quit_game() -> void:
 func restart_game() -> void:
 	if not state.is_empty():
 		save_game()
+		# Come back to this shop, not to the menu.
+		prefs.resumeSlot = SaveData.slot
+		prefs_changed()
 	_finish_thread()
 	PerfLog.stop()
 	var args := OS.get_cmdline_args()
@@ -182,6 +190,7 @@ func restart_game() -> void:
 
 ## Settings > Collections: pick, download and remove collections, then restart.
 func show_collections() -> void:
+	save_game() # fresh save list for the remove confirm
 	var picker := CollectionPicker.new()
 	picker.can_cancel = true
 	picker.finished.connect(func(changed):
@@ -209,6 +218,8 @@ func _exit_tree() -> void:
 		floor_view.free()
 	Palette.font = null
 	Palette.ui_sheet = null
+	Palette._badges.clear()
+	Palette._stars.clear()
 	CardImages.inst = null
 	App.main = null
 	U.tags.clear()
@@ -224,9 +235,14 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		prefs.windowMode = "windowed" if prefs.windowMode == "fullscreen" else "fullscreen"
 		prefs_changed()
 		apply_window()
-	elif ev.pressed and ev.keycode == KEY_ESCAPE and _overlay and _overlay.visible and _overlay.get_child_count() and not App.catching_up:
-		if not (_overlay.get_child(0) is Opening) and state.get("setupDone", false):
-			close_overlay()
+	elif ev.pressed and ev.keycode == KEY_ESCAPE and not App.catching_up:
+		if _menu:
+			_menu.back()
+		elif _overlay and _overlay.visible and _overlay.get_child_count():
+			if not (_overlay.get_child(0) is Opening) and state.get("setupDone", false):
+				close_overlay()
+		elif not state.is_empty() and state.get("setupDone", false):
+			show_menu() # 3.2.0: Esc opens the main menu over the shop
 
 
 # ---------- Loading ----------
@@ -295,42 +311,39 @@ func _on_loaded(ok: bool) -> void:
 	tutorial = _loader.tutorial
 	accessories = _loader.accessories
 	_loader = null
-	if not ok:
+	if order.is_empty():
+		# 3.2.0: no collection installed: the built-in test set (1 card per
+		# rarity), with a warning on New game.
+		var path := GameData.content_root() + "data/placeholder.json"
+		var built := GameData.build_collections([path], [GameData.read_json(path)], [""])
+		sets = built.sets
+		order = built.order
+		placeholder = true
+	if order.is_empty():
 		for c in _loading.get_children():
 			c.queue_free()
-		if order.is_empty():
-			# No collection installed (first start, or all removed): pick some.
-			var picker := CollectionPicker.new()
-			picker.preselect_all = FileAccess.file_exists(SaveData.SAVE_PATH)
-			picker.finished.connect(func(_changed): restart_game())
-			_loading.add_child(picker)
-			return
 		_loading.add_child(U.label(Strings.LOAD_FAILED))
 		return
 	Tutorial.set_data(tutorial)
 	Game.set_accessories(accessories)
 	Achievements.register()
 	_on_step("save", "active", "")
-	var tl := PerfLog.now()
-	var loaded = SaveData.load_local(sets, order)
-	PerfLog.done("save", "load local save", tl, "ok" if loaded is Dictionary else "new game")
-	state = loaded if loaded is Dictionary else Game.new_state(sets, order, Game.now_ms())
-	if prefs.get("releaseAll") != null:
-		state._releaseAll = prefs.releaseAll
-	Game.prepare(state, sets)
-	_on_step("save", "done", "")
-	App.state = state
 	App.sets = sets
 	App.order = order
 	App.news = news
 	App.ui.shopSet = order[0]
 	App.ui.binderSet = order[0]
+	# The save from before 3.2.0 becomes the first shop in the list.
+	var moved := SaveData.migrate_legacy()
+	if moved != "":
+		prefs.lastSlot = moved
+		prefs_changed()
+	_on_step("save", "done", "")
 	var cards := 0
 	for id in order:
 		cards += sets[id].cards.size()
 	print("Loaded %d collections, %d cards, %d news, %d accessories in %d ms" % [
 		order.size(), cards, news.size(), accessories.size(), Time.get_ticks_msec() - _started_ms])
-	_build_shell()
 	sound.start()
 	Game.customer_listener = func(ev): if floor_view: floor_view.customer(ev)
 	Game.sale_listener = func(v): if not floor_view: _sale_feedback(v)
@@ -339,28 +352,173 @@ func _on_loaded(ok: bool) -> void:
 	var tw := create_tween()
 	tw.tween_property(_loading, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(_loading.queue_free)
+	var args := OS.get_cmdline_user_args()
+	var hooks := ["--shots", "--tutorial-shots", "--perf-staff", "--perf", "--shots26", "--shots-ui", "--shot-later"]
+	var scripted := hooks.any(func(h): return h in args)
+	# After a restart for collections, or for the screenshot and perf scripts,
+	# go straight back into the shop.
+	var resume: String = prefs.get("resumeSlot", "")
+	if resume != "":
+		prefs.resumeSlot = ""
+		prefs_changed()
+	if scripted and resume == "":
+		resume = prefs.get("lastSlot", "")
+	if "--shots-menu" in args:
+		show_menu()
+		_shots_menu()
+		return
+	if resume != "" and FileAccess.file_exists(SaveData.slot_path(resume)):
+		load_shop(resume)
+	elif scripted:
+		new_game("")
+	else:
+		show_menu()
+	if not scripted:
+		return
+	if "--shots" in args:
+		_shots()
+	elif "--tutorial-shots" in args:
+		_tutorial_shots()
+	elif "--perf-staff" in args:
+		_perf_staff()
+	elif "--perf" in args:
+		_perf()
+	elif "--shots26" in args:
+		_shots26()
+	elif "--shots-ui" in args:
+		_shots_ui()
+	elif "--shot-later" in args:
+		await get_tree().create_timer(6.0).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join("offline.png"))
+		get_tree().quit()
+
+
+# ---------- Main menu and shops (3.2.0, docs/sdd/start-menu.md) ----------
+
+## Opens the main menu: over the dimmed shop in the game (Esc), or over an
+## empty shop floor before one is open.
+func show_menu() -> void:
+	if _menu:
+		return
+	if not state.is_empty():
+		save_game()
+		SaveData.finish_async()
+	elif _backdrop == null:
+		# An empty shop floor behind the menu: a throwaway state, never saved.
+		App.state = Game.new_state(sets, order)
+		var vb := VBoxContainer.new()
+		vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var fl := ShopFloor.new()
+		fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(fl)
+		add_child(vb)
+		_backdrop = vb
+	_menu = StartMenu.new()
+	_menu.in_game = not state.is_empty()
+	add_child(_menu)
+
+
+func close_menu() -> void:
+	if _menu:
+		_menu.queue_free()
+		_menu = null
+	redraw(true)
+
+
+## Starts a new shop in a new save (New game > Start).
+func new_game(name: String) -> void:
+	var s := Game.new_state(sets, order, Game.now_ms())
+	s.shopName = SaveData.clean_name(name)
+	_start(s, SaveData.new_slot_id())
+
+
+## Loads a save from the list (Load game > Load), saving the shop open first.
+func load_shop(id: String) -> void:
+	if id == SaveData.slot and not state.is_empty():
+		close_menu()
+		return
+	var s = SaveData.load_slot(id, sets, order)
+	if s is String:
+		_say("Could not load: " + s)
+		return
+	_start(s, id)
+
+
+## A short note: a toast in the game, a card on the menu before a shop is open.
+func _say(text: String) -> void:
+	if _shell:
+		toast(text)
+	elif _menu:
+		_menu.notice(text)
+
+
+func _start(s: Dictionary, id: String) -> void:
+	if not state.is_empty():
+		save_game()
+		SaveData.finish_async()
+	SaveData.slot = id
+	prefs.lastSlot = id
+	prefs_changed()
+	if prefs.get("releaseAll") != null:
+		s._releaseAll = prefs.releaseAll
+	Game.prepare(s, sets)
+	if _shell == null:
+		state = s
+		App.state = s
+		_build_shell()
+	else:
+		_set_state(s)
+		_active = "shop"
+		_tip_id = ""
+		_clear_overlay()
+		_overlay.visible = false
+	if _backdrop:
+		_backdrop.queue_free()
+		_backdrop = null
+	if _menu:
+		_menu.queue_free()
+		_menu = null
 	if not state.get("setupDone", false):
 		_show_setup()
 	else:
 		run_catch_up(Game.now_ms(), true, func(): _close_migrated())
 	redraw(true)
-	if "--shots" in OS.get_cmdline_user_args():
-		_shots()
-	elif "--tutorial-shots" in OS.get_cmdline_user_args():
-		_tutorial_shots()
-	elif "--perf-staff" in OS.get_cmdline_user_args():
-		_perf_staff()
-	elif "--perf" in OS.get_cmdline_user_args():
-		_perf()
-	elif "--shots26" in OS.get_cmdline_user_args():
-		_shots26()
-	elif "--shots-ui" in OS.get_cmdline_user_args():
-		_shots_ui()
-	elif "--shot-later" in OS.get_cmdline_user_args():
-		await get_tree().create_timer(6.0).timeout
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOTS_DIR").path_join("offline.png"))
-		get_tree().quit()
+
+
+## Settings > Shop and Load game > Rename on the shop being played.
+func rename_shop(name: String) -> void:
+	if state.is_empty():
+		return
+	var n := SaveData.clean_name(name)
+	if n == state.get("shopName", ""):
+		return
+	state.shopName = n
+	if _name_label:
+		_name_label.text = SaveData.shop_name(n)
+	save_game()
+
+
+## Load game > Export: copies a save file somewhere the player picks.
+func export_slot(id: String) -> void:
+	if id == SaveData.slot and not state.is_empty():
+		save_game()
+	var meta := SaveData.read_meta(id)
+	var d := FileDialog.new()
+	d.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	d.access = FileDialog.ACCESS_FILESYSTEM
+	d.use_native_dialog = true
+	d.filters = PackedStringArray(["*.json ; Save file"])
+	d.current_file = "%s-%s.json" % [SaveData.shop_name(meta.get("name")).to_lower().replace(" ", "-").validate_filename(), Time.get_date_string_from_system()]
+	d.file_selected.connect(func(path):
+		_say("Exported" if DirAccess.copy_absolute(ProjectSettings.globalize_path(SaveData.slot_path(id)), path) == OK else "Export failed")
+		d.queue_free())
+	d.canceled.connect(d.queue_free)
+	add_child(d)
+	d.popup_centered(Vector2i(560, 320))
 
 
 ## Screenshots of every screen for review (godot --path desktop -- --shots).
@@ -659,6 +817,61 @@ func _shots_ui() -> void:
 	get_tree().quit()
 
 
+## 3.2.0 main menu screens (godot --path desktop -- --shots-menu), with a
+## throwaway user folder (XDG_DATA_HOME) so real saves are not touched.
+func _shots_menu() -> void:
+	var dir := OS.get_environment("SHOTS_DIR")
+	if dir == "":
+		dir = ProjectSettings.globalize_path("user://shots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var theme_name := OS.get_environment("SHOT_THEME")
+	if theme_name != "":
+		prefs.theme = theme_name
+		apply_theme()
+	var tag := "-" + (theme_name if theme_name != "" else "default")
+	var snap := func(name: String):
+		await get_tree().create_timer(0.6).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(name + tag + ".png"))
+	get_window().size = Vector2i(1280, 720)
+	await snap.call("m1-menu")
+	_menu.show_page("settings")
+	await snap.call("m2-settings")
+	_menu.show_page("new")
+	await snap.call("m3-new-game")
+	if placeholder:
+		_menu.show_page("none")
+		await snap.call("m3b-no-collections")
+	new_game("The Extraordinarily Calm Card Emporium")
+	state.setupDone = true
+	state.lastTick = Game.now_ms()
+	close_overlay()
+	DebugTools.set_money(state, 84200)
+	save_game()
+	await snap.call("m4-game-header")
+	switch_tab("settings")
+	await snap.call("m5-settings-tab")
+	show_menu()
+	await snap.call("m6-esc-menu")
+	close_menu()
+	new_game("Dusty Otter")
+	state.setupDone = true
+	close_overlay()
+	save_game()
+	show_menu()
+	_menu.show_page("load")
+	await snap.call("m7-load")
+	var other := SaveData.list_slots().filter(func(m): return m.id != SaveData.slot)
+	if other.size():
+		_menu._sel = other[0].id
+		_menu.show_page("load")
+		await snap.call("m8-load-other")
+		_menu._confirm_delete(other[0])
+		await snap.call("m9-delete")
+	print("shots: ", dir)
+	get_tree().quit()
+
+
 ## Walks the guided intro step by step with a throwaway save, one PNG per
 ## step (godot --path desktop -- --tutorial-shots), for review.
 func _tutorial_shots() -> void:
@@ -823,7 +1036,9 @@ func _build_shell() -> void:
 	header.add_theme_stylebox_override("panel", Palette.box(Palette.c.surface, Palette.c.border, 0, Vector4(6, 3, 6, 3), 1))
 	var hb := U.hbox([], 8)
 	header.add_child(hb)
-	hb.add_child(U.label("IdleCardShop", "Head"))
+	_name_label = U.label(SaveData.shop_name(state.get("shopName", "")), "Head", Strings.TIPS.shopName)
+	U.tag(_name_label, "shop-name")
+	hb.add_child(_name_label)
 	_day = U.label("", "Muted", Strings.TIPS.day)
 	hb.add_child(_day)
 	_open_btn = U.small("Open shop", func(): toggle_shop())
@@ -978,6 +1193,9 @@ func apply_theme() -> void:
 		if overlay_open and not state.get("setupDone", false):
 			_show_setup()
 		redraw(true)
+	if _menu:
+		move_child(_menu, -1)
+		_menu.refresh()
 
 
 ## Window mode and size (Settings > Display). PixelScale zooms the 640x360
@@ -1389,6 +1607,9 @@ func _update_kpis() -> void:
 # ---------- Header ----------
 
 func _update_header() -> void:
+	var nm := SaveData.shop_name(state.get("shopName"))
+	if _name_label and _name_label.text != nm:
+		_name_label.text = nm
 	_set_money(state.money)
 	_update_kpis()
 	var open := Game.is_open(state)
@@ -1613,7 +1834,7 @@ func restart_tutorial() -> void:
 ## The 10 s autosave writes on a worker; other saves (close, focus lost,
 ## Save now, export) are written before returning.
 func save_game(background := false) -> void:
-	if state.is_empty() or App.catching_up or not state.get("setupDone", false):
+	if state.is_empty() or App.catching_up or not state.get("setupDone", false) or SaveData.slot == "":
 		return
 	var t0 := PerfLog.now()
 	var ok := true
@@ -1654,7 +1875,7 @@ func export_save() -> void:
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.use_native_dialog = true
 	d.filters = PackedStringArray(["*.json ; Save file"])
-	d.current_file = "idlecardshop-save-%s.json" % Time.get_date_string_from_system()
+	d.current_file = "%s-%s.json" % [SaveData.shop_name(state.get("shopName")).to_lower().replace(" ", "-").validate_filename(), Time.get_date_string_from_system()]
 	d.file_selected.connect(func(path):
 		PerfLog.line("save", 0.0, "export")
 		if SaveData.export_file(state, path):
@@ -1686,15 +1907,18 @@ func _import_path(path: String) -> void:
 	var next = SaveData.import_file(path, sets, order)
 	PerfLog.done("save", "import", ti, "failed: %s" % next if next is String else "ok")
 	if next is String:
-		message("Import failed: " + next)
+		if _shell:
+			message("Import failed: " + next)
+		else:
+			_say("Import failed: " + next)
 		return
 	next.setupDone = true
 	_clear_release_all()
-	Game.prepare(next, sets)
-	_set_state(next)
-	run_catch_up(Game.now_ms(), true, func():
-		_close_migrated()
-		if not _overlay.visible: message("Save imported."))
+	# 3.2.0: an imported save is a new shop in the list.
+	var id := SaveData.new_slot_id()
+	SaveData.write_local(JSON.stringify(SaveData.serialize(next), "", false), SaveData.meta_of(next), id)
+	_start(next, id)
+	toast("Save imported")
 
 
 func _set_state(s: Dictionary) -> void:
@@ -1718,9 +1942,11 @@ func _clear_release_all() -> void:
 
 func ask_reset() -> void:
 	confirm_box("Erase this save and start over?", "Reset", func():
-		SaveData.clear_local()
+		SaveData.finish_async()
+		SaveData.delete_slot(SaveData.slot)
 		_clear_release_all()
 		var s := Game.new_state(sets, order, Game.now_ms())
+		s.shopName = state.get("shopName", "")
 		Game.prepare(s, sets)
 		_set_state(s)
 		_active = "shop"
@@ -1895,7 +2121,7 @@ func message(text: String) -> void:
 
 
 func _show_setup() -> void:
-	var title := U.label(Strings.WELCOME_TITLE, "Head")
+	var title := U.label(Strings.WELCOME_TITLE % SaveData.shop_name(state.get("shopName")), "Head")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_modal([title, U.gap(4), U.wrap(Strings.WELCOME, "", 260), U.gap(6), U.hbox([U.grow(), U.btn("Start", func():
 		state.setupDone = true
