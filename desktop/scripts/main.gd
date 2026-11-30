@@ -235,14 +235,31 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		prefs.windowMode = "windowed" if prefs.windowMode == "fullscreen" else "fullscreen"
 		prefs_changed()
 		apply_window()
-	elif ev.pressed and ev.keycode == KEY_ESCAPE and not App.catching_up:
-		if _menu:
-			_menu.back()
-		elif _overlay and _overlay.visible and _overlay.get_child_count():
-			if not (_overlay.get_child(0) is Opening) and state.get("setupDone", false):
-				close_overlay()
-		elif not state.is_empty() and state.get("setupDone", false):
-			show_menu() # 3.2.0: Esc opens the main menu over the shop
+
+
+## Esc is read before the controls (3.2.5): a focused control (a search box,
+## a list) used to eat it, so the menu did not open. A text box only loses
+## its focus; the booster opening keeps its own Esc.
+func _input(ev: InputEvent) -> void:
+	if not (ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_ESCAPE) or App.catching_up:
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
+		focus.release_focus()
+		get_viewport().set_input_as_handled()
+		return
+	if _menu:
+		_menu.back()
+	elif _overlay and _overlay.visible and _overlay.get_child_count():
+		if _overlay.get_child(0) is Opening:
+			return
+		if state.get("setupDone", false):
+			close_overlay()
+	elif not state.is_empty() and state.get("setupDone", false):
+		show_menu() # 3.2.0: Esc opens the main menu over the shop
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
 # ---------- Loading ----------
@@ -1964,8 +1981,8 @@ func run_catch_up(now: int, show_overlay: bool, after: Callable = Callable()) ->
 	# Time the game was closed (or asleep) holds back releases; a debug skip does not.
 	var offline := not _debug_skip
 	_debug_skip = false
-	if not Game.is_open(state):
-		# A closed shop waits: nothing to simulate.
+	if not Game.is_open(state) and not Game.closed_needs_catch_up(state):
+		# A closed shop with no staff waits: nothing to simulate.
 		Game.pass_closed(state, now)
 		if after.is_valid():
 			after.call()
@@ -2117,6 +2134,15 @@ func confirm_box(text: String, yes: String, on_yes: Callable) -> void:
 	_modal([U.wrap(text, "", 200), U.hbox([U.grow(), U.btn("Cancel", close_overlay), U.btn(yes, func():
 		close_overlay()
 		on_yes.call(), "Danger")])], 220)
+
+
+## Settings > Quit (3.2.5, Nicolas): back to the main menu or to the desktop.
+func ask_quit() -> void:
+	_modal([U.wrap(Strings.QUIT_ASK, "", 200), U.hbox([U.grow(), U.btn("Cancel", close_overlay),
+		U.btn("Exit to menu", func():
+			close_overlay()
+			show_menu()),
+		U.btn("Exit to desktop", quit_game, "Primary")])], 240)
 
 
 func message(text: String) -> void:
@@ -2584,11 +2610,10 @@ func toggle_shop() -> void:
 		return
 	var now := Game.now_ms()
 	# Settle the time so far under the current state before switching.
-	if Game.is_open(state):
-		var dt: float = (now - state.lastTick) / 1000.0
-		if dt > 0 and dt <= LIVE_MAX_DT:
-			Game.tick(state, sets, dt, now)
-	else:
+	var dt: float = (now - state.lastTick) / 1000.0
+	if dt > 0 and dt <= LIVE_MAX_DT:
+		Game.tick(state, sets, dt, now)
+	elif not Game.is_open(state):
 		Game.pass_closed(state, now)
 	Game.set_open(state, not Game.is_open(state))
 	save_game()

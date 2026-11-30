@@ -273,7 +273,10 @@ static func run_step(state: Dictionary, sets: Dictionary, emp: Dictionary, st: D
 	if sid != null:
 		emp["_cur"] = sid
 	match st.do:
-		"buy", "open":
+		"buy":
+			# All (rep 0) fills storage, past the shop's stock target (3.2.5).
+			return Game._do_task(state, sets, emp, [st.do, sid], int(JS.num(st.get("rep", 1))) == 0)
+		"open":
 			return Game._do_task(state, sets, emp, [st.do, sid])
 		"price":
 			var r := Game._staff_price_one(state, sets, sid, _keep(state, st))

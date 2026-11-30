@@ -26,7 +26,7 @@ In game: **Routines** (tab name, button `New routine`). Short, plain English, fi
 - Actions: Buy, Open, Price (showcase, keep N), Bulk (sell spares below a value; empty = shop rule, 0 = any card). Each costs its skill time (Bulk uses Price) and gives XP.
 - Pickers: Same set, Least complete, Next incomplete, Newest, Any (Price/Bulk), or a fixed collection. "Complete" counts distinct cards **in the binder now** (Nicolas's words: cards I have in my binder), not cards ever discovered.
 - Conditions (If): Incomplete, Complete, Has packs, No packs (with a collection picker), Showcase room, Money over X.
-- Repeat: x1, x5, All (while it works, at most 50 in a row).
+- Repeat: x1, x5, All (while it works, at most 50 in a row). Since 3.2.5 (Nicolas, 2026-11-30) Buy on All ignores the shop's stock target and buys until shop storage is full (then warehouses), cash reserve or sold out; x1 and x5 and staff Jobs still stop at the stock target.
 - A step that can't run is skipped; a full pass with no action makes the employee wait, showing the first reason, and try again next tick.
 - UI: Staff tab gets a Routines box (shows with 2+ staff) with `New routine` and one button per routine; each employee gets a `Work` picker (Jobs or a routine), and its job rows hide while on a routine. `RoutineEditor` (`desktop/scripts/ui/routine_editor.gd`) is the modal: name, staff on it, Delete, one row per step indented by depth, per row `+` (insert below), up, down, remove.
 - New routine template: Buy Least complete x1, Open Same set x1, Price Same set All Keep 1.
