@@ -1,5 +1,8 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.2.2
+- Collection sizes sit inside their row in the collection list (they overlapped the row's top edge).
+
 3.2.1
 - Faster catch-up after time away: about 5 times faster in a large shop (13.5 hours took over 3 minutes, now under 40 seconds). Time away past a minute is replayed in 5-second steps.
 
