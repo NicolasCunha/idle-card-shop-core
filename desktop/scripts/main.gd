@@ -766,6 +766,9 @@ func _shots_ui() -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
 	get_window().size = Vector2i(1280, 720)
+	if OS.get_environment("SHOT_THEME") != "":
+		prefs.theme = OS.get_environment("SHOT_THEME")
+		apply_theme()
 	state.setupDone = true
 	state.lastTick = Game.now_ms()
 	close_overlay()
