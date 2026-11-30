@@ -1,5 +1,9 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.0.1
+- First sale unlocks when the customer pays, not when they walk in.
+- Tutorial: one customer, who buys your card; nobody else comes in until the tutorial ends.
+
 3.0.0
 - Card collections are downloads now: pick the ones you want on the first start, and add or remove them in Settings, Collections. Removing one deletes its cards from your save. The game download no longer carries 400 MB of card images.
 - Collections come from sources (GitHub repos with a catalog). Pokémon is there from the start; add others in Settings, Collections.
