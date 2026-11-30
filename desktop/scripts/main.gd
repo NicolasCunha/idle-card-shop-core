@@ -1202,7 +1202,7 @@ func apply_theme() -> void:
 
 
 ## Window mode and size (Settings > Display). PixelScale zooms the 640x360
-## canvas by half steps and gives the rest of the window to the UI, so every
+## canvas (whole steps, 1.5x below 2x) and gives the rest of the window to the UI, so every
 ## size fills the window. Borderless covers the screen.
 ## Leaving fullscreen or borderless takes the OS a few frames; the size and
 ## position are set only once the window is really windowed again, or Windows
