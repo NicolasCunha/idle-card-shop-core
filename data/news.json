@@ -1,6 +1,13 @@
 {
   "items": [
     {
+      "id": "2026-11-30-fast-catch-up",
+      "date": "2026-11-30",
+      "version": "3.2.1",
+      "title": "Faster catch-up",
+      "text": "Time away is replayed about 5 times faster in a large shop."
+    },
+    {
       "id": "2026-11-30-start-menu",
       "date": "2026-11-30",
       "version": "3.2.0",

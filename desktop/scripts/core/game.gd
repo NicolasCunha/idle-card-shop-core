@@ -221,6 +221,18 @@ static func _weigh(rich: bool, v: float) -> float:
 ## The newest released collection past the first, and the share of customers
 ## who want it today (null outside the window).
 static func wanted_set(state: Dictionary, sets: Dictionary):
+	# Same answer all day: cached on the day and what moves release days.
+	var rd = state.get("releaseDelay")
+	var key := [state.day, state.firstDay, state.get("_releaseAll"), sets.size(), rd.hash() if rd is Dictionary else 0]
+	var c = state.get("_wanted")
+	if c != null and c[0] == key:
+		return c[1]
+	var w = _wanted_set(state, sets)
+	state["_wanted"] = [key, w]
+	return w
+
+
+static func _wanted_set(state: Dictionary, sets: Dictionary):
 	var best = null
 	for cset in sets.values():
 		if not (cset.release_index > 0) or not set_unlocked(state, cset):
@@ -727,19 +739,33 @@ static func list_card(state: Dictionary, cset: Dictionary, card: Dictionary, n: 
 
 ## Spare copies after keeping `keep` of each card, priciest first.
 static func spares(state: Dictionary, sets: Dictionary, keep: float, only_set = null) -> Array:
+	# Hot during catch-up (staff pricing): filter first, then put only the
+	# spares in JS key order, and sort with the native sort on [-mv, i]
+	# (priciest first, then that order), the same order as before.
 	var out := []
 	for sid in JS.keys(state.binder):
 		var cset = sets.get(sid)
 		if cset == null or (only_set != null and sid != only_set):
 			continue
 		var cards: Dictionary = state.binder[sid]
-		for cid in JS.keys(cards):
-			var n: float = cards[cid]
-			var card = cset.by_id.get(cid)
-			if card != null and n > keep:
-				out.append({"set": cset, "card": card, "n": n - keep, "mv": market_value(state, cset, card), "_i": out.size()})
-	out.sort_custom(func(a, b): return a.mv > b.mv or (a.mv == b.mv and a._i < b._i))
-	return out
+		var by_id: Dictionary = cset.by_id
+		var ids := []
+		for cid in cards:
+			if cards[cid] > keep and by_id.has(cid):
+				ids.append(cid)
+		for cid in JS.order(ids):
+			var card: Dictionary = by_id[cid]
+			out.append({"set": cset, "card": card, "n": cards[cid] - keep, "mv": market_value(state, cset, card), "_i": out.size()})
+	var keys := []
+	keys.resize(out.size())
+	for i in out.size():
+		keys[i] = [-float(out[i].mv), i]
+	keys.sort()
+	var sorted := []
+	sorted.resize(out.size())
+	for i in keys.size():
+		sorted[i] = out[keys[i][1]]
+	return sorted
 
 
 static func price_spares(state: Dictionary, sets: Dictionary, n: int, level: float = 0.0, keep: float = 0.0) -> int:
@@ -1117,8 +1143,8 @@ static func _remember(state: Dictionary, it: Dictionary, f: String, bought: bool
 		state["_feedback"] = []
 	var fb: Array = state._feedback
 	fb.append({"s": it.s, "c": it.c, "p": it.p, "f": f, "b": bought, "day": state.day})
-	if fb.size() > FEEDBACK_SIZE:
-		state._feedback = fb.slice(fb.size() - FEEDBACK_SIZE)
+	while fb.size() > FEEDBACK_SIZE:
+		fb.pop_front()
 	state["_feedbackVer"] = int(state.get("_feedbackVer", 0)) + 1
 
 
@@ -1127,8 +1153,8 @@ static func _remember_miss(state: Dictionary, set_id: String) -> void:
 		state["_feedback"] = []
 	var fb: Array = state._feedback
 	fb.append({"s": set_id, "miss": true, "day": state.day})
-	if fb.size() > FEEDBACK_SIZE:
-		state._feedback = fb.slice(fb.size() - FEEDBACK_SIZE)
+	while fb.size() > FEEDBACK_SIZE:
+		fb.pop_front()
 	state["_feedbackVer"] = int(state.get("_feedbackVer", 0)) + 1
 	state.stats.missedCustomers = JS.num(state.stats.get("missedCustomers")) + 1
 
@@ -1181,26 +1207,29 @@ static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 	var rich := _is_rich(budget, state) if not guided else false
 	var lenience := RICH_LENIENCE if rich else 0.0
 	var looks_max := 1 if guided else CUSTOMER_LOOKS
-	var looked := {} # showcase entries already seen (by identity)
-	# Each entry's weight once per visit (same numbers as computing it per look):
-	# -1 marks entries with no card. Kept in step with the showcase on a sale.
-	var base := PackedFloat64Array()
-	base.resize(state.showcase.size())
-	for j in state.showcase.size():
-		var it: Dictionary = state.showcase[j]
-		var cset = sets.get(it.s)
-		var card = cset.by_id.get(it.c) if cset != null else null
-		base[j] = _weigh(rich, market_value(state, cset, card)) if card != null else -1.0
+	# Weights, prices and a seen flag per entry, kept in step with the showcase
+	# on a sale; entries outside `only` never weigh.
+	var sc := _showcase_cache(state, sets)
+	var base: PackedFloat64Array = (sc.mv if rich else sc.sq).duplicate()
+	var price: PackedFloat64Array = sc.p.duplicate()
+	var seen := PackedByteArray()
+	seen.resize(base.size())
+	if only != null:
+		var sid: PackedStringArray = sc.s
+		for j in base.size():
+			if sid[j] != only:
+				base[j] = -1.0
+	var n: int
+	var weights := PackedFloat64Array()
 	var i := 0
 	while i < looks_max and state.showcase.size():
 		i += 1
 		var total := 0.0
-		var weights := []
-		weights.resize(state.showcase.size())
-		for j in state.showcase.size():
-			var it: Dictionary = state.showcase[j]
+		n = base.size()
+		weights.resize(n)
+		for j in n:
 			var w := 0.0
-			if base[j] >= 0.0 and it.p <= budget and not looked.has(_id(it)) and (only == null or it.s == only):
+			if base[j] >= 0.0 and price[j] <= budget and seen[j] == 0:
 				w = base[j]
 			weights[j] = w
 			total += w
@@ -1208,14 +1237,14 @@ static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 			break
 		var r := _r() * total
 		var pick := 0
-		while pick < weights.size() - 1:
+		while pick < n - 1:
 			r -= weights[pick]
 			if r > 0:
 				pick += 1
 			else:
 				break
 		var it: Dictionary = state.showcase[pick]
-		looked[_id(it)] = true
+		seen[pick] = 1
 		var cset: Dictionary = sets[it.s]
 		var card: Dictionary = cset.by_id[it.c]
 		var mv := market_value(state, cset, card)
@@ -1228,6 +1257,13 @@ static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 			continue
 		state.showcase.remove_at(pick)
 		base.remove_at(pick)
+		price.remove_at(pick)
+		seen.remove_at(pick)
+		sc.mv.remove_at(pick)
+		sc.sq.remove_at(pick)
+		sc.p.remove_at(pick)
+		sc.s.remove_at(pick)
+		sc.n -= 1
 		budget -= it.p
 		var paid: float = it.p * _sale_multiplier(state, it.s)
 		look.paid = paid
@@ -1238,6 +1274,31 @@ static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 		if sale_listener.is_valid() and not quiet:
 			sale_listener.call(paid)
 	_tell_scene({"looks": looks, "guided": guided})
+
+
+## Per showcase entry for the day: market value (-1 = no card), its square
+## root, price and collection, in packed arrays that customers copy on every
+## visit instead of reading each entry (3.2.1, faster catch-up). The showcase
+## only grows at the end (list_card) and shrinks on a sale (_customer_visit
+## removes the same index here); a new array (recall, load) or a new day
+## rebuilds it. Runtime only (`_sc`), never saved.
+static func _showcase_cache(state: Dictionary, sets: Dictionary) -> Dictionary:
+	var c = state.get("_sc")
+	var arr: Array = state.showcase
+	if c == null or c.day != state.day or not is_same(c.arr, arr) or c.n > arr.size():
+		c = {"day": state.day, "arr": arr, "n": 0, "mv": PackedFloat64Array(), "sq": PackedFloat64Array(), "p": PackedFloat64Array(), "s": PackedStringArray()}
+		state["_sc"] = c
+	for j in range(c.n, arr.size()):
+		var it: Dictionary = arr[j]
+		var cset = sets.get(it.s)
+		var card = cset.by_id.get(it.c) if cset != null else null
+		var v := market_value(state, cset, card) if card != null else -1.0
+		c.mv.append(v)
+		c.sq.append(sqrt(v) if card != null else -1.0)
+		c.p.append(it.p)
+		c.s.append(it.s)
+	c.n = arr.size()
+	return c
 
 
 ## Identity of a showcase or shelf entry (JS compares objects by reference).
@@ -1741,7 +1802,7 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 		var te := Time.get_ticks_usec()
 		_tick_employee(state, sets, emp, dt)
 		var ems := (Time.get_ticks_usec() - te) / 1000.0
-		if ems >= 2.0:
+		if ems >= 2.0 and not quiet:
 			PerfLog.line("staff", ems, "%s %s %s" % [emp.name, "routine %s" % emp.routine if emp.get("routine") != null else "jobs", emp.status])
 	var t2 := Time.get_ticks_usec()
 	if state.campaign != null:
@@ -1751,7 +1812,7 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 	_tick_properties(state, sets, dt)
 	_check_unlocks(state, sets)
 	var t3 := Time.get_ticks_usec()
-	if t3 - t0 >= 4000:
+	if t3 - t0 >= 4000 and not quiet:
 		PerfLog.line("tickpart", (t3 - t0) / 1000.0, "customers %d (%.1fms) staff %.1fms properties+unlocks %.1fms" % [guard, (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (t3 - t2) / 1000.0])
 	state["_achT"] = JS.num(state.get("_achT")) + dt
 	if state._achT >= 5 and achievement_check.is_valid():
@@ -1759,7 +1820,7 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 		var ta := Time.get_ticks_usec()
 		achievement_check.call(state, sets, false)
 		var ams := (Time.get_ticks_usec() - ta) / 1000.0
-		if ams >= 2.0:
+		if ams >= 2.0 and not quiet:
 			PerfLog.line("awards", ams, "achievement check")
 
 
@@ -1866,10 +1927,22 @@ static func prepare(state: Dictionary, sets: Dictionary) -> void:
 		achievement_check.call(state, sets, true)
 
 
-## Replays [from, to) in steps of 1 s (2 s past a day), like js catchUp but
+## Catch-up step (3.2.1, Nicolas 2026-11-30): gaps over a minute are replayed
+## in 5 s ticks, shorter ones in 1 s ticks. Customers keep their own timer and
+## staff do several tasks inside one tick, so nothing is skipped; only the order
+## inside each 5 s can differ from live play. docs/sdd/fast-catch-up.md
+const CATCH_UP_STEP := 5
+const CATCH_UP_FINE := 60
+
+
+static func catch_up_step(total: int) -> int:
+	return CATCH_UP_STEP if total > CATCH_UP_FINE else 1
+
+
+## Replays [from, to) in catch_up_step() ticks, like js catchUp but
 ## synchronous: the simulation thread (S9) calls it in slices.
 static func catch_up_slice(state: Dictionary, sets: Dictionary, from_ms: int, total: int, done: int, until_usec: int, offline := false) -> int:
-	var step := 2 if total > 86400 else 1
+	var step := catch_up_step(total)
 	quiet = true
 	pause_releases = offline
 	while done < total and Time.get_ticks_usec() < until_usec:
