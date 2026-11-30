@@ -100,7 +100,7 @@ func _stage(title: String, tag: String, big: Control, info: Array, ctrls: Array,
 	v.add_theme_constant_override("separation", 2)
 	if big:
 		v.add_child(big)
-	var iv := U.vbox(info, 0)
+	var iv := U.vbox(info, 3) # room between the set picker and Supply
 	iv.custom_minimum_size.y = INFO_H
 	v.add_child(iv)
 	var cv := U.vbox(ctrls, 2)
