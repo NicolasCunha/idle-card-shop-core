@@ -373,6 +373,11 @@ static func set_open(state: Dictionary, open: bool) -> void:
 
 
 ## Time that passed with the shop closed, without simulating it.
+## True when time away with the shop closed has work to simulate (staff).
+static func closed_needs_catch_up(state: Dictionary) -> bool:
+	return not is_open(state) and not state.staff.is_empty()
+
+
 static func pass_closed(state: Dictionary, now: int) -> void:
 	var ms: int = now - int(state.lastTick)
 	if ms > 0:
@@ -981,7 +986,9 @@ static func _gain_xp(state: Dictionary, emp: Dictionary, skill: String) -> void:
 
 
 ## One action of a job. Returns true if it happened; otherwise sets emp.status.
-static func _do_task(state: Dictionary, sets: Dictionary, emp: Dictionary, job: Array) -> bool:
+## fill: buy past the shop's stock target until storage is full (routine Buy
+## step on All, Nicolas 2026-11-30, 3.2.5).
+static func _do_task(state: Dictionary, sets: Dictionary, emp: Dictionary, job: Array, fill := false) -> bool:
 	var task: String = job[0]
 	var only = job[1]
 	match task:
@@ -999,7 +1006,7 @@ static func _do_task(state: Dictionary, sets: Dictionary, emp: Dictionary, job: 
 				emp.status = "sold out"
 				return false
 			var g: String = "b:" + cset.id
-			var shop_wants: bool = JS.num(state.stock.get(cset.id)) < state.rules.stockTarget
+			var shop_wants: bool = fill or JS.num(state.stock.get(cset.id)) < state.rules.stockTarget
 			if shop_wants and storage_free(state) >= 1:
 				if not buy_booster(state, cset, state.rules.cashReserve):
 					emp.status = "cash reserve"
@@ -1775,7 +1782,11 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 			_log(state, "day", "New market day: %s" % Market.day_label(day, int(state.firstDay)))
 		advance_supply(state, sets)
 	if closed:
-		# Closed: the clock stands still (the day only changes on the first tick).
+		# Closed: the market clock stands still (the day only changes on the
+		# first tick), no customers, campaigns or shipments. Staff keep working
+		# and are paid for it (Nicolas, 2026-11-30, 3.2.5).
+		for emp in state.staff.duplicate():
+			_tick_employee(state, sets, emp, dt)
 		_check_unlocks(state, sets)
 		return
 	state.customerTimer -= dt

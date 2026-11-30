@@ -40,3 +40,8 @@ Revision 24: the `settings` step mentions the shop name and Esc; new upgrade-onl
 ## Checks
 
 `tests/run_tests.gd` `_test_32`: v9 -> v10, name cut to 40, random names, two saves with their own backups and meta, rename and delete, remove-confirm lookup, test set with one card per rarity. Screens: `godot --path desktop -- --shots-menu` with `XDG_DATA_HOME` at a temp folder (`SHOT_THEME=light|dark`).
+
+## 3.2.5
+
+- Esc is read in `main._input`, before the controls: a focused control used to eat it and the menu did not open. With a text box focused, Esc only releases it; the booster opening keeps its own Esc.
+- Settings > Quit opens a box (Nicolas, 2026-11-30): Exit to menu (the main menu over the shop) or Exit to desktop (save and close). The main menu's own Quit closes the game as before.

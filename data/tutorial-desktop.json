@@ -1,5 +1,5 @@
 {
- "revision": 24,
+ "revision": 25,
  "steps": [
   {
    "id": "shop-tab",
@@ -165,7 +165,7 @@
   {
    "id": "open-shop",
    "title": "Open the shop",
-   "text": "Your shop is closed, so time is paused. Open it and customers start coming in, market days pass and, later, your staff get to work.",
+   "text": "Your shop is closed, so customers stay away and the market day waits. Open it and customers start coming in.",
    "target": "shop-toggle",
    "tab": "shop",
    "done": "shopOpen",
@@ -209,7 +209,7 @@
   {
    "id": "close-shop",
    "title": "Open and close",
-   "text": "Close up whenever you like and time stops until you open again. If you quit with it open, the shop keeps running while you're away.",
+   "text": "Close up whenever you like: customers and market days wait until you open again, while staff keep working. Time away works the same way.",
    "target": "shop-toggle",
    "next": true,
    "core": true
@@ -241,7 +241,7 @@
   {
    "id": "shop-toggle-new",
    "title": "New: open and close",
-   "text": "Something new: open and close the shop here. Time, customers and staff move only while it's open.",
+   "text": "Something new: open and close the shop here. Customers and market days move only while it's open.",
    "target": "shop-toggle",
    "next": true,
    "rev": 15,
@@ -568,6 +568,23 @@
    "target": "shop-name",
    "next": true,
    "rev": 24,
+   "upgradeOnly": true
+  },
+  {
+   "id": "closed-staff",
+   "title": "Staff work when closed",
+   "text": "Something new: your staff keep working while the shop is closed, and get paid for it. Only customers and market days wait.",
+   "target": "shop-toggle",
+   "next": true,
+   "rev": 25,
+   "upgradeOnly": true
+  },
+  {
+   "id": "buy-all",
+   "title": "Buy All",
+   "text": "Also new: a routine Buy step on All now fills your storage, past the stock target.",
+   "next": true,
+   "rev": 25,
    "upgradeOnly": true
   }
  ]

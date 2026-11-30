@@ -7,6 +7,7 @@ Nicolas tested 2.3.0 on 2026-11-29 and asked for a tutorial that explains the ga
 - Top bar: `Open shop` / `Close shop` next to the market day (`Day 3 · closed` while closed). Tag `shop-toggle`.
 - Time only runs while the shop is open. `state.closedMs` adds up every millisecond the shop was closed, and the game clock is real time minus it (`Game.game_now`), so market days, releases, customers, staff, salaries, warehouse fees and campaigns all stand still. Manual buy, open, price and list still work.
 - `Game.tick` with the shop closed only moves `closedMs`, `lastTick` and play time (and sets the first day). Offline catch-up with the shop closed simulates nothing (`Game.pass_closed`). With it open, offline time is simulated as before.
+- 3.2.5 (Nicolas, 2026-11-30): staff keep working while the shop is closed, and are paid per second as when open; the market day, customers, campaigns, warehouse fees and shipments still wait. Time away with the shop closed is simulated when there is staff (`Game.closed_needs_catch_up`), otherwise skipped as before. Tutorial rev 25 (`closed-staff`, upgraders only; `open-shop`, `close-shop` and `shop-toggle-new` texts).
 - Debug day skips open the shop first.
 
 ### Save v9

@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_test_set_picker()
 	_test_32()
 	_test_fast_catch_up()
+	_test_325()
 	_test_collection_packs() # last: mounts test packs over res://
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
@@ -39,7 +40,7 @@ func _test_project_settings() -> void:
 	ok(ProjectSettings.get_setting("display/window/size/viewport_width") == 640, "base width 640")
 	ok(ProjectSettings.get_setting("display/window/size/viewport_height") == 360, "base height 360")
 	ok(ProjectSettings.get_setting("display/window/stretch/mode") == "disabled", "stretch done by PixelScale")
-	var fits := {Vector2i(800, 600): 1.0, Vector2i(1024, 768): 1.5, Vector2i(1038, 780): 1.5, Vector2i(1280, 720): 2.0, Vector2i(1440, 900): 2.0,
+	var fits := {Vector2i(800, 600): 1.25, Vector2i(1152, 648): 1.75, Vector2i(1024, 768): 1.5, Vector2i(1038, 780): 1.5, Vector2i(1280, 720): 2.0, Vector2i(1440, 900): 2.0,
 		Vector2i(1600, 900): 2.0, Vector2i(1920, 1032): 2.0, Vector2i(1920, 1080): 3.0, Vector2i(2560, 1440): 4.0, Vector2i(1366, 768): 2.0, Vector2i(500, 300): 1.0}
 	for sz in fits:
 		ok(PixelScale.factor_for(sz) == fits[sz], "zoom %s" % sz, str(PixelScale.factor_for(sz)))
@@ -460,7 +461,7 @@ func _test_26() -> void:
 		have[secret[0].id] = 0
 		ok(BT.star_text(BT.stars(s, tr)) == "☆", "selling a secret takes the filled star away")
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
-	ok(int(Tutorial.data.revision) == 24, "tutorial rev 24")
+	ok(int(Tutorial.data.revision) == 25, "tutorial rev 25")
 	ok(Fmt.money(1.5e12) == "$1.50T" and Fmt.money(1e15) == "$1.00Qa" and Fmt.money(2e40).contains("e40"), "big money uses T, Qa and e", Fmt.money(1e15) + " " + Fmt.money(2e40))
 	# 2.8.0: bulk one card, ownership version, tutorial bonus once, warehouse upgrades.
 	var bk := Game.new_state(sets, data.order, 1795800001000)
@@ -660,6 +661,53 @@ func _test_fast_catch_up() -> void:
 		if runs[0][k] <= 0 or absf(runs[1][k] - runs[0][k]) > 0.1 * runs[0][k]:
 			close = false
 	ok(close, "5 s catch-up ticks within 10% of 1 s ticks", str(runs))
+
+
+## 3.2.5: staff work with the shop closed; routine Buy All fills storage.
+func _test_325() -> void:
+	var data := GameData.load_collections()
+	var sets: Dictionary = data.sets
+	var now := 1795800001000
+	var s := _busy_shop(sets, data.order, now)
+	Game.set_open(s, false)
+	ok(Game.closed_needs_catch_up(s), "closed shop with staff gets a catch-up")
+	var day0: int = s.day
+	var cust: int = s.stats.customers
+	var opened: int = s.stats.boostersOpened
+	var paid: float = s.stats.salariesPaid
+	var from: int = int(s.lastTick)
+	Game.catch_up_slice(s, sets, from, 3600, 0, Time.get_ticks_usec() + 60_000_000, true)
+	ok(s.day == day0 and s.stats.customers == cust, "closed: no days, no customers with staff either")
+	ok(s.stats.boostersOpened > opened and s.stats.salariesPaid > paid, "closed: staff work and are paid",
+		"opened +%d, paid +%.2f" % [s.stats.boostersOpened - opened, s.stats.salariesPaid - paid])
+	var empty := Game.new_state(sets, data.order, now)
+	ok(not Game.closed_needs_catch_up(empty), "closed shop without staff skips its time away")
+	# Buy All in a routine buys past the stock target; x1 stops there.
+	var base: Dictionary = sets[data.order[0]]
+	for rep in [1, 0]:
+		var b := Game.new_state(sets, data.order, now)
+		b.setupDone = true
+		b.shopOpen = true
+		Game.prepare(b, sets)
+		Game.tick(b, sets, 0, now)
+		b.money = 1e6
+		for i in 4:
+			Game.buy_upgrade(b, "storage")
+		Game.hire(b)
+		var r := Routines.create(b)
+		r.steps = [{"do": "buy", "set": base.id, "rep": rep}]
+		Routines.changed(b, r)
+		Routines.assign(b.staff[0], r)
+		var t := now
+		for i in 3000:
+			t += 1000
+			Game.tick(b, sets, 1, t)
+		var stock := int(JS.num(b.stock.get(base.id)))
+		if rep == 1:
+			ok(stock == int(b.rules.stockTarget), "routine Buy x1 stops at the stock target", str(stock))
+		else:
+			ok(stock > int(b.rules.stockTarget) and Game.storage_free(b) < 1, "routine Buy All fills storage past the target",
+				"%d boosters, %d free" % [stock, Game.storage_free(b)])
 
 
 func _test_32() -> void:

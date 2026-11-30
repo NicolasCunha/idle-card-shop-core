@@ -92,7 +92,7 @@ func build() -> void:
 			OS.shell_open(ProjectSettings.globalize_path(SaveData.saves_dir())), "", Strings.TIPS.saveFolder),
 		U.btn("Reset", func(): App.main.ask_reset(), "Danger", Strings.TIPS.reset),
 		U.btn("Main menu", func(): App.main.show_menu(), "Primary", Strings.TIPS.mainMenu),
-		U.btn("Quit", func(): App.main.quit_game(), "", Strings.TIPS.quit)]), saved]))
+		U.btn("Quit", func(): App.main.ask_quit(), "", Strings.TIPS.quit)]), saved]))
 	right_col.add_child(_debug())
 	right_col.add_child(U.wrap("IdleCardShop %s · %s" % [SaveData.GAME_VERSION, Strings.FOOT], "Muted"))
 

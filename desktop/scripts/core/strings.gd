@@ -135,6 +135,8 @@ const PICKER_TIPS := {
 const COND_NAMES := {"incomplete": "Incomplete", "complete": "Complete", "packs": "Has packs", "nopacks": "No packs", "room": "Showcase room", "money": "Money over"}
 const REPEAT_NAMES := {1: "x1", 5: "x5", 0: "All"}
 
+const QUIT_ASK := "Quit this shop? It is saved."
+
 const TIPS := {
 	"manual": "Nobody works on this step. Do it by hand or assign staff.",
 	"assign": "Assign staff in the Staff room.",
@@ -151,8 +153,8 @@ const TIPS := {
 	"routineStaff": "Employees running this routine.",
 	"stepSet": "Collection for this step.",
 	"nextSet": "A new collection every 12 market days. The countdown waits while the shop or the game is closed.",
-	"openShop": "Open the doors. Time runs: customers come, staff work, market days pass.",
-	"closeShop": "Close the doors. Time stops until you open again. Nothing is lost.",
+	"openShop": "Open the doors. Customers come and market days pass.",
+	"closeShop": "Close the doors. Customers and market days wait; staff keep working.",
 	"awards": "Goals you reached and the ones left.",
 	"news": "New collections, reprints, rival shops and game updates.",
 	"buyN": "Buy this many boosters from the distributor.",
@@ -174,7 +176,7 @@ const TIPS := {
 	"mainMenu": "Save and open the menu. Esc does the same.",
 	"addSource": "A GitHub repo whose latest release has a catalog.json, like NicolasCunha/idle-card-shop-pokemon-cdn.",
 	"reset": "Start this shop over. This game is lost.",
-	"quit": "Save and close the game.",
+	"quit": "Save, then go to the menu or close the game.",
 	"accessory": "Bought at cost into storage, to sell on the shelf.",
 	"recallShelf": "Back to storage.",
 	"whNew": "A new warehouse: 100K space, $250 per market day.",
@@ -187,7 +189,7 @@ const TIPS := {
 	"listMax": "Every copy you can list.",
 	"hire": "Hiring fee now, then a salary every market day.",
 	"train": "Raise this skill one level. Costs money and takes a while.",
-	"stepRep": "All: repeat while it works, then go on.",
+	"stepRep": "All: repeat while it works, then go on. Buy All fills storage past the stock target.",
 	"stepKeep": "Copies of each card kept in the binder. Empty: shop rule.",
 	"stepBelow": "Sells only cards worth less. Empty: shop rule. 0: any card.",
 	"stepAdd": "Add a step below.",
