@@ -125,6 +125,30 @@ static func star_icon(filled: bool) -> ImageTexture:
 	return _stars[filled]
 
 
+## Game badges for the collection picker: a letter on the game's colour, so
+## the game never shows by colour alone (3.1.0).
+const GAME_BADGES := {
+	"pokemon": ["#b5573f", ["####.", "#...#", "####.", "#....", "#...."]],
+	"magic": ["#6f5c9c", ["#...#", "##.##", "#.#.#", "#...#", "#...#"]],
+}
+static var _badges := {}
+
+
+static func game_icon(game: String) -> ImageTexture:
+	if _badges.has(game):
+		return _badges[game]
+	var spec: Array = GAME_BADGES.get(game, ["#8a7660", [".....", ".###.", ".#.#.", ".###.", "....."]])
+	var img := Image.create_empty(9, 9, false, Image.FORMAT_RGBA8)
+	img.fill(Color(spec[0]))
+	var ink := Color("#fffaf0")
+	for y in 5:
+		for x in 5:
+			if spec[1][y][x] == "#":
+				img.set_pixel(x + 2, y + 2, ink)
+	_badges[game] = ImageTexture.create_from_image(img)
+	return _badges[game]
+
+
 ## A transparent icon: holds the place of an unticked mark (a
 ## PlaceholderTexture2D draws a magenta pixel).
 static func blank(w: int, h: int) -> ImageTexture:
@@ -264,6 +288,13 @@ static func build_theme() -> Theme:
 	t.set_icon("arrow", "OptionButton", icon("arrow_down"))
 	t.set_constant("arrow_margin", "OptionButton", 3)
 	t.set_constant("modulate_arrow", "OptionButton", 1)
+	# 3.1.0: the collection picker (SetPicker), a MenuButton drawn like an
+	# OptionButton; icons keep their own colours (game badges).
+	t.set_type_variation("Picker", "MenuButton")
+	_button(t, "Picker", c.surface2, c.text, c.accent_soft, edge, Vector4(4, 2, 12, 2))
+	for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
+		t.set_color(k, "Picker", Color.WHITE)
+	t.set_constant("h_separation", "Picker", 3)
 	t.set_stylebox("panel", "PopupMenu", box(c.surface, edge, 1, Vector4(2, 2, 2, 2)))
 	t.set_stylebox("hover", "PopupMenu", box(c.accent_soft, c.accent_soft, 0, Vector4(2, 0, 2, 0)))
 	t.set_color("font_color", "PopupMenu", c.text)

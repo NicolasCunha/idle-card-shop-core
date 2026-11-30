@@ -153,11 +153,10 @@ func build() -> void:
 	# Distributor
 	var info: Array = []
 	if App.released().size() > 1:
-		var pick := U.option(App.set_items(), sid, func(v):
+		var pick := SetPicker.make(App.set_items(), sid, func(v):
 			App.ui.shopSet = v
 			App.main.redraw(true), "")
 		# long names would widen the first card: clip them
-		pick.fit_to_longest_item = false
 		pick.clip_text = true
 		pick.custom_minimum_size.x = 40
 		info.append(U.tag(pick, "shop-set"))

@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_test_v8()
 	_test_v9()
 	_test_26()
+	_test_set_picker()
 	_test_collection_packs() # last: mounts test packs over res://
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
@@ -457,7 +458,7 @@ func _test_26() -> void:
 		have[secret[0].id] = 0
 		ok(BT.star_text(BT.stars(s, tr)) == "☆", "selling a secret takes the filled star away")
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
-	ok(int(Tutorial.data.revision) == 22, "tutorial rev 22")
+	ok(int(Tutorial.data.revision) == 23, "tutorial rev 23")
 	ok(Fmt.money(1.5e12) == "$1.50T" and Fmt.money(1e15) == "$1.00Qa" and Fmt.money(2e40).contains("e40"), "big money uses T, Qa and e", Fmt.money(1e15) + " " + Fmt.money(2e40))
 	# 2.8.0: bulk one card, ownership version, tutorial bonus once, warehouse upgrades.
 	var bk := Game.new_state(sets, data.order, 1795800001000)
@@ -490,6 +491,32 @@ func _test_26() -> void:
 ## Collection packs (docs/sdd/collection-packs.md): a zip in the packs folder
 ## loads as a collection, after the built-in ones; a pack with a built-in id
 ## replaces it in place; rarities carry their foil.
+## 3.1.0: collection picker grouped by game, list height cap.
+func _test_set_picker() -> void:
+	ok(SetPicker.rows_for(360) == 20 and SetPicker.rows_for(600) == 20, "picker shows 20 rows on normal windows")
+	ok(SetPicker.rows_for(200) == 17 and SetPicker.rows_for(60) == 8, "picker shows fewer rows on short windows, at least 8")
+	ok(SetPicker.game_of({}) == "pokemon" and SetPicker.game_of({"game": "magic"}) == "magic", "collections without a game are Pokemon")
+	var keep := App.sets
+	App.sets = {"a": {"name": "A"}, "b": {"name": "B", "game": "magic"}, "c": {"name": "C", "game": "pokemon"}}
+	ok(SetPicker.games(["a", "b", "c"]) == ["pokemon", "magic"], "games in first-seen order")
+	var got := []
+	var m := SetPicker.make([["@any", "Any"], ["a", "A"], ["b", "B"], ["c", "C"]], "b", func(v): got.append(v))
+	var root := m.get_popup()
+	ok(root.item_count == 3 and root.get_item_submenu_node(1) != null and root.get_item_submenu_node(1).item_count == 2, "picker groups sets by game, other items on top", str(root.item_count))
+	ok(m.text == "B" and m.icon != null, "picker shows the chosen set with its game badge")
+	root.get_item_submenu_node(1).index_pressed.emit(1)
+	ok(got == ["c"] and m.text == "C", "picking in a game list calls back with the set id", str(got))
+	var one := SetPicker.make([["a", "A"], ["c", "C"]], "a", func(_v): pass)
+	ok(one.get_popup().item_count == 2 and one.get_popup().get_item_submenu_node(0) == null and one.icon == null, "one game keeps a flat list")
+	m.free()
+	one.free()
+	App.sets = keep
+	var s := {}
+	ok(not Tutorial.check("twoGames", s), "games tip waits for a second game")
+	s["_games"] = 2
+	ok(Tutorial.check("twoGames", s), "games tip shows with two games")
+
+
 func _write_pack(path: String, id: String, cards: int, foil_rects: Dictionary = {}) -> void:
 	var img := Image.create(50, 70, false, Image.FORMAT_RGB8)
 	img.fill(Color(0.8, 0.6, 0.2))

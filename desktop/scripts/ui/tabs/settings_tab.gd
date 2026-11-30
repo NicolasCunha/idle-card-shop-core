@@ -123,7 +123,7 @@ func _debug() -> PanelContainer:
 	n.keep_editing_on_text_submit = true # 2.8.0: Enter keeps typing
 	n.text = "10"
 	n.custom_minimum_size.x = 30
-	v.add_child(U.hbox([U.option(App.set_items(), ids[0], func(val): pick.id = val), n,
+	v.add_child(U.hbox([SetPicker.make(App.set_items(), ids[0], func(val): pick.id = val), n,
 		U.small("Add boosters", func(): App.main.act(func(): DebugTools.add_boosters(App.state, App.sets[pick.id], n.text))),
 		U.small("Open free", func():
 			var st: Dictionary = App.sets[pick.id]

@@ -121,6 +121,8 @@ const UPGRADE_TEXT := {
 }
 
 ## Staff routines (Routines, docs/sdd/staff-routines.md).
+## Collection "game" ids (3.1.0, set picker). Unknown ids show capitalised.
+const GAME_NAMES := {"pokemon": "Pokémon", "magic": "Magic"}
 const STEP_NAMES := {"buy": "Buy", "open": "Open", "price": "Price", "bulk": "Bulk", "if": "If", "else": "Else", "end": "End"}
 const PICKER_NAMES := {"@same": "Same set", "@least": "Least complete", "@next": "Next incomplete", "@newest": "Newest", "@any": "Any"}
 const PICKER_TIPS := {

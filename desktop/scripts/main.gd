@@ -622,6 +622,30 @@ func _shots_ui() -> void:
 		opts[0].show_popup()
 		await snap.call("ui-01-dropdown")
 		opts[0].get_popup().hide()
+	# 3.1.0: the collection picker, its game list and a game's sets.
+	DebugTools.release_all(state, sets, prefs)
+	for tab in ["shop", "binder"]:
+		switch_tab(tab)
+		await snap.call("ui-%s-picker" % tab)
+		var picks := _panel_host.find_children("*", "MenuButton", true, false).filter(func(m): return m.theme_type_variation == "Picker")
+		if picks.is_empty():
+			continue
+		var b: MenuButton = picks[0]
+		b.show_popup()
+		await snap.call("ui-%s-picker-games" % tab)
+		var root := b.get_popup()
+		for i in root.item_count:
+			var sub := root.get_item_submenu_node(i)
+			if sub:
+				# where hovering the game's row opens it, kept on screen
+				sub.reset_size()
+				var at := root.position + Vector2i(root.size.x, i * 11)
+				at.y = mini(at.y, int(get_viewport().get_visible_rect().size.y) - sub.size.y)
+				sub.position = at
+				sub.popup()
+				await snap.call("ui-%s-picker-%d" % [tab, i])
+				sub.hide()
+		root.hide()
 	Game.buy_boosters(state, sets[order[0]], 3)
 	open_one(sets[order[0]])
 	await snap.call("ui-02-opening")
@@ -1458,6 +1482,7 @@ func _floor_sales_hidden(st: Dictionary, fn: Callable):
 
 func _update_tutorial_body() -> void:
 	var paid: bool = state.tutorial.get("bonus", false)
+	state["_games"] = SetPicker.games(App.released()).size()
 	var step = _floor_sales_hidden(state, func(): return Tutorial.current_step(state))
 	state["_guided"] = Tutorial.guided(state)
 	state["_guidedHold"] = state["_guided"] and Tutorial.check("cardsSold", state)
