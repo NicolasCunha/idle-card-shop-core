@@ -7,6 +7,7 @@ IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 - A routine Buy step on All fills your storage, past the stock target.
 - Esc opens the menu even when a box or list has focus (it only leaves a search box first).
 - Quit in Settings asks: Exit to menu or Exit to desktop.
+- Achievements are listed like News: the name on top, what it asks below.
 
 3.2.4
 - Large windows and fullscreen are back to the 3.2.2 size. Only small windows (like 1024x768) keep the bigger 1.5x zoom.

@@ -2268,13 +2268,13 @@ func _render_news() -> void:
 func show_awards() -> void:
 	var all := Achievements.list(sets)
 	var got := all.filter(func(a): return state.achievements.get(a.id) != null).size()
-	var g := U.grid(3, [], 6)
+	# 3.2.5 (Nicolas): laid out like News, the name on top and what it asks below.
+	var g := U.vbox([], 3)
 	for a in all:
 		var day = state.achievements.get(a.id)
-		var mark := U.label("★" if day != null else "☆", "Head" if day != null else "Muted")
-		g.add_child(mark)
-		g.add_child(U.hbox([U.label(a.name, "" if day != null else "Muted"), U.expand(U.label(a.desc, "Muted"))]))
-		g.add_child(U.label(Market.day_label(day, state.firstDay) if day != null else "", "Muted"))
+		var head := U.hbox([U.label(("★ " if day != null else "☆ ") + a.name, "Head" if day != null else ""), U.grow(),
+			U.label(Market.day_label(day, state.firstDay) if day != null else "", "Muted")])
+		g.add_child(U.box([head, U.wrap(a.desc, "Muted", 300)], "Inset"))
 	_scroll_modal([U.hbox([U.label("Achievements", "Head"), U.label("%d / %d" % [got, all.size()], "Muted")])], g,
 		[U.hbox([U.grow(), U.btn("Done", close_overlay, "Primary")])], 380)
 
