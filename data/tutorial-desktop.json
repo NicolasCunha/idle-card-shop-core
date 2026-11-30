@@ -1,5 +1,5 @@
 {
- "revision": 23,
+ "revision": 24,
  "steps": [
   {
    "id": "shop-tab",
@@ -526,10 +526,11 @@
   {
    "id": "settings",
    "title": "Settings",
-   "text": "Theme, sound, saves and this tutorial are all in Settings, whenever you need them.",
+   "text": "Your shop's name, the theme, sound and this tutorial are all in Settings. Esc opens the menu, where you can start or load another shop.",
    "target": "tab:settings",
    "when": "hasStaff",
-   "next": true
+   "next": true,
+   "rev": 24
   },
   {
    "id": "nextset",
@@ -559,6 +560,15 @@
    "when": "twoGames",
    "next": true,
    "rev": 23
+  },
+  {
+   "id": "shop-name",
+   "title": "Your shop's name",
+   "text": "Your shop can have a name now: set it in Settings. Esc opens the new menu, where you can start more shops and switch between them.",
+   "target": "shop-name",
+   "next": true,
+   "rev": 24,
+   "upgradeOnly": true
   }
  ]
 }

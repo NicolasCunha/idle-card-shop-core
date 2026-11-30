@@ -1,6 +1,13 @@
 {
   "items": [
     {
+      "id": "2026-11-30-start-menu",
+      "date": "2026-11-30",
+      "version": "3.2.0",
+      "title": "Main menu and shop names",
+      "text": "A main menu opens before the game and with Esc. Give your shop a name in New game or Settings, and keep several shops: Load game lists them all."
+    },
+    {
       "id": "2026-11-30-games",
       "date": "2026-11-30",
       "version": "3.1.0",

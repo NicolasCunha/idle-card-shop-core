@@ -1,5 +1,13 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.2.0
+- A main menu before the game: New game, Load game, Settings and Quit. Esc opens it in the game, and Esc again closes it.
+- Name your shop (up to 40 characters, or Random). The name replaces IdleCardShop at the top left; change it any time in Settings, Shop. Empty means IdleCardShop.
+- Several saves: every New game is its own shop. Load game lists them with their day, cash, cards, staff and Fame, to load, rename, export or delete. Your current save is the first shop in the list.
+- Collections are in the menu's Settings too. Removing a collection names the saves that have its cards; their cards are deleted.
+- With no collection installed, New game warns and starts with a test set of one card per rarity.
+- Import adds the file as a new shop instead of replacing the one you play.
+
 3.1.0
 - With Pokémon and Magic collections installed, every collection list opens on the games first (P and M badges), then the game's collections.
 - Long collection lists scroll: 20 rows at most, fewer on short windows.

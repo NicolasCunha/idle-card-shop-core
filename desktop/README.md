@@ -10,7 +10,7 @@ The desktop build of IdleCardShop, in Godot 4.7 with GDScript. The browser game 
 
 The game is laid out on a 640×360 canvas with a hand-drawn pixel font and scales by whole numbers only (2× in a 1280×720 window, 3× full screen on 1080p), so pixels stay sharp. Settings > Display has the window size and full screen; F11 toggles full screen.
 
-Saves live in the Godot user folder (Settings > System > Open save folder): `save.json` plus three backups, and `prefs.json` for this device. Export and Import read and write the same JSON as the browser game, both ways.
+Saves live in the Godot user folder, under `saves/` (Settings > System > Open save folder): one `<id>.json` per shop plus three backups and a small `.meta.json` for the Load game list, and `prefs.json` for this device (3.2.0, [docs/sdd/start-menu.md](../docs/sdd/start-menu.md)). Export and Import read and write the same JSON as the browser game, both ways.
 
 ## Screenshots for review
 

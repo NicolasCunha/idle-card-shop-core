@@ -166,11 +166,14 @@ const TIPS := {
 	"restartTutorial": "Play the tutorial again from the start.",
 	"saveNow": "The game also saves every 10 seconds.",
 	"export": "Write the save to a file you can keep or move.",
-	"import": "Load a save file. Replaces this game.",
-	"saveFolder": "Folder with the save, its backups and settings.",
-	"collections": "Pick the card collections to download. Removing one deletes its cards from your save.",
+	"import": "Load a save file as a new shop.",
+	"saveFolder": "Folder with the saves, their backups and settings.",
+	"collections": "Pick the card collections to download. Removing one deletes its cards from every save that has them.",
+	"shopName": "Shown at the top left. Empty: IdleCardShop.",
+	"randomName": "Pick a random name.",
+	"mainMenu": "Save and open the menu. Esc does the same.",
 	"addSource": "A GitHub repo whose latest release has a catalog.json, like NicolasCunha/idle-card-shop-pokemon-cdn.",
-	"reset": "Start a new shop. This game is lost.",
+	"reset": "Start this shop over. This game is lost.",
 	"quit": "Save and close the game.",
 	"accessory": "Bought at cost into storage, to sell on the shelf.",
 	"recallShelf": "Back to storage.",
@@ -251,7 +254,9 @@ const FEEL_ICON := {"cheap": "▼", "fair": "●", "pricey": "▲", "steep": "�
 
 const TOASTS := {"showcaseFull": "Showcase full", "shelfFull": "Shelf full", "badCode": "Wrong code", "tutorialBonus": "Tutorial bonus +$100"}
 const SKIP_TUTORIAL := "Skip the tutorial and get the $100 bonus now?"
-const WELCOME_TITLE := "Welcome to IdleCardShop"
+const WELCOME_TITLE := "Welcome to %s"
+## New game with no collection installed (3.2.0): the built-in test set.
+const PLACEHOLDER_ONLY := "Test set only: 1 card per rarity."
 const WELCOME := "You just took over a small trading card shop.\n\nBuy sealed boosters, open them, and sell the cards to your customers. Grow the shop, hire staff to run it, and complete every collection.\n\nNo rush: the shop runs at your pace, and nothing is lost while you are away."
 const TUTORIAL_GO := "Go to %s."
 
@@ -263,3 +268,27 @@ const PASSED := {"cheap": "Maybe later.", "fair": "Maybe later.", "pricey": "Bit
 const FLOOR_EMPTY := "Nothing here..."
 
 const FOOT := "Free fan game. Not affiliated with any card game publisher."
+
+
+## Random shop names (3.2.0, New game and Settings > Shop): adjective + noun,
+## like GitHub's suggested repo names. Calm words, no brands or card names.
+const NAME_ADJECTIVES := [
+	"Amber", "Bright", "Brave", "Breezy", "Cheerful", "Clever", "Cozy", "Curious", "Dapper", "Dusty",
+	"Faithful", "Fancy", "Fuzzy", "Gentle", "Gilded", "Golden", "Grand", "Happy", "Hidden", "Humble",
+	"Jolly", "Kind", "Lazy", "Little", "Lucky", "Mellow", "Merry", "Misty", "Modest", "Nimble",
+	"Noble", "Patient", "Peaceful", "Plucky", "Polished", "Quiet", "Rosy", "Rusty", "Silver", "Shiny",
+	"Sleepy", "Snug", "Steady", "Sunny", "Sweet", "Swift", "Tidy", "Tiny", "Velvet", "Wandering",
+	"Warm", "Whimsical", "Wise", "Witty", "Woolly", "Young", "Zesty", "Crimson", "Sturdy", "Starry",
+]
+const NAME_NOUNS := [
+	"Acorn", "Badger", "Biscuit", "Bramble", "Button", "Candle", "Comet", "Compass", "Cricket", "Dragonfly",
+	"Ember", "Falcon", "Fern", "Firefly", "Fox", "Garden", "Gecko", "Harbor", "Hedgehog", "Heron",
+	"Kettle", "Lantern", "Lark", "Maple", "Marmot", "Meadow", "Moth", "Muffin", "Nutmeg", "Otter",
+	"Owl", "Parcel", "Pebble", "Pelican", "Pinecone", "Puffin", "Quill", "Raccoon", "Raven", "Robin",
+	"Satchel", "Sparrow", "Squirrel", "Teapot", "Thistle", "Toad", "Trinket", "Tortoise", "Walrus", "Willow",
+	"Wombat", "Wren", "Teacup", "Lighthouse", "Mitten", "Pudding", "Beacon", "Bluebell", "Clover", "Pumpkin",
+]
+
+
+static func random_shop_name() -> String:
+	return "%s %s" % [NAME_ADJECTIVES.pick_random(), NAME_NOUNS.pick_random()]

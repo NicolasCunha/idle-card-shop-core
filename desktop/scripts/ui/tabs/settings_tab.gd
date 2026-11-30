@@ -5,8 +5,8 @@ extends TabPanel
 
 func sig() -> String:
 	var p := App.prefs
-	return "%s|%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%s" % [p.theme, p.reduceMotion, p.get("skipOpening", false), p.muteMaster, p.muteMusic, p.muteEffects,
-		App.state.tutorial.done.size() == 0, p.debug, p.windowMode, App.state.staff.size(), App.released().size(), p.resolution]
+	return "%s|%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%s|%s" % [p.theme, p.reduceMotion, p.get("skipOpening", false), p.muteMaster, p.muteMusic, p.muteEffects,
+		App.state.tutorial.done.size() == 0, p.debug, p.windowMode, App.state.staff.size(), App.released().size(), p.resolution, App.state.get("shopName", "")]
 
 
 func _toggle(text: String, on: bool, cb: Callable, tip := "") -> Button:
@@ -43,6 +43,17 @@ func build() -> void:
 	cols.add_child(right_col)
 	add_child(cols)
 
+	# 3.2.0: the shop's name, shown at the top left (docs/sdd/start-menu.md).
+	var nf := StartMenu.name_field(App.state.get("shopName", ""), func(_t): pass, 120)
+	var name_edit: LineEdit = nf[0]
+	name_edit.text_submitted.connect(func(t):
+		App.main.rename_shop(t)
+		name_edit.release_focus())
+	name_edit.focus_exited.connect(func(): App.main.rename_shop(name_edit.text))
+	nf[1].pressed.connect(func(): App.main.rename_shop(name_edit.text))
+	U.tag(name_edit, "shop-name-edit")
+	left.add_child(U.box([U.label("Shop", "Head"), U.hbox([U.fixed(U.label("Name"), 44), name_edit, nf[1]]), nf[2]]))
+
 	var sizes: Array = SaveData.RESOLUTIONS.map(func(r): return [r, r.replace("x", "×")])
 	var res := U.option(sizes, p.resolution, func(v):
 		App.prefs.resolution = v
@@ -76,8 +87,11 @@ func build() -> void:
 		U.btn("Collections", func(): App.main.show_collections(), "", Strings.TIPS.collections),
 		U.btn("Export", func(): App.main.export_save(), "", Strings.TIPS.export),
 		U.btn("Import", func(): App.main.import_save(), "", Strings.TIPS.import),
-		U.btn("Open save folder", func(): OS.shell_open(ProjectSettings.globalize_path("user://")), "", Strings.TIPS.saveFolder),
+		U.btn("Open save folder", func():
+			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SaveData.saves_dir()))
+			OS.shell_open(ProjectSettings.globalize_path(SaveData.saves_dir())), "", Strings.TIPS.saveFolder),
 		U.btn("Reset", func(): App.main.ask_reset(), "Danger", Strings.TIPS.reset),
+		U.btn("Main menu", func(): App.main.show_menu(), "Primary", Strings.TIPS.mainMenu),
 		U.btn("Quit", func(): App.main.quit_game(), "", Strings.TIPS.quit)]), saved]))
 	right_col.add_child(_debug())
 	right_col.add_child(U.wrap("IdleCardShop %s · %s" % [SaveData.GAME_VERSION, Strings.FOOT], "Muted"))
