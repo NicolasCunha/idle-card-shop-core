@@ -1,6 +1,13 @@
 {
   "items": [
     {
+      "id": "2026-11-30-first-sale",
+      "date": "2026-11-30",
+      "version": "3.0.1",
+      "title": "First sale fix",
+      "text": "First sale now unlocks when the card is paid for, not when the customer walks in. The tutorial sends one customer."
+    },
+    {
       "id": "2026-11-29-collections",
       "date": "2026-11-29",
       "version": "3.0.0",

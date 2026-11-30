@@ -98,7 +98,7 @@ func customer(ev: Dictionary) -> bool:
 		"browse": randf_range(1, 3.5), "moves": 1 if randf() < 0.45 else 0,
 		"path": [{"x": DOOR.x, "y": lane}, {"frac": spot.frac, "y": lane}, {"frac": spot.frac, "y": look}],
 		"phase": "in", "wait": 0.0, "text": text, "happy": happy, "feeling": look_at.f if look_at else "",
-		"paid": paid, "n": bought.size(), "walking": false,
+		"paid": paid, "n": bought.size(), "cards": bought.filter(func(l): return l.has("c")).size(), "walking": false,
 	}
 	if _reduced():
 		p.x = _spot_x(spot.frac)
@@ -108,6 +108,17 @@ func customer(ev: Dictionary) -> bool:
 		p.moves = 0
 	people.append(p)
 	return true
+
+
+## Cards bought by customers who have not reached the counter yet. The rules
+## count a sale when the customer walks in; achievements and the tutorial
+## wait for the floor to show it (3.0.1).
+func pending_cards() -> int:
+	var n := 0
+	for p in people:
+		if p.phase in ["in", "look", "talk"]:
+			n += int(p.get("cards", 0))
+	return n
 
 
 ## Moves everyone forward; main calls it every frame so the floor keeps

@@ -1218,7 +1218,7 @@ static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 		var cset: Dictionary = sets[it.s]
 		var card: Dictionary = cset.by_id[it.c]
 		var mv := market_value(state, cset, card)
-		var bought := _r() < buy_chance(it.p, mv, lenience)
+		var bought := _r() < buy_chance(it.p, mv, lenience) or guided
 		var f := feeling(it.p, mv)
 		_remember(state, it, f, bought)
 		var look := {"s": it.s, "c": it.c, "p": it.p, "f": f, "b": bought, "paid": 0.0}
@@ -1232,6 +1232,8 @@ static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 		look.paid = paid
 		_earn(state, paid, "cards")
 		state.stats.cardsSold += 1
+		if guided:
+			state["_guidedHold"] = true
 		if sale_listener.is_valid() and not quiet:
 			sale_listener.call(paid)
 	_tell_scene({"looks": looks, "guided": guided})
@@ -1722,7 +1724,11 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 		guard += 1
 		if guided:
 			# Tutorial (desktop 2.4.0): one customer at a time, only with cards
-			# in the showcase, looking at one card.
+			# in the showcase, looking at one card. 3.0.1: that customer buys,
+			# and nobody else comes in until the guided intro ends.
+			if state.get("_guidedHold", false):
+				state.customerTimer = 0.0
+				break
 			if state.showcase.size():
 				_customer_visit(state, sets)
 			state.customerTimer += GUIDED_INTERVAL

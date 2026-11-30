@@ -1,5 +1,5 @@
 {
- "revision": 21,
+ "revision": 22,
  "steps": [
   {
    "id": "shop-tab",
@@ -192,7 +192,7 @@
   {
    "id": "sale",
    "title": "First sale",
-   "text": "Keep the shop open until your first card sells. A cheaper tag will sell sooner.",
+   "text": "Give them a moment at the counter. Your first card is about to sell.",
    "target": "stage-sell",
    "tab": "shop",
    "done": "cardsSold",
