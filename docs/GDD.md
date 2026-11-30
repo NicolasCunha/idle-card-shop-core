@@ -400,9 +400,9 @@ On load, the game simulates 100% of the time since the last save, with no cap an
 
 **Offline simulation**
 
-- Uses exactly the same rules as live play (the same tick function), in 1 s steps (2 s after more than a day).
+- Uses exactly the same rules as live play (the same tick function), in 1 s steps up to a minute away and 5 s steps beyond (desktop 3.2.1, Nicolas 2026-11-30, `docs/sdd/fast-catch-up.md`). Customers keep their own timer and staff do several tasks per step, so nothing is skipped; only the order inside each 5 s can differ from live play.
 - The simulated clock moves along, so market days and releases change mid-simulation as they would live.
-- Runs in chunks so the page never freezes; a week away takes some tens of seconds.
+- Runs on a worker thread so the window never freezes; 13.5 hours away in a large shop takes under 40 seconds (3.2.1).
 - At the end, a summary: time away, money earned, boosters bought and opened, cards sold, levels gained.
 - With the tab open in the background the game keeps running; if the browser pauses the tab, the same catch-up covers the gap on return.
 

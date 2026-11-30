@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_test_26()
 	_test_set_picker()
 	_test_32()
+	_test_fast_catch_up()
 	_test_collection_packs() # last: mounts test packs over res://
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
@@ -547,6 +548,120 @@ func _write_pack(path: String, id: String, cards: int, foil_rects: Dictionary = 
 
 
 ## 3.2.0: shop name (save v10), several saves, the test set, the menu.
+## 3.2.1 faster catch-up (docs/sdd/fast-catch-up.md): same spares order, the
+## showcase cache in step, 5 s offline ticks close to 1 s ones.
+func _old_spares(state: Dictionary, sets: Dictionary, keep: float, only_set = null) -> Array:
+	var out := []
+	for sid in JS.keys(state.binder):
+		var cset = sets.get(sid)
+		if cset == null or (only_set != null and sid != only_set):
+			continue
+		var cards: Dictionary = state.binder[sid]
+		for cid in JS.keys(cards):
+			var n: float = cards[cid]
+			var card = cset.by_id.get(cid)
+			if card != null and n > keep:
+				out.append({"set": cset, "card": card, "n": n - keep, "mv": Game.market_value(state, cset, card), "_i": out.size()})
+	out.sort_custom(func(a, b): return a.mv > b.mv or (a.mv == b.mv and a._i < b._i))
+	return out
+
+
+func _busy_shop(sets: Dictionary, order: Array, now: int) -> Dictionary:
+	Game.set_random(Rng.seeded(99))
+	var s := Game.new_state(sets, order, now)
+	s.setupDone = true
+	s.shopOpen = true
+	s.seed = "fast-catch-up"
+	Game.prepare(s, sets)
+	Game.tick(s, sets, 0, now)
+	s.money = 1e6
+	var base: Dictionary = sets[order[0]]
+	for i in 6:
+		Game.buy_upgrade(s, "storage")
+		Game.buy_upgrade(s, "showcase")
+		Game.buy_upgrade(s, "staffRoom")
+	Game.buy_boosters(s, base, 60)
+	Game.open_boosters(s, sets, base, 40)
+	Game.price_spares(s, sets, 80, 0.05, 1)
+	for i in 3:
+		Game.hire(s)
+	Game.set_job(s, s.staff[0], 1, "buy", null)
+	Game.set_job(s, s.staff[1], 1, "open", null)
+	Game.set_job(s, s.staff[2], 1, "price", null)
+	return s
+
+
+func _test_fast_catch_up() -> void:
+	var data := GameData.load_collections()
+	var sets: Dictionary = data.sets
+	ok(Game.catch_up_step(60) == 1 and Game.catch_up_step(61) == 5 and Game.catch_up_step(48493) == 5, "catch-up ticks: 1 s up to a minute, 5 s past it")
+	ok(JS.order(["10", "x", "2", "007", "1"]) == ["1", "2", "10", "x", "007"], "JS key order of a subset", str(JS.order(["10", "x", "2", "007", "1"])))
+	var now := 1795800001000
+	var s := _busy_shop(sets, data.order, now)
+	# Spares: same list, same order as before (every keep, one set or all).
+	var same := true
+	for keep in [0.0, 1.0, 2.0]:
+		for only in [null, data.order[0]]:
+			var a := Game.spares(s, sets, keep, only)
+			var b := _old_spares(s, sets, keep, only)
+			if a.size() != b.size():
+				same = false
+				continue
+			for i in a.size():
+				if a[i].card != b[i].card or a[i].set != b[i].set or a[i].n != b[i].n or a[i].mv != b[i].mv:
+					same = false
+	ok(same and Game.spares(s, sets, 0.0).size() > 10, "spares list unchanged", str(Game.spares(s, sets, 0.0).size()))
+	# The showcase cache matches the showcase after sales, listings and a recall.
+	var t := now
+	var in_step := true
+	for i in 900:
+		t += 1000
+		Game.tick(s, sets, 1, t)
+		if i == 400:
+			Game.recall_showcase(s)
+			Game.price_spares(s, sets, 50, 0.0, 1)
+		var c = s.get("_sc")
+		if c == null or c.day != s.day or not is_same(c.arr, s.showcase):
+			continue
+		var sc := Game._showcase_cache(s, sets)
+		if sc.n != s.showcase.size():
+			in_step = false
+			break
+		for j in sc.n:
+			var it: Dictionary = s.showcase[j]
+			var card = sets[it.s].by_id.get(it.c)
+			var mv := Game.market_value(s, sets[it.s], card)
+			if sc.p[j] != it.p or sc.s[j] != it.s or sc.mv[j] != mv or sc.sq[j] != sqrt(mv):
+				in_step = false
+	ok(in_step and s.stats.cardsSold > 20, "showcase cache in step with the showcase", "sold %d" % s.stats.cardsSold)
+	# 5 s ticks against 1 s ticks over 3 hours, summed over 3 seeds: close,
+	# not identical (the order inside each 5 s differs).
+	var copy: Dictionary = JSON.parse_string(SaveData.to_json(s))
+	var runs := [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+	for seed in [6, 7, 8]:
+		for k in 2:
+			var step: int = [1, 5][k]
+			var r = SaveData.restore(copy, sets, data.order)
+			Game.prepare(r, sets)
+			Game.set_random(Rng.seeded(seed))
+			var before := [r.stats.earned, r.stats.cardsSold, r.stats.boostersOpened]
+			var from: int = int(r.lastTick)
+			var done := 0
+			Game.quiet = true
+			while done < 3 * 3600:
+				done += step
+				Game.tick(r, sets, step, from + done * 1000)
+			Game.quiet = false
+			runs[k][0] += r.stats.earned - before[0]
+			runs[k][1] += r.stats.cardsSold - before[1]
+			runs[k][2] += r.stats.boostersOpened - before[2]
+	var close := true
+	for k in 3:
+		if runs[0][k] <= 0 or absf(runs[1][k] - runs[0][k]) > 0.1 * runs[0][k]:
+			close = false
+	ok(close, "5 s catch-up ticks within 10% of 1 s ticks", str(runs))
+
+
 func _test_32() -> void:
 	var data := GameData.load_collections()
 	var sets: Dictionary = data.sets

@@ -5,9 +5,14 @@ class_name JS
 ## Object key order: integer-like keys ascending first, then the others in
 ## insertion order (ECMAScript OrdinaryOwnPropertyKeys).
 static func keys(d: Dictionary) -> Array:
+	return order(d.keys())
+
+
+## Some of an object's keys, in insertion order, put in JS key order.
+static func order(keys: Array) -> Array:
 	var ints := []
 	var rest := []
-	for k in d.keys():
+	for k in keys:
 		var s := str(k)
 		if s.is_valid_int() and (s == "0" or (not s.begins_with("0") and not s.begins_with("-") and not s.begins_with("+"))) and s.to_int() < 4294967295:
 			ints.append(s)

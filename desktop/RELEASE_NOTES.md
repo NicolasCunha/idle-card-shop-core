@@ -1,5 +1,8 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.2.1
+- Faster catch-up after time away: about 5 times faster in a large shop (13.5 hours took over 3 minutes, now under 40 seconds). Time away past a minute is replayed in 5-second steps.
+
 3.2.0
 - A main menu before the game: New game, Load game, Settings and Quit. Esc opens it in the game, and Esc again closes it.
 - Name your shop (up to 40 characters, or Random). The name replaces IdleCardShop at the top left; change it any time in Settings, Shop. Empty means IdleCardShop.
