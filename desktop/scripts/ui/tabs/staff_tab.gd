@@ -357,7 +357,7 @@ func _job_row(e: Dictionary, slot: int) -> HBoxContainer:
 		U.tag(job, "emp-job")
 	var sets: Array = [["", "Any"]]
 	sets.append_array(App.set_items())
-	var cs := U.option(sets, sid if sid else "", func(v):
+	var cs := SetPicker.make(sets, sid if sid else "", func(v):
 		var s = v if v != "" else null
 		App.main.act(func(): Game.set_job(App.state, e, slot, e.get("task2") if slot == 2 else e.task, s)), Strings.TIPS.jobSet)
 	cs.disabled = not task
@@ -401,9 +401,9 @@ func _build_rules() -> Control:
 	var g := U.grid(4, [], 6)
 	if App.released().size() > 1:
 		g.add_child(U.label("Buyer collection", "Muted"))
-		g.add_child(U.option(App.set_items(), r.buySet, func(v): _rule("buySet", v)))
+		g.add_child(SetPicker.make(App.set_items(), r.buySet, func(v): _rule("buySet", v)))
 		g.add_child(U.label("Opener collection", "Muted"))
-		g.add_child(U.option(App.set_items(), r.openSet, func(v): _rule("openSet", v)))
+		g.add_child(SetPicker.make(App.set_items(), r.openSet, func(v): _rule("openSet", v)))
 	for item in [["stockTarget", "Stock target"], ["cashReserve", "Cash reserve"], ["bulkBelow", "Bulk below"], ["keepCopies", "Keep copies"]]:
 		var key: String = item[0]
 		g.add_child(U.label(item[1], "Muted", Strings.TIPS[key]))

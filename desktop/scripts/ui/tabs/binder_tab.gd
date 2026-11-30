@@ -114,11 +114,10 @@ static func star_text(r: Dictionary) -> String:
 	return ""
 
 
-## Puts the star icon on each collection of a picker.
-static func star_items(o: OptionButton) -> void:
-	for i in o.item_count:
-		var t := star_text(stars(App.state, App.sets[o.get_item_metadata(i)]))
-		o.set_item_icon(i, Palette.star_icon(t == "★") if t != "" else Palette.blank(9, 9))
+## The star icon of a collection in a picker (a blank keeps the names lined up).
+static func star_icon_of(id) -> Texture2D:
+	var t := star_text(stars(App.state, App.sets[id]))
+	return Palette.star_icon(t == "★") if t != "" else Palette.blank(9, 9)
 
 
 func _star(r: Dictionary) -> Control:
@@ -149,11 +148,10 @@ func build() -> void:
 			break
 	var head := U.hbox([search], 4)
 	if App.released().size() > 1:
-		var o := U.option(App.set_items(), st.id, func(v):
+		var o := SetPicker.make(App.set_items(), st.id, func(v):
 			App.ui.binderSet = v
 			App.ui.binderRarity = ""
-			App.main.redraw(true))
-		star_items(o)
+			App.main.redraw(true), "", star_icon_of)
 		head.add_child(o)
 	else:
 		head.add_child(U.label(st.name, "Head"))

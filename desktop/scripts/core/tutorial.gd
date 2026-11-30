@@ -62,6 +62,7 @@ static func check(cond, s: Dictionary) -> bool:
 		"tradedBooster": return _grew(s, "boostersSold") or _grew(s, "boostersBoughtMarket")
 		"coreDone": return core_done(s)
 		"nextSetOpen": return _any_open(s)
+		"twoGames": return int(s.get("_games", 1)) >= 2 # set by the UI (3.1.0)
 		"boughtNextSet":
 			var o = s.get("_open", {})
 			for id in o:

@@ -110,7 +110,7 @@ static func _row(r: Dictionary, i: int, depth: int) -> Control:
 			var conds: Array = Routines.CONDS.map(func(c): return [c, Strings.COND_NAMES[c]])
 			row.add_child(U.option(conds, st.cond, func(v): set_f.call("cond", v)))
 			if Routines.SET_CONDS.has(st.cond):
-				row.add_child(U.option(_sets(false), st.set, func(v): set_f.call("set", v), Strings.TIPS.stepSet))
+				row.add_child(SetPicker.make(_sets(false), st.set, func(v): set_f.call("set", v), Strings.TIPS.stepSet))
 			elif st.cond == "money":
 				row.add_child(U.edit(str(int(JS.num(st.val))), func(t):
 					var x := str(t).strip_edges()
@@ -122,7 +122,7 @@ static func _row(r: Dictionary, i: int, depth: int) -> Control:
 			var kinds: Array = Routines.ACTIONS.map(func(k): return [k, Strings.STEP_NAMES[k]])
 			row.add_child(U.fixed(U.option(kinds, st.do, func(v): set_f.call("do", v)), 50))
 			var any: bool = st.do == "price" or st.do == "bulk"
-			row.add_child(U.option(_sets(any), st.set, func(v): set_f.call("set", v), Strings.TIPS.stepSet))
+			row.add_child(SetPicker.make(_sets(any), st.set, func(v): set_f.call("set", v), Strings.TIPS.stepSet))
 			var reps: Array = Routines.REPEATS.map(func(n): return [n, Strings.REPEAT_NAMES[n]])
 			row.add_child(U.option(reps, st.rep, func(v): set_f.call("rep", int(v)), Strings.TIPS.stepRep))
 			if any:

@@ -1,5 +1,5 @@
 {
- "revision": 22,
+ "revision": 23,
  "steps": [
   {
    "id": "shop-tab",
@@ -549,6 +549,16 @@
    "when": "visited:binder",
    "next": true,
    "rev": 20
+  },
+  {
+   "id": "games",
+   "title": "Games",
+   "text": "Your collections now come from more than one game. Pick the game first, then the collection.",
+   "target": "shop-set",
+   "tab": "shop",
+   "when": "twoGames",
+   "next": true,
+   "rev": 23
   }
  ]
 }

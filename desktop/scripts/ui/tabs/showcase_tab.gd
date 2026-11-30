@@ -130,7 +130,7 @@ func _sale_row(it: Dictionary, sold: bool) -> PanelContainer:
 	nm.clip_text = true
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var info := U.vbox([U.hbox([U.rarity_tag(st, c), nm, cnt], 2),
-		U.label("%s · %s" % [st.name, c.number if c.number != "" else str(c.index)], "Muted")], 2)
+		U.set_line(st, " · %s" % (c.number if c.number != "" else str(c.index)))], 2)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var feel := U.feeling_tag(Game.feeling(it.p, mv), "market %s · %s" % [Fmt.money(mv), "at market" if absf(off) < 0.005 else Fmt.pct(off)])
 	var last: Control = U.fixed(feel, 50)
@@ -198,7 +198,7 @@ func _feel(sum: Container, list: VBoxContainer) -> void:
 			if st:
 				var m := U.label("✕ wanted " + st.name)
 				m.add_theme_color_override("font_color", Palette.c.down)
-				list.add_child(U.hbox([m, U.label("left", "Muted")]))
+				list.add_child(U.hbox([U.game_badge(st), m, U.label("left", "Muted")]))
 			continue
 		if st == null or not st.by_id.has(e.c):
 			continue
@@ -208,6 +208,6 @@ func _feel(sum: Container, list: VBoxContainer) -> void:
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var res := U.label("bought" if e.b else "passed", "Up" if e.b else "Muted")
 		list.add_child(U.vbox([U.hbox([U.rarity_tag(st, c), nm, U.label(Fmt.money(e.p)), U.feeling_tag(e.f), U.fixed(res, 34)], 3),
-			U.label("%s · %s" % [st.name, c.number if c.number != "" else str(c.index)], "Muted")], 2))
+			U.set_line(st, " · %s" % (c.number if c.number != "" else str(c.index)))], 2))
 	if list.get_child_count() == 0:
 		list.add_child(U.label("no customers yet", "Muted"))

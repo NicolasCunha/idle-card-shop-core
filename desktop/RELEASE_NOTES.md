@@ -1,5 +1,10 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.1.0
+- With Pokémon and Magic collections installed, every collection list opens on the games first (P and M badges), then the game's collections.
+- Long collection lists scroll: 20 rows at most, fewer on short windows.
+- Phone, Showcase and Storage show the game badge next to each collection.
+
 3.0.1
 - First sale unlocks when the customer pays, not when they walk in.
 - Tutorial: one customer, who buys your card; nobody else comes in until the tutorial ends.
