@@ -1,5 +1,8 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.2.4
+- Large windows and fullscreen are back to the 3.2.2 size. Only small windows (like 1024x768) keep the bigger 1.5x zoom.
+
 3.2.3
 - Bigger menus in smaller windows: the zoom now moves in half steps, so a 1024x768 window shows everything at 1.5x instead of 1x, and a maximised 1920x1080 window at 2.5x instead of 2x.
 

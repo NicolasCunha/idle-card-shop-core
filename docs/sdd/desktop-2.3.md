@@ -15,7 +15,7 @@ Migration `_migrate_7` in `desktop/scripts/core/save.gd`; tests in `desktop/test
 
 Godot's integer stretch letterboxed every window that was not an exact multiple of 640x360 (800x600, 1024x768, 1440x900, and 1920x1080 windowed, which the taskbar makes smaller). `PixelScale` (`desktop/scripts/ui/pixel_scale.gd`) replaces it: stretch mode is `disabled`, the window content is zoomed by the largest whole factor that fits 640x360, and the rest of the window is extra room for the UI. No bars at any size and pixels stay sharp.
 
-Since 3.2.3 (Nicolas, 2026-11-30) the zoom moves in half steps: whole steps left 1024x768 and similar windows at 1x with tiny menus. Now 1024x768 is 1.5x, 1600x900 and a maximised 1920x1080 window are 2.5x, 1920x1080 fullscreen stays 3x. At a .5 zoom some pixels are one screen pixel wider than others.
+Since 3.2.3 (Nicolas, 2026-11-30) windows between 1.5x and 2x of 640x360 (1024x768 and similar) zoom 1.5x instead of 1x, whose menus were tiny; some pixels are then one screen pixel wider than others. From 2x up the zoom stays whole (3.2.3 also used 2.5x, which made a maximised 1080p window too big; Nicolas, 3.2.4).
 
 Leaving fullscreen or borderless now waits a few frames for the OS before setting the window size and position (`main.gd` `apply_window`), for the bug where the game was drawn in a corner after switching to Windowed.
 
