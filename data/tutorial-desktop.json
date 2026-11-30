@@ -1,10 +1,10 @@
 {
- "revision": 20,
+ "revision": 21,
  "steps": [
   {
    "id": "shop-tab",
    "title": "Your shop",
-   "text": "The shop floor up top is also your map: click the counter, the desk or the news board to go there. The bar below it lists every place, and ? explains the screen you are on.",
+   "text": "Welcome to your shop. Think of the floor up top as a map: click the counter, the desk or the news board to go there. Every place is also in the bar below, and ? is there whenever a screen needs explaining.",
    "target": "floor",
    "tab": "shop",
    "next": true,
@@ -13,7 +13,7 @@
   {
    "id": "shop-steps",
    "title": "Shop",
-   "text": "The four steps of the shop: buy sealed boosters from the distributor, open them for cards, put your spare cards on sale, and customers buy them at the counter. The count at the bottom of a step is its staff.",
+   "text": "Running this place comes down to four steps. Buy sealed boosters from the distributor, open them, put your spare cards on sale, and let customers buy them at the counter. The number at the bottom of each step is how many staff work there.",
    "target": "loop",
    "tab": "shop",
    "next": true,
@@ -22,7 +22,7 @@
   {
    "id": "layout-new",
    "title": "New layout",
-   "text": "The shop floor is your map now: click the counter, the desk or the news board, or use the places bar. ? explains each screen. Card news runs along the bottom.",
+   "text": "We redecorated. The shop floor is your map now: click the counter, desk or news board, or use the places bar. ? explains any screen, and card news ticks along the bottom.",
    "target": "floor",
    "next": true,
    "rev": 16,
@@ -31,7 +31,7 @@
   {
    "id": "distributor",
    "title": "Distributor",
-   "text": "The distributor is the wholesaler. It sells sealed boosters to every shop in town, yours too.",
+   "text": "This is the distributor, where every shop in town gets its sealed boosters. Yours included, from today.",
    "target": "stage-buy",
    "tab": "shop",
    "next": true,
@@ -40,7 +40,7 @@
   {
    "id": "distributor-fields",
    "title": "Distributor",
-   "text": "Price: what one booster costs today.\nSupply: boosters the distributor has left. Rival shops buy too. Less supply, higher price.\nRoom: sealed boosters in your shop, out of the room you have.",
+   "text": "Price: what one booster costs today.\nSupply: what the distributor has left. Other shops buy too, and less supply means a higher price.\nRoom: how many sealed boosters you hold, out of the space you have.",
    "target": "buy-fields",
    "tab": "shop",
    "next": true,
@@ -49,7 +49,7 @@
   {
    "id": "buy",
    "title": "Buy a booster",
-   "text": "Buy one booster. You start with $20.",
+   "text": "Let's start small. You have $20, so go ahead and buy one booster.",
    "target": "buy-1",
    "tab": "shop",
    "done": "boostersBought",
@@ -58,7 +58,7 @@
   {
    "id": "open-stage",
    "title": "Open",
-   "text": "Your sealed boosters wait here. Opening one shows its cards one by one, the rarest last.",
+   "text": "This is where your sealed boosters wait. When you open one, its cards appear one by one, with the rarest saved for last.",
    "target": "stage-open",
    "tab": "shop",
    "next": true,
@@ -84,7 +84,7 @@
   {
    "id": "binder-page",
    "title": "Binder",
-   "text": "Your collection, one page per set. Find 25%, 50%, 75% and 100% of a set for a bonus on its sale prices.",
+   "text": "Here's your collection, with a page for each set. Reach 25%, 50%, 75% and 100% of a set and you earn a bonus on its sale prices.",
    "target": "binder-progress",
    "tab": "binder",
    "next": true,
@@ -93,7 +93,7 @@
   {
    "id": "binder-cards",
    "title": "Binder",
-   "text": "Each card you own shows its copies. ??? is a card you have not found yet. Click a card to see it up close or list copies at your own price, then click the big card for full size.",
+   "text": "The number on each card is how many you own. ??? means you haven't found that one yet. Click a card to see it up close or to list copies at your own price, and click the large card to see it whole.",
    "target": "binder-grid",
    "tab": "binder",
    "next": true,
@@ -102,7 +102,7 @@
   {
    "id": "rarity-letters",
    "title": "Rarity",
-   "text": "The letter on each card is its rarity: C common, U uncommon, R rare, H holo rare. Rarer cards are worth more. Show one rarity here.",
+   "text": "The letter on each card is its rarity: C common, U uncommon, R rare, H holo rare. The rarer the card, the more it's worth. You can show just one rarity here.",
    "target": "binder-rarity",
    "tab": "binder",
    "next": true,
@@ -111,7 +111,7 @@
   {
    "id": "price-stage",
    "title": "Put on sale",
-   "text": "Here you tag binder copies with a price and put them in the showcase at the counter, where customers buy them.",
+   "text": "This is where you put a price on your binder copies and place them in the showcase at the counter, where customers buy them.",
    "target": "stage-price",
    "tab": "shop",
    "next": true,
@@ -129,7 +129,7 @@
   {
    "id": "price",
    "title": "Price your cards",
-   "text": "Press Price to tag your cards.",
+   "text": "Hit Price and your cards are ready to sell.",
    "target": "price",
    "tab": "shop",
    "done": "cardsPriced",
@@ -147,7 +147,7 @@
   {
    "id": "showcase-list",
    "title": "Counter",
-   "text": "Every card for sale, your tag and what customers think of it: ▼ cheap, ● fair, ▲ pricey. A card that sells shows Sold, then leaves the list.",
+   "text": "Here's everything on sale, with your tag and how customers see it: ▼ cheap, ● fair, ▲ pricey. A card that sells shows Sold, then drops off the list.",
    "target": "showcase-table",
    "tab": "showcase",
    "next": true,
@@ -156,7 +156,7 @@
   {
    "id": "showcase-customers",
    "title": "Counter",
-   "text": "Each customer, the card they looked at with its collection and number, and if they bought. Use it to set better prices.",
+   "text": "This shows each customer, the card they looked at with its collection and number, and whether they bought it. It's a handy guide for pricing.",
    "target": "customers",
    "tab": "showcase",
    "next": true,
@@ -165,7 +165,7 @@
   {
    "id": "open-shop",
    "title": "Open the shop",
-   "text": "Your shop is closed and time is stopped. Open it: customers come in, market days pass and, later, your staff work.",
+   "text": "Your shop is closed, so time is paused. Open it and customers start coming in, market days pass and, later, your staff get to work.",
    "target": "shop-toggle",
    "tab": "shop",
    "done": "shopOpen",
@@ -174,7 +174,7 @@
   {
    "id": "customer",
    "title": "First customer",
-   "text": "A customer is on the way. Watch the shop floor.",
+   "text": "Your first customer is on the way. Watch the shop floor.",
    "target": "floor",
    "tab": "shop",
    "done": "customers",
@@ -183,7 +183,7 @@
   {
    "id": "customer-why",
    "title": "Customers",
-   "text": "Customers look at a card in your showcase. At market price 9 in 10 buy. The higher the tag, the fewer buy.",
+   "text": "Each customer looks at a card in your showcase. At market price, 9 in 10 buy it. The higher your tag, the fewer do.",
    "target": "floor",
    "tab": "shop",
    "next": true,
@@ -192,7 +192,7 @@
   {
    "id": "sale",
    "title": "First sale",
-   "text": "Keep the shop open until a card sells. A cheaper tag sells sooner.",
+   "text": "Keep the shop open until your first card sells. A cheaper tag will sell sooner.",
    "target": "stage-sell",
    "tab": "shop",
    "done": "cardsSold",
@@ -201,7 +201,7 @@
   {
    "id": "top-bar",
    "title": "Top bar",
-   "text": "Your cash, the market day and the time to the next one. Card prices change every market day.",
+   "text": "Up here: your cash, the market day and the time until the next one. Card prices shift every market day, so it's worth a glance.",
    "target": "header",
    "next": true,
    "core": true
@@ -209,7 +209,7 @@
   {
    "id": "close-shop",
    "title": "Open and close",
-   "text": "Close the shop whenever you like. Time stops until you open it again. Quit with it open and it keeps running while you are away.",
+   "text": "Close up whenever you like and time stops until you open again. If you quit with it open, the shop keeps running while you're away.",
    "target": "shop-toggle",
    "next": true,
    "core": true
@@ -217,14 +217,14 @@
   {
    "id": "intro-done",
    "title": "You are set",
-   "text": "That is the loop: buy, open, price, sell. New places open as the shop grows, and each one gets a short tour. Here is $100 to get going.",
+   "text": "That's the heart of it: buy, open, price, sell. New corners of the shop open as it grows, each with its own short tour. Here's $100 to begin.",
    "next": true,
    "core": true
   },
   {
    "id": "kpis",
    "title": "Your numbers",
-   "text": "Cash, today's income, sealed boosters, spares, cards on sale and staff, always in view.",
+   "text": "These are your key numbers: cash, today's income, sealed boosters, spares, cards on sale and staff. They're always in view.",
    "target": "kpis",
    "next": true,
    "rev": 17
@@ -232,7 +232,7 @@
   {
    "id": "pending",
    "title": "Pending",
-   "text": "What waits on you shows here, with the button that does it.",
+   "text": "Anything waiting on you shows up here, with the button to take care of it.",
    "target": "pending",
    "tab": "shop",
    "next": true,
@@ -241,7 +241,7 @@
   {
    "id": "shop-toggle-new",
    "title": "New: open and close",
-   "text": "Open and close the shop here. Time, customers and staff run only while it is open.",
+   "text": "Something new: open and close the shop here. Time, customers and staff move only while it's open.",
    "target": "shop-toggle",
    "next": true,
    "rev": 15,
@@ -250,7 +250,7 @@
   {
    "id": "finances-go",
    "title": "Finances",
-   "text": "New: Finances, in the Office.",
+   "text": "Something new is waiting in the Office: Finances. Let's look.",
    "target": "tab:finances",
    "when": "unlocked:finances",
    "done": "visited:finances",
@@ -259,7 +259,7 @@
   {
    "id": "finances-today",
    "title": "Finances",
-   "text": "Money in and out today, by kind. A market day lasts 10 minutes.",
+   "text": "Here's what came in and went out today, by kind. A market day lasts 10 minutes.",
    "tour": "finances",
    "target": "fin-income",
    "tab": "finances",
@@ -269,7 +269,7 @@
   {
    "id": "finances-past",
    "title": "Finances",
-   "text": "Totals of the last market days.",
+   "text": "And these are the totals from the last few market days, so you can see how things are going.",
    "tour": "finances",
    "target": "fin-past",
    "tab": "finances",
@@ -279,7 +279,7 @@
   {
    "id": "upgrades-go",
    "title": "Upgrades",
-   "text": "New: Upgrades, in the Office.",
+   "text": "Something new is waiting in the Office: Upgrades. Let's look.",
    "target": "tab:upgrades",
    "when": "unlocked:upgrades",
    "done": "visited:upgrades",
@@ -288,7 +288,7 @@
   {
    "id": "upgrades-list",
    "title": "Upgrades",
-   "text": "Each upgrade grows one part of the shop. Every level costs more than the last.",
+   "text": "Every upgrade improves one part of your shop. Each level costs more than the one before.",
    "tour": "upgrades",
    "target": "upgrades-list",
    "tab": "upgrades",
@@ -298,7 +298,7 @@
   {
    "id": "staff-go",
    "title": "Staff",
-   "text": "New: Staff, in the Staff room.",
+   "text": "Something new is waiting in the Staff room: Staff. Let's look.",
    "target": "tab:staff",
    "when": "unlocked:staff",
    "done": "visited:staff",
@@ -307,7 +307,7 @@
   {
    "id": "staff-head",
    "title": "Staff",
-   "text": "Staff run the shop for you. Each one costs a hiring fee, then a salary every market day. Unpaid staff wait; they never quit.",
+   "text": "Staff can look after the shop for you. Each has a hiring fee and then a salary every market day. When cash runs short they simply wait; no one ever quits.",
    "tour": "staff",
    "target": "staff-head",
    "tab": "staff",
@@ -317,7 +317,7 @@
   {
    "id": "hire",
    "title": "Hire",
-   "text": "Hire your first employee.",
+   "text": "Time to grow the team. Hire your first employee.",
    "tour": "staff",
    "target": "hire",
    "done": "hasStaff",
@@ -327,7 +327,7 @@
   {
    "id": "staff-skills",
    "title": "Staff",
-   "text": "Three skills: Buy, Open and Price. Each level is faster. Skills grow with practice, or train them for money.",
+   "text": "Each employee has three skills: Buy, Open and Price. Higher levels are faster. Skills grow with practice, or you can train them for money.",
    "tour": "staff",
    "target": "emp",
    "when": "hasStaff",
@@ -337,7 +337,7 @@
   {
    "id": "staff-team",
    "title": "Staff room",
-   "text": "Tick staff, or the top box for all shown, to give them work or train them together. Click a row for its details.",
+   "text": "Tick staff, or the top box for everyone shown, to give them work or training together. Click a row to learn more about someone.",
    "tour": "staff",
    "target": "staff-all",
    "when": "twoStaff",
@@ -348,7 +348,7 @@
   {
    "id": "task",
    "title": "Jobs",
-   "text": "Pick a main job for them.",
+   "text": "Now give them a main job.",
    "tour": "staff",
    "target": "emp-job",
    "when": "hasStaff",
@@ -358,7 +358,7 @@
   {
    "id": "staff-rules",
    "title": "Staff",
-   "text": "Shop rules guide your staff: how many sealed boosters to keep, the cash they never spend, and which cards go to bulk.",
+   "text": "Shop rules are how your staff know what you want: how many sealed boosters to keep, the cash they must never spend, and which cards go to bulk.",
    "tour": "staff",
    "target": "shop-rules",
    "when": "hasStaff",
@@ -368,7 +368,7 @@
   {
    "id": "backup",
    "title": "Backup job",
-   "text": "Give them a backup job for when the main one has nothing to do.",
+   "text": "Give them a backup job, for the quiet moments when the main one has nothing to do.",
    "tour": "staff",
    "target": "backup-job",
    "when": "twoStaff",
@@ -378,7 +378,7 @@
   {
    "id": "routine",
    "title": "Routines",
-   "text": "Build a routine: steps your staff repeat in order.",
+   "text": "Let's build a routine: a list of steps your staff repeat in order.",
    "tour": "staff",
    "target": "new-routine",
    "when": "twoStaff",
@@ -388,7 +388,7 @@
   {
    "id": "routine-staff",
    "title": "Routines",
-   "text": "Put an employee on it. They leave their jobs and run the routine.",
+   "text": "Now put someone on it. They set their jobs aside and follow the routine.",
    "tour": "staff",
    "target": "emp-routine",
    "when": "hasRoutine",
@@ -398,7 +398,7 @@
   {
    "id": "market-go",
    "title": "Market",
-   "text": "New: Market, at the Phone.",
+   "text": "Something new is waiting at the Phone: Market. Let's look.",
    "target": "tab:market",
    "when": "unlocked:market",
    "done": "visited:market",
@@ -407,7 +407,7 @@
   {
    "id": "market-boosters",
    "title": "Phone",
-   "text": "Pick a collection. Buy its boosters from rival shops or sell to them, and buy booster boxes from the distributor.",
+   "text": "Pick a collection and start dealing: buy boosters from rival shops, sell them yours, or order boxes from the distributor.",
    "tour": "market",
    "target": "boosters",
    "tab": "market",
@@ -418,7 +418,7 @@
   {
    "id": "ticker",
    "title": "Card news",
-   "text": "The day's biggest card price moves run along the bottom: green up, red down. Click it for the Phone.",
+   "text": "The day's biggest price moves drift along the bottom: green rising, red falling. Click it to go to the Phone.",
    "target": "ticker",
    "tour": "market",
    "when": "visited:market",
@@ -428,7 +428,7 @@
   {
    "id": "market-cards",
    "title": "Phone",
-   "text": "Card prices of that collection, with their change over 1 and 7 days. Search covers every collection: the list keeps those with a match. Filter by rarity and buy singles you are missing.",
+   "text": "Here are that collection's card prices and how they changed over 1 and 7 days. Search covers every collection and keeps only those with a match. Filter by rarity and buy the singles you're missing.",
    "tour": "market",
    "target": "market-cards",
    "tab": "market",
@@ -439,7 +439,7 @@
   {
    "id": "storage-go",
    "title": "Storage",
-   "text": "New: Storage, in the Back room.",
+   "text": "Something new is waiting in the Back room: Storage. Let's look.",
    "target": "tab:storage",
    "when": "unlocked:storage",
    "done": "visited:storage",
@@ -448,7 +448,7 @@
   {
    "id": "storage-shelf",
    "title": "Storage",
-   "text": "The shelf holds sealed goods for sale. Customers buy them like cards.",
+   "text": "Not everyone wants singles. Sealed goods go on this shelf, and customers buy them like cards.",
    "tour": "storage",
    "target": "shelf",
    "tab": "storage",
@@ -458,7 +458,7 @@
   {
    "id": "storage-goods",
    "title": "Storage",
-   "text": "Pick a collection to put its boosters and boxes on the shelf or open a box. Boosters and boxes are bought at the Phone.",
+   "text": "Choose a collection to put its boosters and boxes on the shelf, or open a box. You buy boosters and boxes at the Phone.",
    "tour": "storage",
    "target": "goods",
    "tab": "storage",
@@ -469,7 +469,7 @@
   {
    "id": "marketing-go",
    "title": "Marketing",
-   "text": "New: Marketing, in the Office.",
+   "text": "Something new is waiting in the Office: Marketing. Let's look.",
    "target": "tab:marketing",
    "when": "unlocked:marketing",
    "done": "visited:marketing",
@@ -478,7 +478,7 @@
   {
    "id": "marketing-campaigns",
    "title": "Marketing",
-   "text": "A campaign brings more customers for a few market days. One at a time.",
+   "text": "Run a campaign to bring more customers for a few market days. You can run one at a time.",
    "tour": "marketing",
    "target": "campaigns",
    "tab": "marketing",
@@ -488,7 +488,7 @@
   {
    "id": "properties-go",
    "title": "Properties",
-   "text": "New: Properties, in the Back room.",
+   "text": "Something new is waiting in the Back room: Properties. Let's look.",
    "target": "tab:properties",
    "when": "unlocked:properties",
    "done": "visited:properties",
@@ -497,7 +497,7 @@
   {
    "id": "properties-warehouses",
    "title": "Properties",
-   "text": "Warehouses hold far more stock and restock the shop. Purchases go there once the shop is full. Upgrade one level, or max to upgrade as far as your cash goes. Each level has a daily fee; unpaid, shipments wait.",
+   "text": "Out of space? Warehouses hold far more stock and keep the shop restocked. When the shop is full, new purchases go there. You can upgrade your warehouse to hold more stock. However, each level has a daily fee; if it's unpaid, shipments wait.",
    "tour": "properties",
    "target": "warehouses",
    "tab": "properties",
@@ -508,7 +508,7 @@
   {
    "id": "properties-ships",
    "title": "Properties",
-   "text": "Goods on the way to the shop. Bigger shipments take more days.",
+   "text": "Here's what's on its way to the shop. Bigger shipments take more days.",
    "tour": "properties",
    "target": "ships",
    "tab": "properties",
@@ -518,7 +518,7 @@
   {
    "id": "news",
    "title": "News",
-   "text": "New collections, reprints, rival shops and game updates show up in News.",
+   "text": "Keep an eye on News for new collections, reprints, rival shops and game updates.",
    "target": "news-btn",
    "when": "hasStaff",
    "next": true
@@ -526,7 +526,7 @@
   {
    "id": "settings",
    "title": "Settings",
-   "text": "Theme, sound, saves and this tutorial are in Settings.",
+   "text": "Theme, sound, saves and this tutorial are all in Settings, whenever you need them.",
    "target": "tab:settings",
    "when": "hasStaff",
    "next": true
@@ -534,7 +534,7 @@
   {
    "id": "nextset",
    "title": "New collection",
-   "text": "A new collection is out. Some customers come only for it, so put a few in the showcase.",
+   "text": "A new collection just came out. Some customers will come in only for it, so put a few in the showcase.",
    "target": "shop-set",
    "tab": "shop",
    "when": "nextSetOpen",
@@ -543,7 +543,7 @@
   {
    "id": "binder-tools",
    "title": "Binder",
-   "text": "Search every collection by name, collection or number, or show one rarity. A filled star in the list is a full set in your binder, an outline star every card up to the set's number. Click a card to list it, buy a copy or sell it as bulk for 30% of market.",
+   "text": "Search every collection by name, collection or number, or filter by rarity. A filled star means a full set in your binder; an outline star means you still have some cards missing from that set. Click a card to list it, buy a copy, or sell it as bulk for 30% of market.",
    "target": "binder-rarity",
    "tab": "binder",
    "when": "visited:binder",
