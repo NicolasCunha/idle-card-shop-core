@@ -39,7 +39,7 @@ func _test_project_settings() -> void:
 	ok(ProjectSettings.get_setting("display/window/size/viewport_width") == 640, "base width 640")
 	ok(ProjectSettings.get_setting("display/window/size/viewport_height") == 360, "base height 360")
 	ok(ProjectSettings.get_setting("display/window/stretch/mode") == "disabled", "stretch done by PixelScale")
-	var fits := {Vector2i(800, 600): 1.0, Vector2i(1024, 768): 1.5, Vector2i(1038, 780): 1.5, Vector2i(1280, 720): 2.0, Vector2i(1440, 900): 2.0,
+	var fits := {Vector2i(800, 600): 1.25, Vector2i(1152, 648): 1.75, Vector2i(1024, 768): 1.5, Vector2i(1038, 780): 1.5, Vector2i(1280, 720): 2.0, Vector2i(1440, 900): 2.0,
 		Vector2i(1600, 900): 2.0, Vector2i(1920, 1032): 2.0, Vector2i(1920, 1080): 3.0, Vector2i(2560, 1440): 4.0, Vector2i(1366, 768): 2.0, Vector2i(500, 300): 1.0}
 	for sz in fits:
 		ok(PixelScale.factor_for(sz) == fits[sz], "zoom %s" % sz, str(PixelScale.factor_for(sz)))

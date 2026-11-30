@@ -1,5 +1,9 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.2.5
+- Small windows zoom in quarter steps: 800x600 shows everything at 1.25x instead of 1x. Large windows and fullscreen are unchanged.
+- Routine steps show their collection again (Least complete, Base Set...), not only the arrow.
+
 3.2.4
 - Large windows and fullscreen are back to the 3.2.2 size. Only small windows (like 1024x768) keep the bigger 1.5x zoom.
 

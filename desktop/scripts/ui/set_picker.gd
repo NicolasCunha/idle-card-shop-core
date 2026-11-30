@@ -47,6 +47,9 @@ static func rows_for(visible_h: float) -> int:
 ## items: [[value, text], ...] or [[value, text, tooltip], ...], like
 ## U.option. icon_of(value) -> Texture2D or null puts an icon on set rows
 ## (Binder stars).
+const MIN_TEXT_CAP := 120.0
+
+
 static func make(items: Array, selected, cb: Callable, tip := "", icon_of := Callable()) -> MenuButton:
 	var b := MenuButton.new()
 	b.theme_type_variation = "Picker"
@@ -74,6 +77,10 @@ static func make(items: Array, selected, cb: Callable, tip := "", icon_of := Cal
 		b.text = str(it[1])
 		b.icon = Palette.game_icon(game_of(App.sets[it[0]])) if grouped and App.sets.has(it[0]) else null
 		b.tooltip_text = str(it[2]) if it.size() > 2 and str(it[2]) != "" else tip
+		# 3.2.5: the trimmed text lets the button shrink to its arrow where
+		# nothing stretches it (routine steps), so keep room for the name.
+		var w := Palette.pixel_font().get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+		b.custom_minimum_size.x = minf(MIN_TEXT_CAP, w + 22.0 + (12.0 if b.icon else 0.0))
 
 	var add := func(pm: PopupMenu, it: Array):
 		var i := pm.item_count
