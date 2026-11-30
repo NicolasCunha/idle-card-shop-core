@@ -335,6 +335,7 @@ func _on_loaded(ok: bool) -> void:
 	Game.customer_listener = func(ev): if floor_view: floor_view.customer(ev)
 	Game.sale_listener = func(v): if not floor_view: _sale_feedback(v)
 	Game.achievement_listener = func(name): toast("Achievement: " + name)
+	Game.achievement_check = func(st, ss, silent): _floor_sales_hidden(st, func(): Achievements.check(st, ss, silent))
 	var tw := create_tween()
 	tw.tween_property(_loading, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(_loading.queue_free)
@@ -652,7 +653,7 @@ func _tutorial_shots() -> void:
 	while guard < 60:
 		guard += 1
 		redraw(true)
-		var step = Tutorial.current_step(state)
+		var step = _floor_sales_hidden(state, func(): return Tutorial.current_step(state))
 		if step == null or not step.get("core", false):
 			break
 		await snap.call("t%02d-%s" % [n, step.id])
@@ -666,7 +667,8 @@ func _tutorial_shots() -> void:
 			close_overlay()
 			_update_tutorial()
 			_tip_next.pressed.emit()
-			if Tutorial.current_step(state) != null and Tutorial.current_step(state).id == step.id:
+			var now_step = _floor_sales_hidden(state, func(): return Tutorial.current_step(state))
+			if now_step != null and now_step.id == step.id:
 				print("TUTORIAL STUCK at ", step.id)
 				_tutorial_next()
 			continue
@@ -1444,10 +1446,21 @@ func _update_tutorial() -> void:
 		PerfLog.line("ui", ms, "update_tutorial")
 
 
+## Runs fn with the sales still walking to the counter left out of
+## stats.cardsSold, so "First sale" and the tutorial match the floor (3.0.1).
+func _floor_sales_hidden(st: Dictionary, fn: Callable):
+	var hide := floor_view.pending_cards() if floor_view else 0
+	st.stats.cardsSold -= hide
+	var out = fn.call()
+	st.stats.cardsSold += hide
+	return out
+
+
 func _update_tutorial_body() -> void:
 	var paid: bool = state.tutorial.get("bonus", false)
-	var step = Tutorial.current_step(state)
+	var step = _floor_sales_hidden(state, func(): return Tutorial.current_step(state))
 	state["_guided"] = Tutorial.guided(state)
+	state["_guidedHold"] = state["_guided"] and Tutorial.check("cardsSold", state)
 	if not paid and state.tutorial.get("bonus", false):
 		_bonus_paid()
 	if step == null or _overlay.visible:

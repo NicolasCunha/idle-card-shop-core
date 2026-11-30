@@ -382,7 +382,18 @@ func _test_v9() -> void:
 	Game.price_spares(g, sets, 30, 0.0, 0.0)
 	var listed: int = g.showcase.size()
 	Game.catch_up_slice(g, sets, now + 60000, 80, 0, Time.get_ticks_usec() + 60_000_000, false)
-	ok(g.stats.customers - c0 == 10 and listed - g.showcase.size() <= 10, "guided: one customer every 8 s, one card each", "%d customers, %d sold" % [g.stats.customers - c0, listed - g.showcase.size()])
+	ok(g.stats.customers - c0 == 1 and listed - g.showcase.size() == 1 and g.get("_guidedHold", false), "guided: one customer, who buys, then nobody until the intro ends", "%d customers, %d sold" % [g.stats.customers - c0, listed - g.showcase.size()])
+	g["_guided"] = false
+	g.erase("_guidedHold")
+	Game.catch_up_slice(g, sets, now + 140000, 600, 0, Time.get_ticks_usec() + 60_000_000, false)
+	ok(g.stats.customers - c0 > 1, "after the intro: customers come again")
+	# The floor holds back a sale until the customer reaches the counter.
+	var fl := ShopFloor.new()
+	fl.customer({"looks": [{"s": base.id, "c": base.cards[0].id, "p": 1.0, "f": "fair", "b": true, "paid": 1.0}]})
+	ok(fl.pending_cards() == 1, "floor: sale pending while walking in")
+	fl.advance(40.0)
+	ok(fl.pending_cards() == 0, "floor: no pending sale once paid")
+	fl.free()
 	# Migration: old saves start closed after their catch-up, no closed time;
 	# a finished old tutorial shows only the new step and future tours.
 	SaveData.closed_on_load = false
@@ -446,7 +457,7 @@ func _test_26() -> void:
 		have[secret[0].id] = 0
 		ok(BT.star_text(BT.stars(s, tr)) == "☆", "selling a secret takes the filled star away")
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
-	ok(int(Tutorial.data.revision) == 21, "tutorial rev 21")
+	ok(int(Tutorial.data.revision) == 22, "tutorial rev 22")
 	ok(Fmt.money(1.5e12) == "$1.50T" and Fmt.money(1e15) == "$1.00Qa" and Fmt.money(2e40).contains("e40"), "big money uses T, Qa and e", Fmt.money(1e15) + " " + Fmt.money(2e40))
 	# 2.8.0: bulk one card, ownership version, tutorial bonus once, warehouse upgrades.
 	var bk := Game.new_state(sets, data.order, 1795800001000)
