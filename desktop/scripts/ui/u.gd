@@ -326,6 +326,10 @@ static func pick(text: String, count: String, on: bool, cb: Callable) -> Button:
 		c.offset_left = -40
 		c.offset_right = -3
 		c.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		c.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		# 3.2.2: a count wider than 37 px ("10.8 MB") grows to the left, inside
+		# the row, instead of past its right edge.
+		c.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(c)
 	b.pressed.connect(func():
