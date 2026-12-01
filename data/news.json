@@ -1,449 +1,456 @@
 {
-  "items": [
-    {
-      "id": "2026-11-30-fast-catch-up",
-      "date": "2026-11-30",
-      "version": "3.2.1",
-      "title": "Faster catch-up",
-      "text": "Time away is replayed about 5 times faster in a large shop."
-    },
-    {
-      "id": "2026-11-30-start-menu",
-      "date": "2026-11-30",
-      "version": "3.2.0",
-      "title": "Main menu and shop names",
-      "text": "A main menu opens before the game and with Esc. Give your shop a name in New game or Settings, and keep several shops: Load game lists them all."
-    },
-    {
-      "id": "2026-11-30-games",
-      "date": "2026-11-30",
-      "version": "3.1.0",
-      "title": "Collections by game",
-      "text": "With Pokémon and Magic collections installed, the collection list opens on the games first, and P and M badges mark each collection. Long lists scroll."
-    },
-    {
-      "id": "2026-11-30-first-sale",
-      "date": "2026-11-30",
-      "version": "3.0.1",
-      "title": "First sale fix",
-      "text": "First sale now unlocks when the card is paid for, not when the customer walks in. The tutorial sends one customer."
-    },
-    {
-      "id": "2026-11-29-collections",
-      "date": "2026-11-29",
-      "version": "3.0.0",
-      "title": "Pick your collections",
-      "text": "Card collections are downloads now. Add or remove them in Settings, Collections. Removing one deletes its cards from your save."
-    },
-    {
-      "id": "2026-11-29-counter",
-      "date": "2026-11-29",
-      "version": "2.7.0",
-      "title": "Counter in two columns",
-      "text": "The Counter shows the showcase on the left and customers on the right, with each card's collection and number. Sold cards fade out after a moment. Stars in the Binder now need every card in your binder."
-    },
-    {
-      "id": "2026-11-29-bento",
-      "date": "2026-11-29",
-      "version": "2.6.0",
-      "title": "Tidier shop",
-      "text": "Your numbers sit above the shop floor and the places sit on the panel they open. The Shop lists what waits on you. The Back room and the Phone list collections in release order. The Binder has search, a rarity filter and stars for finished sets, and a card opens full size. The Staff room has a team table with select all."
-    },
-    {
-      "id": "2026-11-29-layout",
-      "date": "2026-11-29",
-      "version": "2.5.0",
-      "title": "New shop layout",
-      "text": "The shop floor is your map: click the counter, the desk or the news board, or use the places bar. The Shop shows the four steps of the loop with their staff. Card news runs along the bottom, and ? explains each screen."
-    },
-    {
-      "id": "2026-11-28-routines",
-      "date": "2026-11-28",
-      "version": "2.2.0",
-      "title": "Staff routines",
-      "text": "Build routines in the Staff tab: steps your staff repeat in order, with If and Else. Pick the least complete collection, keep new cards and sell the rest."
-    },
-    {
-      "id": "2026-11-28-loading",
-      "date": "2026-11-28",
-      "version": "1.9.7",
-      "title": "Faster loading",
-      "text": "The game loads its collections all at once and shows each loading step."
-    },
-    {
-      "id": "2026-11-28-fire",
-      "date": "2026-11-28",
-      "version": "1.9.5",
-      "title": "Firing staff",
-      "text": "Each employee can now be fired. Severance is one day of salary for every 6 market days they worked at the shop."
-    },
-    {
-      "id": "2026-11-28-overflow",
-      "date": "2026-11-28",
-      "version": "1.9.4",
-      "title": "Full shop, no problem",
-      "text": "With the shop full, what you buy goes straight to your warehouses."
-    },
-    {
-      "id": "2026-11-28-market-speed",
-      "date": "2026-11-28",
-      "version": "1.9.3",
-      "title": "Faster Market",
-      "text": "The Market tab opens quickly again with every collection out."
-    },
-    {
-      "id": "2026-11-28-buyer-warehouse",
-      "date": "2026-11-28",
-      "version": "1.9.6",
-      "title": "Buyers fill your warehouses",
-      "text": "Staff buyers keep the shop at the stock target, then fill your warehouses down to the cash reserve."
-    },
-    {
-      "id": "2026-11-28-news-tabs",
-      "date": "2026-11-28",
-      "version": "1.9.1",
-      "title": "News in two tabs",
-      "text": "Game news and Updates now have their own tabs. Updates lists every change to the game. Game news shows the next collection and when it comes out."
-    },
-    {
-      "id": "2026-11-28-ex-sets",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "title": "Nineteen more collections",
-      "text": "Expedition to Power Keepers join the release calendar after Neo Destiny, one every 12 days. New rarities: Pokémon-ex (E) and Gold Star (★)."
-    },
-    {
-      "id": "2026-11-28-card-values",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "title": "Card values rebalanced",
-      "text": "A booster from any collection is now worth about the same against its price. Cards that are harder to pull are worth more: a holo in a set with many holos, or a lone Secret Rare."
-    },
-    {
-      "id": "set-expedition",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "expedition",
-      "title": "Expedition is out",
-      "text": "165 cards."
-    },
-    {
-      "id": "set-aquapolis",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "aquapolis",
-      "title": "Aquapolis is out",
-      "text": "182 cards, with 3 Secret Rares."
-    },
-    {
-      "id": "set-skyridge",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "skyridge",
-      "title": "Skyridge is out",
-      "text": "182 cards, with 6 Secret Rares."
-    },
-    {
-      "id": "set-ruby-sapphire",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "ruby-sapphire",
-      "title": "Ruby & Sapphire is out",
-      "text": "109 cards, with 8 Pokémon-ex."
-    },
-    {
-      "id": "set-sandstorm",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "sandstorm",
-      "title": "Sandstorm is out",
-      "text": "100 cards, with 7 Pokémon-ex."
-    },
-    {
-      "id": "set-dragon",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "dragon",
-      "title": "Dragon is out",
-      "text": "100 cards, with 9 Pokémon-ex and 3 Secret Rares."
-    },
-    {
-      "id": "set-team-magma-vs-team-aqua",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "team-magma-vs-team-aqua",
-      "title": "Team Magma vs Team Aqua is out",
-      "text": "97 cards, with 7 Pokémon-ex and 2 Secret Rares."
-    },
-    {
-      "id": "set-hidden-legends",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "hidden-legends",
-      "title": "Hidden Legends is out",
-      "text": "102 cards, with 9 Pokémon-ex and 1 Secret Rare."
-    },
-    {
-      "id": "set-firered-leafgreen",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "firered-leafgreen",
-      "title": "FireRed & LeafGreen is out",
-      "text": "116 cards, with 9 Pokémon-ex and 4 Secret Rares."
-    },
-    {
-      "id": "set-team-rocket-returns",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "team-rocket-returns",
-      "title": "Team Rocket Returns is out",
-      "text": "111 cards, with 11 Pokémon-ex, 3 Gold Stars and 2 Secret Rares."
-    },
-    {
-      "id": "set-deoxys",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "deoxys",
-      "title": "Deoxys is out",
-      "text": "108 cards, with 9 Pokémon-ex, 3 Gold Stars and 1 Secret Rare."
-    },
-    {
-      "id": "set-emerald",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "emerald",
-      "title": "Emerald is out",
-      "text": "107 cards, with 11 Pokémon-ex and 1 Secret Rare."
-    },
-    {
-      "id": "set-unseen-forces",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "unseen-forces",
-      "title": "Unseen Forces is out",
-      "text": "145 cards, with 12 Pokémon-ex, 3 Gold Stars and 2 Secret Rares."
-    },
-    {
-      "id": "set-delta-species",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "delta-species",
-      "title": "Delta Species is out",
-      "text": "114 cards, with 3 Pokémon-ex, 3 Gold Stars and 1 Secret Rare."
-    },
-    {
-      "id": "set-legend-maker",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "legend-maker",
-      "title": "Legend Maker is out",
-      "text": "93 cards, with 7 Pokémon-ex, 3 Gold Stars and 1 Secret Rare."
-    },
-    {
-      "id": "set-holon-phantoms",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "holon-phantoms",
-      "title": "Holon Phantoms is out",
-      "text": "111 cards, with 3 Pokémon-ex, 3 Gold Stars and 1 Secret Rare."
-    },
-    {
-      "id": "set-crystal-guardians",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "crystal-guardians",
-      "title": "Crystal Guardians is out",
-      "text": "100 cards, with 10 Pokémon-ex and 2 Gold Stars."
-    },
-    {
-      "id": "set-dragon-frontiers",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "dragon-frontiers",
-      "title": "Dragon Frontiers is out",
-      "text": "101 cards, with 10 Pokémon-ex and 2 Gold Stars."
-    },
-    {
-      "id": "set-power-keepers",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "requires": "power-keepers",
-      "title": "Power Keepers is out",
-      "text": "108 cards, with 8 Pokémon-ex and 3 Gold Stars."
-    },
-    {
-      "id": "2026-11-28-properties",
-      "date": "2026-11-28",
-      "version": "1.9.0",
-      "title": "Warehouses, campaigns and bigger teams",
-      "text": "Up to 30 staff, each with a main and a backup job for a chosen collection. Boxes and accessories now take storage space. New Properties tab with warehouses that restock the shop, and a Marketing tab with Flyers, Radio and TV campaigns."
-    },
-    {
-      "id": "2026-11-28-news",
-      "date": "2026-11-28",
-      "version": "1.8.1",
-      "title": "Tidier News",
-      "text": "News now has two parts, Game news and Updates, each showing the latest five with Read more. Rival purchases are grouped into one notice per collection."
-    },
-    {
-      "id": "2026-11-28-gym-neo-sets",
-      "date": "2026-11-28",
-      "version": "1.8.0",
-      "title": "Six more collections",
-      "text": "Gym Heroes, Gym Challenge and the four Neo sets join the release calendar after Team Rocket, one every 12 days."
-    },
-    {
-      "id": "set-gym-heroes",
-      "date": "2026-11-28",
-      "version": "1.8.0",
-      "requires": "gym-heroes",
-      "title": "Gym Heroes is out",
-      "text": "132 cards. Gym Leaders and their Pokémon arrive in the shop."
-    },
-    {
-      "id": "set-gym-challenge",
-      "date": "2026-11-28",
-      "version": "1.8.0",
-      "requires": "gym-challenge",
-      "title": "Gym Challenge is out",
-      "text": "132 cards. More Gym Leaders, and their strongest Pokémon."
-    },
-    {
-      "id": "set-neo-genesis",
-      "date": "2026-11-28",
-      "version": "1.8.0",
-      "requires": "neo-genesis",
-      "title": "Neo Genesis is out",
-      "text": "111 cards. A new region, new Pokémon and baby Pokémon."
-    },
-    {
-      "id": "set-neo-discovery",
-      "date": "2026-11-28",
-      "version": "1.8.0",
-      "requires": "neo-discovery",
-      "title": "Neo Discovery is out",
-      "text": "75 cards. Unown and more new Pokémon."
-    },
-    {
-      "id": "set-neo-revelation",
-      "date": "2026-11-28",
-      "version": "1.8.0",
-      "requires": "neo-revelation",
-      "title": "Neo Revelation is out",
-      "text": "66 cards. Legendary birds and dogs, plus two Shining Secret Rares."
-    },
-    {
-      "id": "set-neo-destiny",
-      "date": "2026-11-28",
-      "version": "1.8.0",
-      "requires": "neo-destiny",
-      "title": "Neo Destiny is out",
-      "text": "113 cards. Light and Dark Pokémon, plus eight Shining Secret Rares."
-    },
-    {
-      "id": "2026-11-28-storage",
-      "date": "2026-11-28",
-      "version": "1.7.3",
-      "title": "Room for 10,000 boosters",
-      "text": "Bigger storage now grows faster with each level, up to 10,000 sealed boosters at the top level."
-    },
-    {
-      "id": "2026-11-28-buy-chance",
-      "date": "2026-11-28",
-      "version": "1.7.2",
-      "title": "Happier customers",
-      "text": "Customers buy at market price 9 times in 10 and still take a card up to 30% above market about half the time. Rich customers are less strict. Reprints are smaller, and old collections get smaller reprints over time. Storage has a cleaner layout, and News and Awards close from the corner."
-    },
-    {
-      "id": "2026-11-28-collectors",
-      "date": "2026-11-28",
-      "version": "1.7.1",
-      "title": "Collectors",
-      "text": "Fame brings bigger budgets: at level 20 everyday customers spend up to $240 and over a third are collectors who go straight for your priciest cards."
-    },
-    {
-      "id": "2026-11-28-economy",
-      "date": "2026-11-28",
-      "version": "1.7.0",
-      "title": "Storage, Finances, salaries and awards",
-      "text": "Sell sealed boosters, booster boxes and accessories from the new Storage tab. Staff now earn a daily salary, and the Finances tab shows income and costs by day. Earn awards for milestones and complete collections, and pick one of ten themes in Settings."
-    },
-    {
-      "id": "2026-11-28-floor-decor",
-      "date": "2026-11-28",
-      "version": "1.6.2",
-      "title": "New faces and a fancier shop",
-      "text": "Seven new kinds of customers visit the shop, and high Fame levels add shelves of booster boxes, string lights, a gold sign and more."
-    },
-    {
-      "id": "2026-11-27-perf",
-      "date": "2026-11-27",
-      "version": "1.6.1",
-      "title": "Smoother big shops",
-      "text": "The Binder and Showcase stay smooth with a fully automated shop."
-    },
-    {
-      "id": "2026-11-27-floor-everywhere",
-      "date": "2026-11-27",
-      "version": "1.5.6",
-      "title": "The shop stays busy",
-      "text": "Customers keep coming while you are on another tab or the browser is minimized, so the shop is still busy when you return to it."
-    },
-    {
-      "id": "2026-11-27-floor-crowd",
-      "date": "2026-11-27",
-      "version": "1.5.3",
-      "title": "Livelier shop floor",
-      "text": "Customers now browse together, each at their own pace. They wander along the showcase, glance around and take turns to speak."
-    },
-    {
-      "id": "2026-11-27-floor-sales",
-      "date": "2026-11-27",
-      "version": "1.5.2",
-      "title": "Sales on the shop floor",
-      "text": "Every customer who buys now appears on the shop floor and shows what they paid."
-    },
-    {
-      "id": "2026-11-27-market-search",
-      "date": "2026-11-27",
-      "version": "1.5.1",
-      "title": "Market and showcase tweaks",
-      "text": "Market search now covers every collection, and both the Market and the Showcase show each card's collection and number. Buy 10, Buy 100 and Buy all at the distributor. Supply shows the exact count."
-    },
-    {
-      "id": "2026-11-27-floor",
-      "date": "2026-11-27",
-      "version": "1.5.0",
-      "title": "Shop floor",
-      "text": "See your customers walk in, check the showcase and tell you what they think of your prices. The showcase fills up as you list cards, and the shop gets new decor as your Fame grows."
-    },
-    {
-      "id": "2026-11-27-fame",
-      "date": "2026-11-27",
-      "version": "1.4.0",
-      "title": "Faster days and Fame",
-      "text": "A market day now lasts 10 minutes, the same for everyone. A new collection comes out every 12 days. The new Fame upgrade brings more customers, and some with up to $1,000 to spend. Right after a release, some customers come only for the new collection. Older saves start over."
-    },
-    {
-      "id": "2026-11-27-customers",
-      "date": "2026-11-27",
-      "version": "1.3.0",
-      "title": "What customers think",
-      "text": "The Showcase now shows how customers feel about each tag: cheap, fair, pricey or too pricey. The Customers box lists who looked at what, and whether they bought."
-    },
-    {
-      "id": "2026-11-27-list",
-      "date": "2026-11-27",
-      "version": "1.2.1",
-      "title": "Easier listing",
-      "text": "Price now lists every card, cheap ones too. In the binder, open a card and tap List to pick quantity and price. Team Rocket's Dark Raichu is now a Secret Rare, rarer than a holo."
-    },
-    {
-      "id": "2026-11-27-supply",
-      "date": "2026-11-27",
-      "version": "1.2.0",
-      "title": "Limited print runs",
-      "text": "Every collection has a limited print run. Rival shops buy boosters every day, so prices rise as supply drops. Reprints bring them down. Boosters can now be bought and sold on the Market. A new collection comes out every 7 days. Older saves start over."
-    }
-  ]
+ "items": [
+  {
+   "id": "2026-12-01-grading",
+   "date": "2026-12-01",
+   "version": "3.3.0",
+   "title": "Card grading",
+   "text": "Send your best cards to grading and get them back as slabs graded 5 to 10. Sell slabs to collectors from the new slab case, or keep the best of each card in the registry for a bonus on that collection. Routines can grade, register and sell slabs too."
+  },
+  {
+   "id": "2026-11-30-fast-catch-up",
+   "date": "2026-11-30",
+   "version": "3.2.1",
+   "title": "Faster catch-up",
+   "text": "Time away is replayed about 5 times faster in a large shop."
+  },
+  {
+   "id": "2026-11-30-start-menu",
+   "date": "2026-11-30",
+   "version": "3.2.0",
+   "title": "Main menu and shop names",
+   "text": "A main menu opens before the game and with Esc. Give your shop a name in New game or Settings, and keep several shops: Load game lists them all."
+  },
+  {
+   "id": "2026-11-30-games",
+   "date": "2026-11-30",
+   "version": "3.1.0",
+   "title": "Collections by game",
+   "text": "With Pokémon and Magic collections installed, the collection list opens on the games first, and P and M badges mark each collection. Long lists scroll."
+  },
+  {
+   "id": "2026-11-30-first-sale",
+   "date": "2026-11-30",
+   "version": "3.0.1",
+   "title": "First sale fix",
+   "text": "First sale now unlocks when the card is paid for, not when the customer walks in. The tutorial sends one customer."
+  },
+  {
+   "id": "2026-11-29-collections",
+   "date": "2026-11-29",
+   "version": "3.0.0",
+   "title": "Pick your collections",
+   "text": "Card collections are downloads now. Add or remove them in Settings, Collections. Removing one deletes its cards from your save."
+  },
+  {
+   "id": "2026-11-29-counter",
+   "date": "2026-11-29",
+   "version": "2.7.0",
+   "title": "Counter in two columns",
+   "text": "The Counter shows the showcase on the left and customers on the right, with each card's collection and number. Sold cards fade out after a moment. Stars in the Binder now need every card in your binder."
+  },
+  {
+   "id": "2026-11-29-bento",
+   "date": "2026-11-29",
+   "version": "2.6.0",
+   "title": "Tidier shop",
+   "text": "Your numbers sit above the shop floor and the places sit on the panel they open. The Shop lists what waits on you. The Back room and the Phone list collections in release order. The Binder has search, a rarity filter and stars for finished sets, and a card opens full size. The Staff room has a team table with select all."
+  },
+  {
+   "id": "2026-11-29-layout",
+   "date": "2026-11-29",
+   "version": "2.5.0",
+   "title": "New shop layout",
+   "text": "The shop floor is your map: click the counter, the desk or the news board, or use the places bar. The Shop shows the four steps of the loop with their staff. Card news runs along the bottom, and ? explains each screen."
+  },
+  {
+   "id": "2026-11-28-routines",
+   "date": "2026-11-28",
+   "version": "2.2.0",
+   "title": "Staff routines",
+   "text": "Build routines in the Staff tab: steps your staff repeat in order, with If and Else. Pick the least complete collection, keep new cards and sell the rest."
+  },
+  {
+   "id": "2026-11-28-loading",
+   "date": "2026-11-28",
+   "version": "1.9.7",
+   "title": "Faster loading",
+   "text": "The game loads its collections all at once and shows each loading step."
+  },
+  {
+   "id": "2026-11-28-fire",
+   "date": "2026-11-28",
+   "version": "1.9.5",
+   "title": "Firing staff",
+   "text": "Each employee can now be fired. Severance is one day of salary for every 6 market days they worked at the shop."
+  },
+  {
+   "id": "2026-11-28-overflow",
+   "date": "2026-11-28",
+   "version": "1.9.4",
+   "title": "Full shop, no problem",
+   "text": "With the shop full, what you buy goes straight to your warehouses."
+  },
+  {
+   "id": "2026-11-28-market-speed",
+   "date": "2026-11-28",
+   "version": "1.9.3",
+   "title": "Faster Market",
+   "text": "The Market tab opens quickly again with every collection out."
+  },
+  {
+   "id": "2026-11-28-buyer-warehouse",
+   "date": "2026-11-28",
+   "version": "1.9.6",
+   "title": "Buyers fill your warehouses",
+   "text": "Staff buyers keep the shop at the stock target, then fill your warehouses down to the cash reserve."
+  },
+  {
+   "id": "2026-11-28-news-tabs",
+   "date": "2026-11-28",
+   "version": "1.9.1",
+   "title": "News in two tabs",
+   "text": "Game news and Updates now have their own tabs. Updates lists every change to the game. Game news shows the next collection and when it comes out."
+  },
+  {
+   "id": "2026-11-28-ex-sets",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "title": "Nineteen more collections",
+   "text": "Expedition to Power Keepers join the release calendar after Neo Destiny, one every 12 days. New rarities: Pokémon-ex (E) and Gold Star (★)."
+  },
+  {
+   "id": "2026-11-28-card-values",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "title": "Card values rebalanced",
+   "text": "A booster from any collection is now worth about the same against its price. Cards that are harder to pull are worth more: a holo in a set with many holos, or a lone Secret Rare."
+  },
+  {
+   "id": "set-expedition",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "expedition",
+   "title": "Expedition is out",
+   "text": "165 cards."
+  },
+  {
+   "id": "set-aquapolis",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "aquapolis",
+   "title": "Aquapolis is out",
+   "text": "182 cards, with 3 Secret Rares."
+  },
+  {
+   "id": "set-skyridge",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "skyridge",
+   "title": "Skyridge is out",
+   "text": "182 cards, with 6 Secret Rares."
+  },
+  {
+   "id": "set-ruby-sapphire",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "ruby-sapphire",
+   "title": "Ruby & Sapphire is out",
+   "text": "109 cards, with 8 Pokémon-ex."
+  },
+  {
+   "id": "set-sandstorm",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "sandstorm",
+   "title": "Sandstorm is out",
+   "text": "100 cards, with 7 Pokémon-ex."
+  },
+  {
+   "id": "set-dragon",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "dragon",
+   "title": "Dragon is out",
+   "text": "100 cards, with 9 Pokémon-ex and 3 Secret Rares."
+  },
+  {
+   "id": "set-team-magma-vs-team-aqua",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "team-magma-vs-team-aqua",
+   "title": "Team Magma vs Team Aqua is out",
+   "text": "97 cards, with 7 Pokémon-ex and 2 Secret Rares."
+  },
+  {
+   "id": "set-hidden-legends",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "hidden-legends",
+   "title": "Hidden Legends is out",
+   "text": "102 cards, with 9 Pokémon-ex and 1 Secret Rare."
+  },
+  {
+   "id": "set-firered-leafgreen",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "firered-leafgreen",
+   "title": "FireRed & LeafGreen is out",
+   "text": "116 cards, with 9 Pokémon-ex and 4 Secret Rares."
+  },
+  {
+   "id": "set-team-rocket-returns",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "team-rocket-returns",
+   "title": "Team Rocket Returns is out",
+   "text": "111 cards, with 11 Pokémon-ex, 3 Gold Stars and 2 Secret Rares."
+  },
+  {
+   "id": "set-deoxys",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "deoxys",
+   "title": "Deoxys is out",
+   "text": "108 cards, with 9 Pokémon-ex, 3 Gold Stars and 1 Secret Rare."
+  },
+  {
+   "id": "set-emerald",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "emerald",
+   "title": "Emerald is out",
+   "text": "107 cards, with 11 Pokémon-ex and 1 Secret Rare."
+  },
+  {
+   "id": "set-unseen-forces",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "unseen-forces",
+   "title": "Unseen Forces is out",
+   "text": "145 cards, with 12 Pokémon-ex, 3 Gold Stars and 2 Secret Rares."
+  },
+  {
+   "id": "set-delta-species",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "delta-species",
+   "title": "Delta Species is out",
+   "text": "114 cards, with 3 Pokémon-ex, 3 Gold Stars and 1 Secret Rare."
+  },
+  {
+   "id": "set-legend-maker",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "legend-maker",
+   "title": "Legend Maker is out",
+   "text": "93 cards, with 7 Pokémon-ex, 3 Gold Stars and 1 Secret Rare."
+  },
+  {
+   "id": "set-holon-phantoms",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "holon-phantoms",
+   "title": "Holon Phantoms is out",
+   "text": "111 cards, with 3 Pokémon-ex, 3 Gold Stars and 1 Secret Rare."
+  },
+  {
+   "id": "set-crystal-guardians",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "crystal-guardians",
+   "title": "Crystal Guardians is out",
+   "text": "100 cards, with 10 Pokémon-ex and 2 Gold Stars."
+  },
+  {
+   "id": "set-dragon-frontiers",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "dragon-frontiers",
+   "title": "Dragon Frontiers is out",
+   "text": "101 cards, with 10 Pokémon-ex and 2 Gold Stars."
+  },
+  {
+   "id": "set-power-keepers",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "requires": "power-keepers",
+   "title": "Power Keepers is out",
+   "text": "108 cards, with 8 Pokémon-ex and 3 Gold Stars."
+  },
+  {
+   "id": "2026-11-28-properties",
+   "date": "2026-11-28",
+   "version": "1.9.0",
+   "title": "Warehouses, campaigns and bigger teams",
+   "text": "Up to 30 staff, each with a main and a backup job for a chosen collection. Boxes and accessories now take storage space. New Properties tab with warehouses that restock the shop, and a Marketing tab with Flyers, Radio and TV campaigns."
+  },
+  {
+   "id": "2026-11-28-news",
+   "date": "2026-11-28",
+   "version": "1.8.1",
+   "title": "Tidier News",
+   "text": "News now has two parts, Game news and Updates, each showing the latest five with Read more. Rival purchases are grouped into one notice per collection."
+  },
+  {
+   "id": "2026-11-28-gym-neo-sets",
+   "date": "2026-11-28",
+   "version": "1.8.0",
+   "title": "Six more collections",
+   "text": "Gym Heroes, Gym Challenge and the four Neo sets join the release calendar after Team Rocket, one every 12 days."
+  },
+  {
+   "id": "set-gym-heroes",
+   "date": "2026-11-28",
+   "version": "1.8.0",
+   "requires": "gym-heroes",
+   "title": "Gym Heroes is out",
+   "text": "132 cards. Gym Leaders and their Pokémon arrive in the shop."
+  },
+  {
+   "id": "set-gym-challenge",
+   "date": "2026-11-28",
+   "version": "1.8.0",
+   "requires": "gym-challenge",
+   "title": "Gym Challenge is out",
+   "text": "132 cards. More Gym Leaders, and their strongest Pokémon."
+  },
+  {
+   "id": "set-neo-genesis",
+   "date": "2026-11-28",
+   "version": "1.8.0",
+   "requires": "neo-genesis",
+   "title": "Neo Genesis is out",
+   "text": "111 cards. A new region, new Pokémon and baby Pokémon."
+  },
+  {
+   "id": "set-neo-discovery",
+   "date": "2026-11-28",
+   "version": "1.8.0",
+   "requires": "neo-discovery",
+   "title": "Neo Discovery is out",
+   "text": "75 cards. Unown and more new Pokémon."
+  },
+  {
+   "id": "set-neo-revelation",
+   "date": "2026-11-28",
+   "version": "1.8.0",
+   "requires": "neo-revelation",
+   "title": "Neo Revelation is out",
+   "text": "66 cards. Legendary birds and dogs, plus two Shining Secret Rares."
+  },
+  {
+   "id": "set-neo-destiny",
+   "date": "2026-11-28",
+   "version": "1.8.0",
+   "requires": "neo-destiny",
+   "title": "Neo Destiny is out",
+   "text": "113 cards. Light and Dark Pokémon, plus eight Shining Secret Rares."
+  },
+  {
+   "id": "2026-11-28-storage",
+   "date": "2026-11-28",
+   "version": "1.7.3",
+   "title": "Room for 10,000 boosters",
+   "text": "Bigger storage now grows faster with each level, up to 10,000 sealed boosters at the top level."
+  },
+  {
+   "id": "2026-11-28-buy-chance",
+   "date": "2026-11-28",
+   "version": "1.7.2",
+   "title": "Happier customers",
+   "text": "Customers buy at market price 9 times in 10 and still take a card up to 30% above market about half the time. Rich customers are less strict. Reprints are smaller, and old collections get smaller reprints over time. Storage has a cleaner layout, and News and Awards close from the corner."
+  },
+  {
+   "id": "2026-11-28-collectors",
+   "date": "2026-11-28",
+   "version": "1.7.1",
+   "title": "Collectors",
+   "text": "Fame brings bigger budgets: at level 20 everyday customers spend up to $240 and over a third are collectors who go straight for your priciest cards."
+  },
+  {
+   "id": "2026-11-28-economy",
+   "date": "2026-11-28",
+   "version": "1.7.0",
+   "title": "Storage, Finances, salaries and awards",
+   "text": "Sell sealed boosters, booster boxes and accessories from the new Storage tab. Staff now earn a daily salary, and the Finances tab shows income and costs by day. Earn awards for milestones and complete collections, and pick one of ten themes in Settings."
+  },
+  {
+   "id": "2026-11-28-floor-decor",
+   "date": "2026-11-28",
+   "version": "1.6.2",
+   "title": "New faces and a fancier shop",
+   "text": "Seven new kinds of customers visit the shop, and high Fame levels add shelves of booster boxes, string lights, a gold sign and more."
+  },
+  {
+   "id": "2026-11-27-perf",
+   "date": "2026-11-27",
+   "version": "1.6.1",
+   "title": "Smoother big shops",
+   "text": "The Binder and Showcase stay smooth with a fully automated shop."
+  },
+  {
+   "id": "2026-11-27-floor-everywhere",
+   "date": "2026-11-27",
+   "version": "1.5.6",
+   "title": "The shop stays busy",
+   "text": "Customers keep coming while you are on another tab or the browser is minimized, so the shop is still busy when you return to it."
+  },
+  {
+   "id": "2026-11-27-floor-crowd",
+   "date": "2026-11-27",
+   "version": "1.5.3",
+   "title": "Livelier shop floor",
+   "text": "Customers now browse together, each at their own pace. They wander along the showcase, glance around and take turns to speak."
+  },
+  {
+   "id": "2026-11-27-floor-sales",
+   "date": "2026-11-27",
+   "version": "1.5.2",
+   "title": "Sales on the shop floor",
+   "text": "Every customer who buys now appears on the shop floor and shows what they paid."
+  },
+  {
+   "id": "2026-11-27-market-search",
+   "date": "2026-11-27",
+   "version": "1.5.1",
+   "title": "Market and showcase tweaks",
+   "text": "Market search now covers every collection, and both the Market and the Showcase show each card's collection and number. Buy 10, Buy 100 and Buy all at the distributor. Supply shows the exact count."
+  },
+  {
+   "id": "2026-11-27-floor",
+   "date": "2026-11-27",
+   "version": "1.5.0",
+   "title": "Shop floor",
+   "text": "See your customers walk in, check the showcase and tell you what they think of your prices. The showcase fills up as you list cards, and the shop gets new decor as your Fame grows."
+  },
+  {
+   "id": "2026-11-27-fame",
+   "date": "2026-11-27",
+   "version": "1.4.0",
+   "title": "Faster days and Fame",
+   "text": "A market day now lasts 10 minutes, the same for everyone. A new collection comes out every 12 days. The new Fame upgrade brings more customers, and some with up to $1,000 to spend. Right after a release, some customers come only for the new collection. Older saves start over."
+  },
+  {
+   "id": "2026-11-27-customers",
+   "date": "2026-11-27",
+   "version": "1.3.0",
+   "title": "What customers think",
+   "text": "The Showcase now shows how customers feel about each tag: cheap, fair, pricey or too pricey. The Customers box lists who looked at what, and whether they bought."
+  },
+  {
+   "id": "2026-11-27-list",
+   "date": "2026-11-27",
+   "version": "1.2.1",
+   "title": "Easier listing",
+   "text": "Price now lists every card, cheap ones too. In the binder, open a card and tap List to pick quantity and price. Team Rocket's Dark Raichu is now a Secret Rare, rarer than a holo."
+  },
+  {
+   "id": "2026-11-27-supply",
+   "date": "2026-11-27",
+   "version": "1.2.0",
+   "title": "Limited print runs",
+   "text": "Every collection has a limited print run. Rival shops buy boosters every day, so prices rise as supply drops. Reprints bring them down. Boosters can now be bought and sold on the Market. A new collection comes out every 7 days. Older saves start over."
+  }
+ ]
 }

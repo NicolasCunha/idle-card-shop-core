@@ -5,8 +5,8 @@ class_name SaveData
 ## sanitized. Unknown cards and collections are skipped.
 
 const GAME_ID := "idlecardshop"
-const SAVE_VERSION := 10
-const GAME_VERSION := "3.2.5"
+const SAVE_VERSION := 11
+const GAME_VERSION := "3.3.0"
 ## Before 3.2.0 the one save lived here; it moves into SAVES_DIR on first start.
 const LEGACY_PATH := "user://save.json"
 ## 3.2.0: several saves, each its own shop (docs/sdd/start-menu.md). Each save
@@ -129,6 +129,12 @@ static func _migrate_9(state):
 		state["shopName"] = ""
 	return state
 
+## v11 (3.3.0, grading): grading, slabs, registry and slabCase start empty and
+## the three grading upgrades at 0 (Nicolas, 2026-12-01). merge_defaults adds
+## them; nothing else changes.
+static func _migrate_10(state):
+	return state
+
 ## Set when a save from before v9 was migrated: close it after its catch-up.
 static var closed_on_load := false
 
@@ -154,6 +160,7 @@ static func migrate(file):
 			7: state = _migrate_7(state)
 			8: state = _migrate_8(state)
 			9: state = _migrate_9(state)
+			10: state = _migrate_10(state)
 			_: return "Missing migration v%d -> v%d" % [v, v + 1]
 		v += 1
 	return state
@@ -301,6 +308,7 @@ static func sanitize(state: Dictionary, sets: Dictionary) -> Dictionary:
 		})
 	state.staff = staff
 	Routines.sanitize(state, sets)
+	Grading.sanitize(state, sets)
 	return state
 
 

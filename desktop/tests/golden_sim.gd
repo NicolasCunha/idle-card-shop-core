@@ -71,6 +71,14 @@ static func run(sets: Dictionary, order: Array, accessories: Array) -> Dictionar
 			dump.erase("shopOpen") # desktop-only (save v9)
 			dump.erase("closedMs")
 			dump.erase("shopName") # desktop-only (save v10)
+			for k in ["grading", "slabs", "registry", "slabCase"]: # desktop-only (save v11)
+				dump.erase(k)
+			for k in Game.GRADING_UPGRADES:
+				dump.upgrades.erase(k)
+			for k in ["grading", "slabs", "registry"]:
+				dump.unlocked.erase(k)
+			for k in ["cardsGraded", "slabsSold", "slabsRegistered", "collectors"]:
+				dump.stats.erase(k)
 			# Desktop 2.4.0 unlocks Showcase on the first priced card and
 			# Finances on the first sale; the web did both on the first sale.
 			dump.unlocked.erase("showcase")

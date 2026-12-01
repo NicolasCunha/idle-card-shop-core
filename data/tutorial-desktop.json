@@ -1,5 +1,5 @@
 {
- "revision": 25,
+ "revision": 26,
  "steps": [
   {
    "id": "shop-tab",
@@ -514,6 +514,70 @@
    "tab": "properties",
    "when": "visited:properties",
    "next": true
+  },
+  {
+   "id": "grading-go",
+   "title": "Grading",
+   "text": "Something new is waiting: Grading. Let's look.",
+   "target": "tab:grading",
+   "when": "unlocked:grading",
+   "done": "visited:grading",
+   "tour": "grading",
+   "rev": 26
+  },
+  {
+   "id": "grading-cards",
+   "title": "Grading",
+   "text": "Your binder cards, priciest first. A great grade is worth far more than the raw card, so your best cards are the ones to send.",
+   "tour": "grading",
+   "target": "grade-cards",
+   "tab": "grading",
+   "when": "visited:grading",
+   "next": true,
+   "rev": 26
+  },
+  {
+   "id": "grading-box",
+   "title": "Grading",
+   "text": "Add cards to a box, pick a service and send it. Slower is cheaper. The box comes back as slabs graded 5 to 10, and you open it to see how they did.",
+   "tour": "grading",
+   "target": "grade-box",
+   "tab": "grading",
+   "when": "visited:grading",
+   "next": true,
+   "rev": 26
+  },
+  {
+   "id": "slab-case",
+   "title": "Slab case",
+   "text": "Collectors buy slabs from this case, not from the showcase. It has its own upgrades below.",
+   "tour": "grading",
+   "target": "slab-case",
+   "tab": "slabs",
+   "when": "visited:slabs",
+   "next": true,
+   "rev": 26
+  },
+  {
+   "id": "registry",
+   "title": "Registry",
+   "text": "Keep your best slab of each card here. Each tier a collection reaches raises what customers pay for its cards.",
+   "tour": "grading",
+   "target": "registry-set",
+   "tab": "registry",
+   "when": "visited:registry",
+   "next": true,
+   "rev": 26
+  },
+  {
+   "id": "grading-routines",
+   "title": "Routines",
+   "text": "Your staff can grade too. Routines have Grade, Registry and Sell slab steps, each with a test on the grade.",
+   "tour": "grading",
+   "target": "tab:staff",
+   "when": "visited:registry",
+   "next": true,
+   "rev": 26
   },
   {
    "id": "news",

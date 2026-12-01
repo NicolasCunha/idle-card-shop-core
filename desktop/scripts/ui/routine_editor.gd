@@ -3,6 +3,7 @@ class_name RoutineEditor
 ## Every edit re-renders the modal and keeps its scroll position.
 
 const W := 560
+const KIND_W := 70
 
 static var _rid = null
 static var _scroll: ScrollContainer = null
@@ -79,12 +80,18 @@ static func _sets(with_any: bool) -> Array:
 static func _add_menu(r: Dictionary, at: int, text: String) -> OptionButton:
 	var items: Array = [["", text]]
 	for k in Routines.KINDS:
-		items.append([k, Strings.STEP_NAMES[k]])
+		if _shown(k):
+			items.append([k, Strings.STEP_NAMES[k]])
 	var o := U.option(items, "", func(v):
 		if v != "":
 			_act(func(): Routines.add_step(App.state, r, v, at)), Strings.TIPS.stepAdd)
 	o.fit_to_longest_item = false
 	return o
+
+
+## Grading steps show once grading is unlocked (or when already in the routine).
+static func _shown(kind: String) -> bool:
+	return not Routines.GRADE_ACTIONS.has(kind) or Grading.is_unlocked(App.state)
 
 
 static func _num_edit(value, cb: Callable, tip: String) -> LineEdit:
@@ -104,6 +111,7 @@ static func _row(r: Dictionary, i: int, depth: int) -> Control:
 	var st: Dictionary = r.steps[i]
 	var set_f := func(k: String, v): _act(func(): Routines.set_field(s, r, i, k, v))
 	var row := U.hbox([U.fixed(U.right(U.label(str(i + 1), "Muted")), 14), _indent(depth)], 3)
+	var extra = null
 	match st.do:
 		"if":
 			row.add_child(U.fixed(U.label("If", "Head"), 26))
@@ -119,13 +127,17 @@ static func _row(r: Dictionary, i: int, depth: int) -> Control:
 		"else", "end":
 			row.add_child(U.label(Strings.STEP_NAMES[st.do], "Head" if st.do == "else" else "Muted"))
 		_:
-			var kinds: Array = Routines.ACTIONS.map(func(k): return [k, Strings.STEP_NAMES[k]])
-			row.add_child(U.fixed(U.option(kinds, st.do, func(v): set_f.call("do", v)), 50))
-			var any: bool = st.do == "price" or st.do == "bulk"
+			var kinds: Array = Routines.ACTIONS.filter(func(k): return _shown(k) or k == st.do).map(func(k): return [k, Strings.STEP_NAMES[k]])
+			var kind := U.option(kinds, st.do, func(v): set_f.call("do", v))
+			kind.fit_to_longest_item = false # fixed width: the second line lines up under the collection
+			row.add_child(U.fixed(kind, KIND_W))
+			var any: bool = Routines.ANY_OK.has(st.do)
 			row.add_child(SetPicker.make(_sets(any), st.set, func(v): set_f.call("set", v), Strings.TIPS.stepSet))
 			var reps: Array = Routines.REPEATS.map(func(n): return [n, Strings.REPEAT_NAMES[n]])
 			row.add_child(U.option(reps, st.rep, func(v): set_f.call("rep", int(v)), Strings.TIPS.stepRep))
-			if any:
+			if Routines.GRADE_ACTIONS.has(st.do):
+				extra = _grade_fields(st, set_f)
+			elif any:
 				row.add_child(U.label("Keep", "Muted", Strings.TIPS.stepKeep))
 				row.add_child(_num_edit(st.keep, func(v):
 					if v != st.keep:
@@ -144,4 +156,41 @@ static func _row(r: Dictionary, i: int, depth: int) -> Control:
 	row.add_child(up)
 	row.add_child(down)
 	row.add_child(U.small("x", func(): _act(func(): Routines.remove_step(s, r, i)), Strings.TIPS.stepRemove))
-	return row
+	if extra == null:
+		return row
+	# 3.3.0: grading steps carry more settings, on a second line under the
+	# collection so nothing overlaps in the 560 px editor.
+	var line2 := U.hbox([U.fixed(U.gap(1), 14), _indent(depth), U.fixed(U.gap(1), KIND_W), extra], 3)
+	return U.vbox([row, line2], 1)
+
+
+static func _ops_menu(st: Dictionary, set_f: Callable, tip: String, with_none: bool) -> HBoxContainer:
+	var ops: Array = Grading.OPS.filter(func(o): return with_none or o != "none").map(func(o): return [o, Strings.OP_NAMES[o]])
+	var h := U.hbox([U.option(ops, st.get("op", "any"), func(v): set_f.call("op", v), tip)], 3)
+	if st.get("op", "any") != "any" and st.get("op") != "none":
+		var gv := U.option(range(10, 4, -1).map(func(g): return [g, str(g)]) + ([[4, "4"], [3, "3"], [2, "2"], [1, "1"]] if with_none else []),
+			int(JS.num(st.get("gv"))), func(v): set_f.call("gv", int(v)), tip)
+		h.add_child(gv)
+	return h
+
+
+static func _grade_fields(st: Dictionary, set_f: Callable) -> HBoxContainer:
+	var h := U.hbox([], 3)
+	match st.do:
+		"grade":
+			var svcs: Array = Grading.SERVICE_KEYS.map(func(k): return [k, "%s %s" % [Strings.SERVICE_NAMES[k], Fmt.money(Grading.fee(k))]])
+			h.add_child(U.option(svcs, st.get("svc", "economy"), func(v): set_f.call("svc", v), Strings.TIPS.stepSvc))
+			h.add_child(U.label("Registry", "Muted", Strings.TIPS.stepReg))
+			h.add_child(_ops_menu(st, set_f, Strings.TIPS.stepReg, true))
+			h.add_child(U.label("Min $", "Muted", Strings.TIPS.stepMin))
+			h.add_child(_num_edit(st.get("val"), func(v):
+				if v != st.get("val"):
+					set_f.call("val", 0.0 if v == null else v), Strings.TIPS.stepMin))
+			h.add_child(U.label("Keep", "Muted", Strings.TIPS.stepKeep))
+			h.add_child(_num_edit(st.get("keep"), func(v):
+				if v != st.get("keep"):
+					set_f.call("keep", null if v == null else floorf(v)), Strings.TIPS.stepKeep))
+		_:
+			h.add_child(U.label("Grade", "Muted", Strings.TIPS.stepGrade))
+			h.add_child(_ops_menu(st, set_f, Strings.TIPS.stepGrade, false))
+	return h
