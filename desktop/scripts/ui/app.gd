@@ -14,6 +14,7 @@ static var ui := {
 	"marketPage": 0, "marketQuery": "", "priceQty": "10", "priceLevel": "0", "priceKeep": "0",
 	"staffFilter": "all", "staffSort": "work", "staffSel": [], "staffView": "team", "staffPick": null,
 	"binderQuery": "", "binderRarity": "", "roomSel": "", "phoneSel": "", "phoneRarity": "",
+	"gradeBox": [], "gradeSvc": "economy", "gradeQuery": "", "gradeMin": 8, "regSet": "",
 }
 const PAGE_SIZES := [10, 25, 50, 100, 0]
 

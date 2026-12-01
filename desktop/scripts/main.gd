@@ -9,6 +9,7 @@ const AUTOSAVE_S := 10.0
 const LIVE_MAX_DT := 2.0
 const TIP_W := 300
 
+const SlabsTabScript := preload("res://scripts/ui/tabs/slabs_tab.gd")
 const TABS := {
 	"shop": preload("res://scripts/ui/tabs/shop_tab.gd"),
 	"binder": preload("res://scripts/ui/tabs/binder_tab.gd"),
@@ -21,6 +22,9 @@ const TABS := {
 	"upgrades": preload("res://scripts/ui/tabs/upgrades_tab.gd"),
 	"finances": preload("res://scripts/ui/tabs/finances_tab.gd"),
 	"settings": preload("res://scripts/ui/tabs/settings_tab.gd"),
+	"grading": preload("res://scripts/ui/tabs/grading_tab.gd"),
+	"slabs": preload("res://scripts/ui/tabs/slabs_tab.gd"),
+	"registry": preload("res://scripts/ui/tabs/registry_tab.gd"),
 }
 # Tutorial step -> tagged control (data/tutorial.json targets are CSS selectors
 # for the web; tab targets are read from the selector itself).
@@ -370,7 +374,7 @@ func _on_loaded(ok: bool) -> void:
 	tw.tween_property(_loading, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(_loading.queue_free)
 	var args := OS.get_cmdline_user_args()
-	var hooks := ["--shots", "--tutorial-shots", "--perf-staff", "--perf", "--shots26", "--shots-ui", "--shot-later"]
+	var hooks := ["--shots", "--tutorial-shots", "--perf-staff", "--perf", "--shots26", "--shots-ui", "--shot-later", "--shots-grading"]
 	var scripted := hooks.any(func(h): return h in args)
 	# After a restart for collections, or for the screenshot and perf scripts,
 	# go straight back into the shop.
@@ -404,6 +408,8 @@ func _on_loaded(ok: bool) -> void:
 		_shots26()
 	elif "--shots-ui" in args:
 		_shots_ui()
+	elif "--shots-grading" in args:
+		_shots_grading()
 	elif "--shot-later" in args:
 		await get_tree().create_timer(6.0).timeout
 		await RenderingServer.frame_post_draw
@@ -767,6 +773,82 @@ func _shots26() -> void:
 	show_card(sets[order[0]], bc)
 	await snap.call("b13-card-bulk")
 	close_overlay()
+	print("shots: ", dir)
+	get_tree().quit()
+
+
+## Grading screens (3.3.0): godot --path desktop -- --shots-grading, with
+## SHOTS_DIR, SHOT_SIZE and SHOT_DARK as in --shots26.
+func _shots_grading() -> void:
+	var want := OS.get_environment("SHOT_SIZE").split("x")
+	if want.size() == 2:
+		get_window().size = Vector2i(int(want[0]), int(want[1]))
+	var dir := OS.get_environment("SHOTS_DIR")
+	if dir == "":
+		dir = ProjectSettings.globalize_path("user://shots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var snap := func(name: String):
+		await get_tree().create_timer(0.5).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
+	state.setupDone = true
+	state.lastTick = Game.now_ms()
+	close_overlay()
+	Tutorial.skip(state)
+	if OS.get_environment("SHOT_DARK") != "":
+		prefs.theme = "dark"
+		apply_theme()
+	state.shopOpen = true
+	DebugTools.set_money(state, 2e6)
+	DebugTools.release_all(state, sets, prefs)
+	DebugTools.unlock_all(state)
+	for id in order.slice(0, 5):
+		DebugTools.add_cards(state, sets, sets[id], 80)
+	state["_binderVer"] = int(state.get("_binderVer", 0)) + 1
+	for i in 3:
+		Game.buy_upgrade(state, "staffRoom")
+		DebugTools.hire_free(state)
+	var base: Dictionary = sets[order[0]]
+	var holos: Array = base.cards.filter(func(c): return c.rarity == "holo")
+	Grading.send(state, holos.slice(0, 8).map(func(c): return [base, c]), "express")
+	Grading.send(state, holos.slice(8, 14).map(func(c): return [base, c]), "economy")
+	var t := Game.now_ms()
+	for i in int(Game.DAY_SECONDS) * 2 / 5:
+		t += 5000
+		Game.tick(state, sets, 5, t)
+	state.closedMs = int(state.closedMs) - (t - Game.now_ms())
+	state.lastTick = Game.now_ms()
+	Grading.send(state, base.cards.filter(func(c): return c.rarity == "rare").slice(0, 5).map(func(c): return [base, c]), "standard")
+	App.ui.gradeBox = holos.slice(14, 16).map(func(c): return [base.id, c.id])
+	App.ui.gradeQuery = ""
+	switch_tab("grading")
+	await snap.call("g01-send")
+	show_grades(state.grading.boxes[0])
+	await snap.call("g02-reveal")
+	close_overlay()
+	for r in Grading.slab_rows(state, sets).slice(0, 3):
+		Grading.register(state, sets, r.set.id, r.card.id, r.g)
+	var rows := Grading.slab_rows(state, sets)
+	for r in rows.slice(0, 4):
+		Grading.list_slab(state, sets, r.set.id, r.card.id, r.g, 1, Game.tag_price(r.mv, 0.0))
+	switch_tab("slabs")
+	await snap.call("g03-slabs")
+	App.ui.regSet = base.id
+	switch_tab("registry")
+	await snap.call("g04-registry")
+	switch_tab("shop")
+	await snap.call("g05-floor")
+	var rt := Routines.create(state, "Grading")
+	rt.steps = [Routines.new_step("if"), Routines.new_step("grade"), Routines.new_step("end"), Routines.new_step("slabreg"), Routines.new_step("slabsell")]
+	rt.steps[0].cond = "gradeRoom"
+	Routines.changed(state, rt)
+	Routines.assign(state.staff[0], rt)
+	RoutineEditor.open(rt)
+	await snap.call("g06-routine")
+	close_overlay()
+	App.ui.staffView = "team"
+	switch_tab("staff")
+	await snap.call("g07-staff")
 	print("shots: ", dir)
 	get_tree().quit()
 
@@ -2263,6 +2345,43 @@ func _render_news() -> void:
 			_news_tab = "updates"
 			_render_news(), "TabOn" if _news_tab == "updates" else "Tab")], 1)
 	_scroll_modal([U.label("News", "Head"), tabs], body, [U.hbox([U.grow(), U.btn("Done", close_overlay, "Primary")])], 340)
+
+
+## A grading box that came back (3.3.0): its slabs, lowest grade first and
+## the best last, like a booster's rarest card. Opening marks it seen.
+func show_grades(box: Dictionary) -> void:
+	var items: Array = box.items.duplicate()
+	items.sort_custom(func(a, b): return a[2] < b[2])
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 4)
+	var raw := 0.0
+	var worth := 0.0
+	for it in items:
+		var st = sets.get(it[0])
+		var card = st.by_id.get(it[1]) if st != null else null
+		if card == null:
+			continue
+		var g := int(it[2])
+		raw += Game.market_value(state, st, card)
+		worth += Grading.slab_value(state, st, card, g)
+		var cv := CardView.new()
+		cv.setup(st, card, "sm")
+		cv.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var cell := U.vbox([cv, U.hbox([SlabsTabScript.grade_tag(g), U.label(Grading.word(g), "Muted")], 2)], 2)
+		cell.tooltip_text = "%s · %s" % [card.name, Fmt.money(Grading.slab_value(state, st, card, g))]
+		flow.add_child(cell)
+	var head := U.hbox([U.label("Box #%d · %s" % [box.id, Strings.SERVICE_NAMES.get(box.svc, "")], "Head"), U.grow(),
+		U.label("%d slabs" % items.size(), "Muted")], 6)
+	var foot := U.hbox([U.label("Raw %s" % Fmt.money(raw), "Muted"), U.label("Slabs %s" % Fmt.money(worth), "Up", Strings.TIPS.slabValue), U.grow(),
+		U.btn("Slab case", func():
+			close_overlay()
+			switch_tab("slabs")),
+		U.btn("Done", close_overlay, "Primary")], 6)
+	Grading.mark_seen(state, box)
+	_scroll_modal([head], flow, [foot], mini(460, int(size.x) - 28))
+	sfx("tear")
+	redraw(true)
 
 
 func show_awards() -> void:

@@ -1,5 +1,13 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.3.0
+- Card grading: a new Grading place (after $2,500 earned). Pack up to 20 binder cards in a box, pick Economy ($6 a card, 8 market days), Standard ($15, 4 days) or Express ($40, 1 day), and the box comes back as slabs graded 5 to 10. Open it to see the grades, lowest first.
+- A slab is worth today's card price times its grade: 10 x6, 9 x2.5, 8 x1.4, 7 x1, 6 x0.8, 5 x0.6. Grades are fixed when the box leaves, so reloading never changes them.
+- Slab case: collectors buy slabs from their own case on the wall, with its own upgrades (Bigger slab case, Case lights, Grading account).
+- Registry: keep your best slab of each card. Each collection's tier (Bronze, Silver, Gold, Platinum) adds 2% to 10% to what customers pay for that collection.
+- Routines get Grade, Registry and Sell slab steps, with tests on the registry grade or the slab's grade (any, none, <, <=, =, >=, >), and the conditions Has slabs, Grading room and Slab case room.
+- Older saves start with no slabs and an empty registry.
+
 3.2.5
 - Small windows zoom in quarter steps: 800x600 shows everything at 1.25x instead of 1x. Large windows and fullscreen are unchanged.
 - Routine steps and the Binder show the selected collection, not only the arrow.

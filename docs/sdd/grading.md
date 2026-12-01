@@ -1,0 +1,65 @@
+# Card grading (desktop 3.3.0, save v11)
+
+Nicolas asked for a grading system on 2026-12-01 and picked design A (mail-in) with D's slab case from the five mocks (`/mnt/project-files/grading-mocks/index.html`), plus the registry (E) and routine steps for grading. He asked for prices higher than the mock, rising with speed. Old saves: everything starts empty (Nicolas, 2026-12-01).
+
+## Loop
+
+```
+Binder --send (box, service)--> out for grading --N market days--> slabs
+slabs --Registry--> registry (best grade per card, tier bonus)
+slabs --Sell--> slab case --collectors--> money
+```
+
+## Place and tabs
+
+New place **Grading** (after Binder), unlocked with $2,500 earned (`Grading.UNLOCK_EARNED`, unlocks the tabs `grading`, `slabs`, `registry`). The floor gets a glass slab case on the wall, left of the window, with one small slab per slab for sale (up to 8); clicking it opens Grading.
+
+- **Send** (`ui/tabs/grading_tab.gd`): binder cards (search, least value All / $1+ / $8+ / $20+), priciest first, each with its registry grade (`R10`, `R-`) and Add. The box (up to 20 cards), the service (Economy / Standard / Express), fee, days away, total, cards out / account, Send box. Boxes: out (progress bar, back day) and back (Open the first time, then View with the best grade).
+- **Open** shows the slabs of a box, lowest grade first and the best last (`main.gd show_grades`), with the box's raw value and slab value.
+- **Slab case** (`ui/tabs/slabs_tab.gd`): owned slabs (Sell 1 at today's slab value and the shop price level, Registry when it beats the registered grade, Sell all), the case (grouped, recall one group or all), collectors' visit time, slabs sold, and the three grading upgrades.
+- **Registry** (`ui/tabs/registry_tab.gd`): collections with their tier; the chosen one's score bar, bonus, next tier, Add best, and a grid of every card with its registered grade. Clicking a registered card asks to take it out.
+
+## Rules (`core/grading.gd`)
+
+| Service | Fee per card | Market days away |
+| --- | --- | --- |
+| Economy | $6 | 8 (80 min) |
+| Standard | $15 | 4 |
+| Express | $40 | 1 |
+
+- Grade odds: 10 6%, 9 28%, 8 34%, 7 20%, 6 8%, 5 4%. Multipliers: 10 x6, 9 x2.5, 8 x1.4, 7 x1, 6 x0.8, 5 x0.6 (average x1.82).
+- Break-even raw value (slab sold at market): Economy $7.28, Standard $18.20, Express $48.54. Over every collection, 22% of cards pay off on Economy (holos and better), 1.9% on Standard (Gold Stars, secrets), 0.7% on Express. `tools/grading_balance.py` prints the table; `desktop/tools/bench_grading.gd` runs one grader for 12 market days per service and least value.
+- The grade is fixed when a card is boxed: `Market.rand(["grade", box id, slot, set, card])` with the save seed. Reloading or catching up never changes it.
+- A box holds up to 20 cards; cards out at once are capped by the grading account (20, +20 per Grading account level). Staff add to today's box of the same service while it has room.
+- A box comes back on its due day (market days only pass while the shop is open). Its slabs go to `state.slabs` at once, and a News note says so; Open only shows the grades. The last 20 returned boxes are kept for that.
+- Slab value = today's card market value x the grade multiplier. Never saved.
+- Slab case: 6 slots, +3 per Bigger slab case level (max 15). Collectors come every 40 s on average, divided by (1 + 20% per Case lights level) x (1 + 3% per Fame level), only while the case has slabs. Budget log-uniform from $10 to max($300, rich customer cap). They look at up to 2 slabs weighted by value and buy with the shop's buy-chance table, judging like rich customers. They pay the tag x reputation x collection bonus (milestones + registry). The timer is runtime only.
+- Registry: one grade per card. A better slab swaps the old one back to the slabs; a card can be taken out. Score = sum of grades / (10 x cards). Tiers: Bronze 25% +2%, Silver 50% +4%, Gold 75% +6%, Platinum 90% +10% sale price for that collection (cards and slabs), added to the discovery milestone bonus.
+- Upgrades (shown in Slab case, not in the Office): Bigger slab case $500 x1.6, max 15; Case lights $800 x1.7, max 10; Grading account $400 x1.8, max 10.
+- Ledger: `grading` (fees, out) and `slabs` (sales, in).
+
+## Routines (`core/routines.gd`, `ui/routine_editor.gd`)
+
+New actions (Price skill time and XP), shown once grading is unlocked; their settings sit on a second line under the collection so nothing overlaps:
+
+| Step | Settings | Does |
+| --- | --- | --- |
+| Grade | collection (Any allowed), repeat, service, Registry test, Min $ (raw), Keep | Sends the priciest binder card that passes: copies above Keep, value at least Min, registry grade passes the test. With a test other than any, a card already out is skipped (one copy at a time). Waits on `grading full`, `cash reserve`, `nothing to grade`. |
+| Registry | collection, repeat, Grade test | Puts the best owned slab that passes and beats the registry in. |
+| Sell slab | collection, repeat, Grade test | Lists the best owned slab that passes in the slab case at today's slab value and the shop price level. Waits on `case full`, `no slabs`. |
+
+Tests: any, none (not in the registry), <, <=, =, >=, > against 1-10 (registry grade 0 when missing). New If conditions: Has slabs, Grading room, Slab case room.
+
+Example from Nicolas: "grade a card when its registry grade is under 10, Economy" = Grade · Any · Registry < 10; then a second routine: Registry · Grade >= 9, Sell slab · Grade any.
+
+## Save v11
+
+`grading {boxes: [{id, svc, sent, due, back, seen, items: [[set, card, grade]]}], nextBox}`, `slabs {set: {card: {"grade": n}}}`, `registry {set: {card: grade}}`, `slabCase [{s, c, g, p}]`, upgrades `gradingSlots`, `slabCase`, `slabLights`, unlocked `grading`, `slabs`, `registry`, stats `cardsGraded`, `slabsSold`, `slabsRegistered`, `collectors`. Routine steps gain `svc`, `op`, `gv`. `_migrate_10` is a no-op: `merge_defaults` adds every field empty (Nicolas, 2026-12-01). Unknown collections and cards are dropped on load like the binder.
+
+## Tutorial (rev 25 → 26)
+
+Grading tour: `grading-go`, `grading-cards`, `grading-box`, `slab-case`, `registry`, `grading-routines`. Progressive reveal: $2,500 earned → Grading place.
+
+## Review shots
+
+`godot --path desktop -- --shots-grading` (SHOTS_DIR, SHOT_SIZE, SHOT_DARK).

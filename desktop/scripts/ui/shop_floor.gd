@@ -193,6 +193,9 @@ func hotspots() -> Array:
 		["office", Rect2(Vector2(w - 44, 44) + o, Vector2(40, 26)), "Office"],
 	]
 	out[2][1].position += o
+	if Grading.is_unlocked(App.state):
+		out.append(["grading", _slab_rect().grow(1), "Grading"])
+		out.back()[1].position += o
 	if _has_shelf() and App.state.unlocked.get("storage", false):
 		var a := 92.0
 		var b := w - 96 - 36
@@ -416,6 +419,8 @@ func _room(fame: int, w: float) -> void:
 				_spr(["box_y", "box_b", "box_g", "box_r", "box_z"][i % 5], Vector2(x, 32))
 				x += 10
 				i += 1
+	if Grading.is_unlocked(App.state):
+		_slab_frame()
 	if fame >= 14:
 		_tile("lights", Rect2(4, 3, w - 8, 4))
 	if fame >= 16:
@@ -427,6 +432,26 @@ func _room(fame: int, w: float) -> void:
 	if fame >= 19:
 		_spr("trophy", Vector2(rx + 30, 39))
 		_tile("warm", Rect2(0, 56, w, H - 56))
+
+
+## Grading (3.3.0): a glass slab case on the wall, left of the window, with
+## one small slab per slab for sale (up to 8). Clicking it opens Grading.
+func _slab_rect() -> Rect2:
+	return Rect2(W() - 96 - 66, 11, 30, 18)
+
+
+func _slab_frame() -> void:
+	var r := _slab_rect()
+	var wood: Color = Palette.c.border.darkened(0.35) if not Palette.dark else Palette.c.border.lightened(0.1)
+	draw_rect(r, wood)
+	draw_rect(r.grow(-1), Color(0.86, 0.9, 0.93) if not Palette.dark else Color(0.3, 0.34, 0.37))
+	var n := mini(8, App.state.slabCase.size()) if not App.catching_up else 0
+	for i in n:
+		var p := Vector2(r.position.x + 2 + (i % 4) * 7, r.position.y + 2 + (i / 4) * 8)
+		draw_rect(Rect2(p, Vector2(5, 7)), Color(0.97, 0.97, 0.95))
+		draw_rect(Rect2(p + Vector2(0, 0), Vector2(5, 2)), Palette.c.accent)
+		draw_rect(Rect2(p + Vector2(1, 3), Vector2(3, 3)), Color(0.55, 0.62, 0.7))
+	draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(r.size.x - 2, 1)), Color(1, 1, 1, 0.35))
 
 
 func _case(_w: float) -> void:

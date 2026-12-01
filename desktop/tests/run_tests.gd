@@ -31,6 +31,7 @@ func _initialize() -> void:
 	_test_32()
 	_test_fast_catch_up()
 	_test_325()
+	_test_grading()
 	_test_collection_packs() # last: mounts test packs over res://
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
@@ -461,7 +462,7 @@ func _test_26() -> void:
 		have[secret[0].id] = 0
 		ok(BT.star_text(BT.stars(s, tr)) == "☆", "selling a secret takes the filled star away")
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
-	ok(int(Tutorial.data.revision) == 25, "tutorial rev 25")
+	ok(int(Tutorial.data.revision) == 26, "tutorial rev 26")
 	ok(Fmt.money(1.5e12) == "$1.50T" and Fmt.money(1e15) == "$1.00Qa" and Fmt.money(2e40).contains("e40"), "big money uses T, Qa and e", Fmt.money(1e15) + " " + Fmt.money(2e40))
 	# 2.8.0: bulk one card, ownership version, tutorial bonus once, warehouse upgrades.
 	var bk := Game.new_state(sets, data.order, 1795800001000)
@@ -708,6 +709,175 @@ func _test_325() -> void:
 		else:
 			ok(stock > int(b.rules.stockTarget) and Game.storage_free(b) < 1, "routine Buy All fills storage past the target",
 				"%d boosters, %d free" % [stock, Game.storage_free(b)])
+
+
+## Grading (3.3.0, save v11, docs/sdd/grading.md).
+func _grading_shop(sets: Dictionary, order: Array, now: int) -> Dictionary:
+	Game.set_random(Rng.seeded(7))
+	var s := Game.new_state(sets, order, now)
+	s.setupDone = true
+	s.shopOpen = true
+	s.seed = "grading-test"
+	Game.prepare(s, sets)
+	Game.tick(s, sets, 0, now)
+	s.money = 1e6
+	s.stats.earned = 5000
+	var base: Dictionary = sets[order[0]]
+	s.binder[base.id] = {}
+	s.seen[base.id] = {}
+	for c in base.cards:
+		s.binder[base.id][c.id] = 3
+		s.seen[base.id][c.id] = true
+	s["_binderVer"] = 1
+	Game.tick(s, sets, 1, now + 1000)
+	return s
+
+
+func _run(s: Dictionary, sets: Dictionary, seconds: int, step := 5) -> void:
+	var t: int = int(s.lastTick)
+	for i in range(0, seconds, step):
+		t += step * 1000
+		Game.tick(s, sets, step, t)
+
+
+func _test_grading() -> void:
+	var data := GameData.load_collections()
+	var sets: Dictionary = data.sets
+	var now := 1795900001000
+	var base: Dictionary = sets[data.order[0]]
+	# Services: slower is cheaper.
+	ok(Grading.fee("economy") < Grading.fee("standard") and Grading.fee("standard") < Grading.fee("express")
+		and Grading.days("economy") > Grading.days("standard") and Grading.days("standard") > Grading.days("express"), "grading: faster services cost more")
+	var ev := 0.0
+	var sum := 0.0
+	for g in Grading.GRADES:
+		ev += g[1] * Grading.MULT[g[0]]
+		sum += g[1]
+	ok(absf(sum - 1.0) < 1e-9, "grading: grade odds add up to 1")
+	var be := Grading.fee("economy") / (ev - 1.0)
+	ok(be > 5.0 and be < 10.0, "grading: Economy pays off for holos, not for rares", "break-even $%.2f, average x%.2f" % [be, ev])
+	# Seeded grades, close to the odds.
+	Market.set_seed("grading-test")
+	ok(Grading.roll(3, 1, "base", "4") == Grading.roll(3, 1, "base", "4"), "grading: a grade never rerolls")
+	var count := {}
+	for i in 20000:
+		var g := Grading.roll(i, i % 20, "base", str(i % 97))
+		count[g] = int(count.get(g, 0)) + 1
+	var close := true
+	for g in Grading.GRADES:
+		close = close and absf(count.get(g[0], 0) / 20000.0 - g[1]) < 0.015
+	ok(close, "grading: grades follow the odds", str(count))
+
+	var s := _grading_shop(sets, data.order, now)
+	ok(Grading.is_unlocked(s) and s.unlocked.slabs and s.unlocked.registry, "grading: unlocks with earnings")
+	var holos: Array = base.cards.filter(func(c): return c.rarity == "holo")
+	var items := holos.slice(0, 6).map(func(c): return [base, c])
+	var money: float = s.money
+	ok(Grading.send(s, items, "economy") == 6, "grading: a box of 6 goes out")
+	ok(absf(money - s.money - 6 * Grading.fee("economy")) < 1e-6, "grading: fee per card")
+	ok(Game.copies(s, base, holos[0]) == 2 and Grading.out_count(s) == 6, "grading: cards leave the binder")
+	var box: Dictionary = s.grading.boxes[0]
+	ok(box.due == int(s.day) + Grading.days("economy") and not box.back, "grading: due after the service's days")
+	var room := Grading.slots_free(s)
+	var sent := Grading.send(s, holos.map(func(c): return [base, c]), "express")
+	ok(sent == mini(mini(holos.size(), Grading.BOX_MAX), room) and Grading.slots_free(s) == room - sent, "grading: a box fits the account's free slots", "%d of %d" % [sent, holos.size()])
+	_run(s, sets, int(Game.DAY_SECONDS) * 2)
+	ok(s.grading.boxes[1].back and not box.back, "grading: Express is back first")
+	_run(s, sets, int(Game.DAY_SECONDS) * 7)
+	ok(box.back and Grading.unseen(s).size() == 2, "grading: Economy back after 8 days, both unseen")
+	ok(Grading.total_slabs(s) == 6 + sent and Grading.out_count(s) == 0, "grading: every card came back as a slab")
+	var same := true
+	for it in box.items:
+		same = same and Grading.slab_count(s, it[0], it[1], int(it[2])) >= 1
+	ok(same, "grading: slabs carry the box's grades")
+	# Registry: a better slab swaps the old one back.
+	var c0: Dictionary = holos[0]
+	Grading.add_slab(s, base.id, c0.id, 7, 1)
+	Grading.add_slab(s, base.id, c0.id, 9, 1)
+	var before := Grading.total_slabs(s)
+	ok(Grading.register(s, sets, base.id, c0.id, 7) and Grading.reg_grade(s, base.id, c0.id) == 7, "registry: a slab goes in")
+	ok(not Grading.register(s, sets, base.id, c0.id, 7) or Grading.slab_count(s, base.id, c0.id, 7) > 0, "registry: an equal grade does not replace")
+	ok(Grading.register(s, sets, base.id, c0.id, 9) and Grading.reg_grade(s, base.id, c0.id) == 9 and Grading.slab_count(s, base.id, c0.id, 7) >= 1,
+		"registry: a better slab swaps the old one back")
+	ok(Grading.total_slabs(s) == before - 1, "registry: one slab held in the registry")
+	# Tiers and the sale bonus.
+	var t := Game.new_state(sets, data.order, now)
+	Game.prepare(t, sets)
+	var m0 := Game._sale_multiplier(t, base.id)
+	t.registry[base.id] = {}
+	for c in base.cards:
+		t.registry[base.id][c.id] = 10
+	Game._refresh_bonus(t, sets, base.id)
+	var sc := Grading.registry_score(t, base)
+	ok(sc.tier == 3 and absf(sc.frac - 1.0) < 1e-9, "registry: all 10s is Platinum")
+	ok(absf(Game._sale_multiplier(t, base.id) / m0 - (1.0 + Game.milestone_bonus(t, base) + 0.10) / (1.0 + Game.milestone_bonus(t, base))) < 1e-9,
+		"registry: Platinum adds 10% to sale price")
+	# Slab case and collectors.
+	var listed := 0
+	for r in Grading.slab_rows(s, sets):
+		listed += Grading.list_slab(s, sets, r.set.id, r.card.id, r.g, r.n, Game.tag_price(r.mv, -0.1))
+	ok(listed == Grading.case_capacity(s) and Grading.case_free(s) == 0, "slab case: fills to its capacity", "%d" % listed)
+	var earned: float = s.stats.earned
+	_run(s, sets, 1800)
+	ok(JS.num(s.stats.slabsSold) > 0 and s.stats.earned > earned, "slab case: collectors buy", "%d sold" % JS.num(s.stats.slabsSold))
+	ok(Game.buy_upgrade(s, "slabCase") and Grading.case_capacity(s) == Grading.CASE_BASE + Grading.CASE_PER, "slab case: upgrade adds slots")
+	var n_case: int = s.slabCase.size()
+	ok(Grading.recall_case(s) == n_case and s.slabCase.is_empty(), "slab case: recall all")
+	# Routines: grade cards not in the registry at 10, register 9+, sell the rest.
+	var u := _grading_shop(sets, data.order, now)
+	Game.buy_upgrade(u, "staffRoom")
+	Game.hire(u)
+	Game.hire(u)
+	var r1 := Routines.create(u)
+	r1.steps = [Routines.new_step("grade")]
+	r1.steps[0].svc = "express"
+	r1.steps[0].val = 0.0
+	r1.steps[0].set = base.id
+	var r2 := Routines.create(u)
+	r2.steps = [Routines.new_step("slabreg"), Routines.new_step("slabsell")]
+	Routines.changed(u, r1)
+	Routines.changed(u, r2)
+	Routines.assign(u.staff[0], r1)
+	Routines.assign(u.staff[1], r2)
+	_run(u, sets, int(Game.DAY_SECONDS) * 3)
+	ok(JS.num(u.stats.cardsGraded) > 0 and Grading.out_count(u) <= Grading.slots(u), "routine Grade sends cards within the account",
+		"%d graded" % JS.num(u.stats.cardsGraded))
+	ok(JS.num(u.stats.slabsRegistered) > 0, "routine Registry puts 9+ slabs in", "%d" % JS.num(u.stats.slabsRegistered))
+	var low := true
+	for sid in u.registry:
+		for cid in u.registry[sid]:
+			low = low and u.registry[sid][cid] >= 9
+	ok(low, "routine Registry only takes 9 and up")
+	ok(u.slabCase.size() > 0 or JS.num(u.stats.slabsSold) > 0, "routine Sell slab fills the slab case")
+	var dup := {}
+	var once := true
+	for b in u.grading.boxes:
+		if not b.back:
+			for it in b.items:
+				var k: String = it[0] + ":" + it[1]
+				once = once and not dup.has(k)
+				dup[k] = true
+	ok(once, "routine Grade with a registry test sends one copy of a card at a time")
+	var g10 := Routines.new_step("grade")
+	g10.op = "ge"
+	g10.gv = 11
+	ok(not Grading.op_ok("lt", 10, 10) and Grading.op_ok("none", 0, 0) and Grading.op_ok("le", 9, 9) and not Grading.op_ok("gt", 9, 9), "routine registry tests")
+	# Save: round trip, and a v10 save gets empty grading fields.
+	var file = JSON.parse_string(SaveData.to_json(u))
+	var back = SaveData.restore(file, sets, data.order)
+	ok(back is Dictionary and back.slabs.hash() == JSON.parse_string(JSON.stringify(u.slabs)).hash() 		and back.registry.size() == u.registry.size() and back.grading.boxes.size() == u.grading.boxes.size()
+		and back.slabCase.size() == u.slabCase.size(), "save v11 keeps slabs, registry, boxes and the slab case")
+	ok(back is Dictionary and back.routines[0].steps[0].svc == "express" and back.routines[1].steps[0].do == "slabreg", "save keeps grading routine steps")
+	var old = JSON.parse_string(SaveData.to_json(Game.new_state(sets, data.order, now)))
+	old.saveVersion = 10
+	for k in ["grading", "slabs", "registry", "slabCase"]:
+		old.state.erase(k)
+	for k in Game.GRADING_UPGRADES:
+		old.state.upgrades.erase(k)
+	var mig = SaveData.restore(old, sets, data.order)
+	ok(mig is Dictionary and mig.grading.boxes.is_empty() and mig.slabs.is_empty() and mig.registry.is_empty() and mig.slabCase.is_empty()
+		and mig.upgrades.slabCase == 0 and not mig.unlocked.grading, "save v10 -> v11: grading starts empty")
+	Game.set_random()
 
 
 func _test_32() -> void:

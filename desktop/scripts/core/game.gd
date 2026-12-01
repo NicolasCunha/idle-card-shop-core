@@ -46,7 +46,12 @@ const UPGRADES := {
 	"reputation": {"baseCost": 120.0, "growth": 1.85, "max": 15},
 	"staffRoom": {"baseCost": 150.0, "growth": 2.2, "max": 29, "softFrom": 8, "softGrowth": 1.35},
 	"fame": {"baseCost": 200.0, "growth": 1.5, "max": 19, "start": 1},
+	# Grading place (3.3.0): shown there, not in the Office.
+	"gradingSlots": {"baseCost": 400.0, "growth": 1.8, "max": 10},
+	"slabCase": {"baseCost": 500.0, "growth": 1.6, "max": 15},
+	"slabLights": {"baseCost": 800.0, "growth": 1.7, "max": 10},
 }
+const GRADING_UPGRADES := ["slabCase", "slabLights", "gradingSlots"]
 const UPGRADE_KEYS := ["storage", "showcase", "marketing", "reputation", "staffRoom", "fame"]
 
 const RICH_SHARE := 0.10
@@ -304,7 +309,8 @@ static func new_state(sets: Dictionary, order: Array, now: int = -1) -> Dictiona
 		"showcase": [],
 		"staff": [],
 		"routines": [],
-		"upgrades": {"storage": 0, "showcase": 0, "marketing": 0, "reputation": 0, "staffRoom": 0, "fame": 0},
+		"upgrades": {"storage": 0, "showcase": 0, "marketing": 0, "reputation": 0, "staffRoom": 0, "fame": 0,
+			"gradingSlots": 0, "slabCase": 0, "slabLights": 0},
 		"rules": {
 			"buySet": first,
 			"openSet": first,
@@ -321,7 +327,8 @@ static func new_state(sets: Dictionary, order: Array, now: int = -1) -> Dictiona
 		"firstDay": null,
 		"releaseDelay": {},
 		"customerTimer": 3,
-		"unlocked": {"priceList": false, "binder": false, "showcase": false, "upgrades": false, "staff": false, "market": false, "storage": false, "finances": false, "marketing": false, "properties": false},
+		"unlocked": {"priceList": false, "binder": false, "showcase": false, "upgrades": false, "staff": false, "market": false, "storage": false, "finances": false, "marketing": false, "properties": false,
+			"grading": false, "slabs": false, "registry": false},
 		"tutorial": {"rev": 0, "done": [], "skipped": false, "base": {}, "bonus": false},
 		"flags": {"visited": {}},
 		"stats": {
@@ -330,11 +337,17 @@ static func new_state(sets: Dictionary, order: Array, now: int = -1) -> Dictiona
 			"boostersSold": 0, "boostersBoughtMarket": 0,
 			"sealedSold": 0, "boxesBought": 0, "boxesOpened": 0, "accessoriesBought": 0, "salariesPaid": 0,
 			"campaigns": 0, "feesPaid": 0, "shipments": 0,
+			"cardsGraded": 0, "slabsSold": 0, "slabsRegistered": 0, "collectors": 0,
 		},
 		"campaign": null,
 		"properties": {"warehouses": [], "goods": {}, "ships": [], "targets": {}},
 		"goods": {},
 		"shelf": [],
+		# Grading (3.3.0, save v11; docs/sdd/grading.md)
+		"grading": {"boxes": [], "nextBox": 1},
+		"slabs": {},
+		"registry": {},
+		"slabCase": [],
 		"ledger": [],
 		"achievements": {},
 		"market": {},
@@ -486,7 +499,7 @@ static func next_release(state: Dictionary, sets: Dictionary):
 static func _refresh_bonus(state: Dictionary, sets: Dictionary, set_id: String) -> void:
 	if not state.has("_bonus"):
 		state["_bonus"] = {}
-	state._bonus[set_id] = milestone_bonus(state, sets[set_id])
+	state._bonus[set_id] = milestone_bonus(state, sets[set_id]) + Grading.registry_bonus(state, sets[set_id])
 
 
 # ---------- Notices (News panel) ----------
@@ -1739,6 +1752,10 @@ static func _check_unlocks(state: Dictionary, sets: Dictionary) -> void:
 		u.marketing = true
 	if not u.properties and state.stats.earned >= 25000:
 		u.properties = true
+	if not u.get("grading", false) and state.stats.earned >= Grading.UNLOCK_EARNED:
+		u.grading = true
+		u.slabs = true
+		u.registry = true
 	if not u.upgrades and state.money >= 40:
 		u.upgrades = true
 	if not u.staff and state.money >= 50:
@@ -1808,6 +1825,8 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 		else:
 			_customer_visit(state, sets)
 			state.customerTimer += customer_interval(state) * (0.5 + _r())
+	Grading.tick(state, sets)
+	Grading.tick_collectors(state, sets, dt)
 	var t1 := Time.get_ticks_usec()
 	for emp in state.staff.duplicate():
 		var te := Time.get_ticks_usec()

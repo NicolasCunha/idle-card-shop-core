@@ -382,6 +382,13 @@ Customers also buy sealed products and accessories: sealed boosters, booster box
 - **Properties tab** (at $25K earned): warehouses bought for $50K, levels 1-10 at $50K × level, 100K space per level, fee $250 per level per market day (unpaid: shipments wait). Goods bought straight into them or moved from the shop, and shipped to the shop by hand or by a "keep in shop" target, arriving in 1 to 3 market days by size.
 - **Marketing tab** (at $1K earned): one campaign at a time. Flyers $500, 1 day, +25% customers. Radio $5K, 2 days, +50% customers, +10% budgets. TV $50K, 3 days, +100% customers, +25% budgets.
 
+### 8.3.2 Card grading (Nicolas, 2026-12-01; desktop 3.3.0, `docs/sdd/grading.md`)
+
+- **Grading place** (at $2,500 earned): pack up to 20 binder cards in a box and send it: Economy $6 a card, 8 market days; Standard $15, 4 days; Express $40, 1 day. It comes back as slabs graded 5 to 10 (10 6%, 9 28%, 8 34%, 7 20%, 6 8%, 5 4%), fixed when the box leaves. A slab is worth the card's market value x 6 / 2.5 / 1.4 / 1 / 0.8 / 0.6.
+- **Slab case**: collectors buy slabs from their own case (6 slots), on their own timer. Its upgrades: Bigger slab case, Case lights (more collectors), Grading account (more cards out).
+- **Registry**: the best slab of each card. Bronze 25%, Silver 50%, Gold 75%, Platinum 90% of the top score give +2%, +4%, +6%, +10% sale price for that collection.
+- **Routines**: Grade, Registry and Sell slab steps, with tests on the registry grade or the slab's grade.
+
 ### 8.4 Finances tab (Nicolas, 2026-11-28; 1.7.0)
 
 Every money change is booked by category (card sales, bulk, Storage sales, Market, distributor, boxes and accessories, upgrades, hiring, training, salaries). The **Finances** tab (unlocks with the Showcase) shows today's income, expenses and net, and the previous 72 market days (12 hours) with a net bar.
@@ -510,6 +517,7 @@ The tutorial teaches the loop in the first game, step by step, and is updated wi
 | Second employee | "backup" step: backup job |
 | Upgrades open and $1K earned | Marketing tab ("marketing" step) |
 | $25K earned | Properties tab ("properties" step) |
+| $2,500 earned (desktop 3.3.0) | Grading place: Send, Slab case, Registry ("grading" tour) |
 | 12 market days after the previous collection | The next collection, everywhere ("nextset" step) |
 
 A tab that has appeared never disappears.

@@ -24,6 +24,7 @@ const TABS := {
 	"shop": "Shop", "binder": "Binder", "showcase": "Showcase", "market": "Market", "storage": "Storage",
 	"properties": "Properties", "staff": "Staff", "marketing": "Marketing", "upgrades": "Upgrades",
 	"finances": "Finances", "settings": "Settings",
+	"grading": "Send", "slabs": "Slab case", "registry": "Registry",
 }
 const TAB_TIPS := {
 	"shop": "Buy, open and price boosters. Open and close the shop.",
@@ -37,6 +38,9 @@ const TAB_TIPS := {
 	"upgrades": "Make the shop bigger and busier.",
 	"finances": "Income and costs per market day.",
 	"settings": "Display, sound, tutorial and saves.",
+	"grading": "Send cards to grading and open the boxes that come back.",
+	"slabs": "Your slabs and the slab case collectors buy from.",
+	"registry": "Your best slab of each card, per collection.",
 }
 ## Places (desktop 2.5.0): the shop floor is the menu. Each place holds one
 ## or more tabs; the places bar and the floor's hotspots lead to them.
@@ -44,6 +48,7 @@ const PLACES := [
 	{"id": "shop", "name": "Shop", "tabs": ["shop"]},
 	{"id": "counter", "name": "Counter", "tabs": ["showcase"]},
 	{"id": "binder", "name": "Binder", "tabs": ["binder"]},
+	{"id": "grading", "name": "Grading", "tabs": ["grading", "slabs", "registry"]},
 	{"id": "phone", "name": "Phone", "tabs": ["market"]},
 	{"id": "backroom", "name": "Back room", "tabs": ["storage", "properties"]},
 	{"id": "staffroom", "name": "Staff room", "tabs": ["staff"]},
@@ -66,6 +71,7 @@ const PLACE_TIPS := {
 	"shop": "Buy, open and put cards on sale.",
 	"counter": "Cards for sale and what customers think.",
 	"binder": "Your card collection, one page per set.",
+	"grading": "Grading, slabs and the registry.",
 	"phone": "Today's card and booster prices.",
 	"backroom": "Sealed goods, shelf and warehouses.",
 	"staffroom": "Hire employees, give them jobs and routines.",
@@ -85,8 +91,11 @@ const HELP := {
 	"upgrades": "Permanent improvements to the shop. Each level costs more than the last.",
 	"finances": "Where the money came from and where it went, per market day.",
 	"settings": "Display, sound, saves and the tutorial.",
+	"grading": "Pack binder cards in a box, pick a service and send it. The grade is a surprise; the box comes back as slabs after that many market days. Faster services cost more per card. Slabs are worth today's card price times their grade's multiplier.",
+	"slabs": "Slabs you own and the slab case. Collectors come for the case on their own and judge tags like other customers. Its upgrades are here too.",
+	"registry": "Put your best slab of each card here. Grades add up per collection; each tier raises what customers pay for that collection. A better slab swaps the old one back to your slabs.",
 }
-const TAB_ORDER := ["shop", "binder", "showcase", "market", "storage", "properties", "staff", "marketing", "upgrades", "finances", "settings"]
+const TAB_ORDER := ["shop", "binder", "showcase", "market", "storage", "properties", "staff", "marketing", "upgrades", "finances", "settings", "grading", "slabs", "registry"]
 
 ## Finances tab categories (Game._earn / _spend).
 const LEDGER_CATS := {
@@ -94,6 +103,7 @@ const LEDGER_CATS := {
 	"boosters": "Distributor", "goods": "Boxes and accessories", "upgrades": "Upgrades",
 	"hires": "Hiring", "training": "Training", "salaries": "Salaries",
 	"properties": "Properties", "marketing": "Marketing", "bonus": "Bonus",
+	"slabs": "Slab sales", "grading": "Grading",
 }
 
 const CAMPAIGN_TEXT := {
@@ -118,12 +128,21 @@ const UPGRADE_TEXT := {
 	"reputation": {"name": "Reputation", "effect": "+6% sale price"},
 	"staffRoom": {"name": "Staff room", "effect": "+1 staff slot"},
 	"fame": {"name": "Fame", "effect": "Richer customers, +3% customers"},
+	"slabCase": {"name": "Bigger slab case", "effect": "+3 slab slots"},
+	"slabLights": {"name": "Case lights", "effect": "+20% collectors"},
+	"gradingSlots": {"name": "Grading account", "effect": "+20 cards out"},
 }
+
+## Grading (3.3.0, docs/sdd/grading.md).
+const GRADE_WORDS := {10: "Gem mint", 9: "Mint", 8: "Near mint", 7: "Excellent", 6: "Very good", 5: "Good"}
+const SERVICE_NAMES := {"economy": "Economy", "standard": "Standard", "express": "Express"}
+const OP_NAMES := {"any": "any", "none": "none", "lt": "<", "le": "<=", "eq": "=", "ge": ">=", "gt": ">"}
 
 ## Staff routines (Routines, docs/sdd/staff-routines.md).
 ## Collection "game" ids (3.1.0, set picker). Unknown ids show capitalised.
 const GAME_NAMES := {"pokemon": "Pokémon", "magic": "Magic"}
-const STEP_NAMES := {"buy": "Buy", "open": "Open", "price": "Price", "bulk": "Bulk", "if": "If", "else": "Else", "end": "End"}
+const STEP_NAMES := {"buy": "Buy", "open": "Open", "price": "Price", "bulk": "Bulk", "grade": "Grade", "slabreg": "Registry", "slabsell": "Sell slab",
+	"if": "If", "else": "Else", "end": "End"}
 const PICKER_NAMES := {"@same": "Same set", "@least": "Least complete", "@next": "Next incomplete", "@newest": "Newest", "@any": "Any"}
 const PICKER_TIPS := {
 	"@same": "The collection the step above used.",
@@ -132,7 +151,8 @@ const PICKER_TIPS := {
 	"@newest": "The latest released collection.",
 	"@any": "Every collection.",
 }
-const COND_NAMES := {"incomplete": "Incomplete", "complete": "Complete", "packs": "Has packs", "nopacks": "No packs", "room": "Showcase room", "money": "Money over"}
+const COND_NAMES := {"incomplete": "Incomplete", "complete": "Complete", "packs": "Has packs", "nopacks": "No packs", "room": "Showcase room", "money": "Money over",
+	"slabs": "Has slabs", "gradeRoom": "Grading room", "caseRoom": "Slab case room"}
 const REPEAT_NAMES := {1: "x1", 5: "x5", 0: "All"}
 
 const QUIT_ASK := "Quit this shop? It is saved."
@@ -193,6 +213,25 @@ const TIPS := {
 	"stepKeep": "Copies of each card kept in the binder. Empty: shop rule.",
 	"stepBelow": "Sells only cards worth less. Empty: shop rule. 0: any card.",
 	"stepAdd": "Add a step below.",
+	"stepSvc": "Grading service: slower is cheaper.",
+	"stepReg": "Only cards whose registry grade passes this test. none: not in the registry yet.",
+	"stepGrade": "Only slabs whose grade passes this test.",
+	"stepMin": "Only cards worth at least this much raw.",
+	"service": "Fee per card and market days until the box is back.",
+	"sendBox": "Cards leave the binder now and come back as slabs.",
+	"gradeOut": "Cards out for grading, out of your grading account.",
+	"openBack": "See the grades.",
+	"gradeAdd": "Add one copy to the box.",
+	"slabSell": "Put one in the slab case at today's slab value.",
+	"slabSellAll": "Put every copy in the slab case.",
+	"slabReg": "Put it in the registry. A slab it replaces comes back to you.",
+	"slabValue": "Today's card price times the grade multiplier: 10 x6, 9 x2.5, 8 x1.4, 7 x1, 6 x0.8, 5 x0.6.",
+	"caseCount": "Slabs for sale, out of the case slots.",
+	"collectors": "Collectors visit the slab case on their own. More with Case lights and Fame.",
+	"recallCase": "Back to your slabs.",
+	"regTier": "Bronze 25%, Silver 50%, Gold 75%, Platinum 90% of the top score. +2%, +4%, +6%, +10% sale price for this collection.",
+	"regOut": "Take it out of the registry.",
+	"gradeMin": "Hide cheaper cards.",
 	"buy": "Sealed boosters from the distributor. Less supply left, higher price.",
 	"buyAll": "As many as your cash and storage allow.",
 	"skip": "Show every card at once. Esc also skips.",

@@ -13,15 +13,20 @@ class_name Routines
 ## ends; a pass with no action means the employee waits until the next tick.
 ## The place in the routine is runtime (`_pc`, `_cur`, `_rep`, `_acted`, `_why`).
 
-const ACTIONS := ["buy", "open", "price", "bulk"]
-const KINDS := ["buy", "open", "price", "bulk", "if", "else", "end"]
+const ACTIONS := ["buy", "open", "price", "bulk", "grade", "slabreg", "slabsell"]
+const KINDS := ["buy", "open", "price", "bulk", "grade", "slabreg", "slabsell", "if", "else", "end"]
+## Grading steps (3.3.0, docs/sdd/grading.md): Grade sends one binder card,
+## Registry puts one slab in the registry, Sell slab lists one in the slab case.
+const GRADE_ACTIONS := ["grade", "slabreg", "slabsell"]
+## Actions whose collection may be Any.
+const ANY_OK := ["price", "bulk", "grade", "slabreg", "slabsell"]
 const PICKERS := ["@same", "@least", "@next", "@newest", "@any"]
-const CONDS := ["incomplete", "complete", "packs", "nopacks", "room", "money"]
+const CONDS := ["incomplete", "complete", "packs", "nopacks", "room", "money", "slabs", "gradeRoom", "caseRoom"]
 const SET_CONDS := ["incomplete", "complete", "packs", "nopacks"]
 const REPEATS := [1, 5, 0]
 const REP_ALL := 50
 const NAME_MAX := 16
-const SKILL_OF := {"buy": "buy", "open": "open", "price": "price", "bulk": "price"}
+const SKILL_OF := {"buy": "buy", "open": "open", "price": "price", "bulk": "price", "grade": "price", "slabreg": "price", "slabsell": "price"}
 
 
 # ---------- Editing ----------
@@ -34,6 +39,13 @@ static func new_step(kind: String) -> Dictionary:
 			return {"do": kind}
 		"price", "bulk":
 			return {"do": kind, "set": "@same", "rep": 0, "keep": null, "val": null}
+		"grade":
+			# val: least raw value; op/gv: test on the card's registry grade
+			return {"do": kind, "set": "@any", "rep": 1, "keep": null, "val": 8.0, "svc": "economy", "op": "lt", "gv": 10}
+		"slabreg":
+			return {"do": kind, "set": "@any", "rep": 0, "op": "ge", "gv": 9}
+		"slabsell":
+			return {"do": kind, "set": "@any", "rep": 0, "op": "any", "gv": 0}
 	return {"do": kind, "set": "@same", "rep": 1}
 
 
@@ -121,7 +133,7 @@ static func set_field(state: Dictionary, r: Dictionary, i: int, key: String, val
 			return
 		var n := new_step(value)
 		n.set = st.get("set", "@same")
-		if n.set == "@any" and not (value == "price" or value == "bulk"):
+		if n.set == "@any" and not ANY_OK.has(value):
 			n.set = "@same"
 		r.steps[i] = n
 	else:
@@ -258,6 +270,9 @@ static func check(state: Dictionary, sets: Dictionary, emp: Dictionary, st: Dict
 	match cond:
 		"room": return Game.free_slots(state) > 0
 		"money": return state.money > JS.num(st.get("val"))
+		"slabs": return not state.slabs.is_empty()
+		"gradeRoom": return Grading.slots_free(state) > 0
+		"caseRoom": return Grading.case_free(state) > 0
 	return false
 
 
@@ -292,6 +307,35 @@ static func run_step(state: Dictionary, sets: Dictionary, emp: Dictionary, st: D
 				return true
 			emp.status = "nothing to sell"
 			return false
+		"grade":
+			var svc: String = st.get("svc", "economy")
+			if Grading.slots_free(state) <= 0:
+				emp.status = "grading full"
+				return false
+			if state.money - Grading.fee(svc) < JS.num(state.rules.cashReserve):
+				emp.status = "cash reserve"
+				return false
+			var c = Grading.pick_card(state, sets, sid, _keep(state, st), JS.num(st.get("val")), str(st.get("op", "any")), JS.num(st.get("gv")))
+			if c == null:
+				emp.status = "nothing to grade"
+				return false
+			return Grading.send_one(state, c[0], c[1], svc)
+		"slabreg":
+			var p = Grading.pick_slab(state, sets, sid, str(st.get("op", "any")), JS.num(st.get("gv")), true)
+			if p == null:
+				emp.status = "no slabs"
+				return false
+			return Grading.register(state, sets, p[0].id, p[1].id, p[2])
+		"slabsell":
+			if Grading.case_free(state) <= 0:
+				emp.status = "case full"
+				return false
+			var p = Grading.pick_slab(state, sets, sid, str(st.get("op", "any")), JS.num(st.get("gv")), false)
+			if p == null:
+				emp.status = "no slabs"
+				return false
+			var tag := Game.tag_price(Grading.slab_value(state, p[0], p[1], p[2]), JS.num(state.rules.get("priceLevel")))
+			return Grading.list_slab(state, sets, p[0].id, p[1].id, p[2], 1, tag) > 0
 	return false
 
 
@@ -426,7 +470,7 @@ static func sanitize(state: Dictionary, sets: Dictionary) -> void:
 			var n := new_step(st.do)
 			var s = st.get("set")
 			if n.has("set") and s is String and (PICKERS.has(s) or sets.has(s)):
-				if s != "@any" or st.do in ["price", "bulk"]:
+				if s != "@any" or ANY_OK.has(st.do):
 					n.set = s
 			if n.has("rep") and (st.get("rep") is int or st.get("rep") is float) and REPEATS.has(int(st.rep)):
 				n.rep = int(st.rep)
@@ -438,6 +482,12 @@ static func sanitize(state: Dictionary, sets: Dictionary) -> void:
 				var v = st.get("val")
 				if (v is int or v is float) and is_finite(float(v)) and v >= 0:
 					n.val = float(v)
+			if n.has("svc") and Grading.SERVICES.has(st.get("svc")):
+				n.svc = st.svc
+			if n.has("op") and Grading.OPS.has(st.get("op")):
+				n.op = st.op
+			if n.has("gv") and (st.get("gv") is int or st.get("gv") is float):
+				n.gv = clampi(int(st.gv), 0, 10)
 			steps.append(n)
 		var name := str(r.get("name", "")).strip_edges().left(NAME_MAX)
 		out.append({"id": int(id), "name": name if name != "" else "Routine", "steps": steps})
