@@ -134,7 +134,9 @@ static func send(state: Dictionary, items: Array, svc: String) -> int:
 	if not SERVICES.has(svc):
 		return 0
 	var n := mini(items.size(), mini(BOX_MAX, slots_free(state)))
-	n = mini(n, int(floorf(state.money / fee(svc) + 1e-9)))
+	# 3.3.3: cap in floats first; int() of a huge cash / fee (past ~9.2e18)
+	# wrapped to a negative number and nothing was sent.
+	n = int(minf(float(n), floorf(state.money / fee(svc) + 1e-9)))
 	if n <= 0:
 		return 0
 	var box := _new_box(state, svc)

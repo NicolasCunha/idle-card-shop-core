@@ -781,6 +781,10 @@ func _test_grading() -> void:
 	var room := Grading.slots_free(s)
 	var sent := Grading.send(s, holos.map(func(c): return [base, c]), "express")
 	ok(sent == mini(mini(holos.size(), Grading.BOX_MAX), room) and Grading.slots_free(s) == room - sent, "grading: a box fits the account's free slots", "%d of %d" % [sent, holos.size()])
+	# 3.3.3: a huge cash pile (cash / fee past int range) still sends.
+	var rich := _grading_shop(sets, data.order, now)
+	rich.money = 1e24
+	ok(Grading.send(rich, holos.slice(0, 2).map(func(c): return [base, c]), "express") == 2, "grading: sends with a huge cash pile")
 	_run(s, sets, int(Game.DAY_SECONDS) * 2)
 	ok(s.grading.boxes[1].back and not box.back, "grading: Express is back first")
 	_run(s, sets, int(Game.DAY_SECONDS) * 7)
