@@ -152,6 +152,7 @@ static func current_step(s: Dictionary):
 static func ack(s: Dictionary, id: String) -> void:
 	if not id in s.tutorial.done:
 		s.tutorial.done.append(id)
+		LogicLog.i("tutorial", "step %s done" % id)
 
 
 ## Skip marks every current step done; steps added in later revisions still show.

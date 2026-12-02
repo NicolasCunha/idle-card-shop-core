@@ -6,7 +6,7 @@ class_name SaveData
 
 const GAME_ID := "idlecardshop"
 const SAVE_VERSION := 11
-const GAME_VERSION := "3.4.4"
+const GAME_VERSION := "3.5.0"
 ## Before 3.2.0 the one save lived here; it moves into SAVES_DIR on first start.
 const LEGACY_PATH := "user://save.json"
 ## 3.2.0: several saves, each its own shop (docs/sdd/start-menu.md). Each save
@@ -150,6 +150,8 @@ static func migrate(file):
 	if v > SAVE_VERSION:
 		return "Save is from a newer version"
 	var state = file.state
+	if v < SAVE_VERSION:
+		LogicLog.i("save", "migrating save v%d -> v%d (game %s)" % [v, SAVE_VERSION, file.get("gameVersion", "?")])
 	while v < SAVE_VERSION:
 		match v:
 			1: state = _migrate_1(state)
@@ -381,6 +383,7 @@ static func write_local(text: String, meta: Dictionary = {}, id: String = "") ->
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		push_error("Save failed: %s" % error_string(FileAccess.get_open_error()))
+		LogicLog.w("save", "save %s failed: %s" % [id, error_string(FileAccess.get_open_error())])
 		return false
 	f.store_string(text)
 	f.close()
@@ -394,6 +397,10 @@ static func write_local(text: String, meta: Dictionary = {}, id: String = "") ->
 	var ok := dir.rename(tmp, path) == OK
 	if ok and meta.size():
 		_write_meta(id, meta)
+	if ok:
+		LogicLog.d("save", "saved %s (%d KB)" % [id, text.length() / 1024], "write")
+	else:
+		LogicLog.w("save", "save %s: rename failed" % id)
 	return ok
 
 
@@ -407,7 +414,15 @@ static func load_slot(id: String, sets: Dictionary, order: Array):
 	var state = restore(data, sets, order) if data != null else "Invalid JSON"
 	if state is String:
 		push_error("Could not load save %s: %s" % [id, state])
+		LogicLog.w("save", "could not load %s: %s (copied to .broken)" % [id, state])
 		DirAccess.open(saves_dir()).copy(path, path + ".broken")
+	else:
+		LogicLog.i("save", "loaded %s: v%s game %s, day %s, cash %s, staff %d, routines %d" % [id, data.get("saveVersion"), data.get("gameVersion"),
+			state.day, LogicLog.money(state.money), state.staff.size(), state.get("routines", []).size()])
+		LogicLog.forget()
+		for r in state.get("routines", []):
+			LogicLog.i("routine", "routine %s \"%s\": %s | staff: %s" % [r.id, r.name, Routines.describe(r),
+				", ".join(PackedStringArray(Routines.staff_on(state, r).map(func(e): return e.name)))])
 	return state
 
 

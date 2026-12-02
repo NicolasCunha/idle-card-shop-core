@@ -187,6 +187,7 @@ static func _put(state: Dictionary, box: Dictionary, cset: Dictionary, card: Dic
 	var slot: int = box.items.size()
 	box.items.append([cset.id, card.id, roll(int(box.id), slot, cset.id, card.id)])
 	state.stats.cardsGraded = JS.num(state.stats.get("cardsGraded")) + 1
+	LogicLog.i("grading", "%s/%s into box #%d (%s, %s, back day %d); cash %s" % [cset.id, card.id, box.id, box.svc, LogicLog.money(fee(box.svc)), int(box.due), LogicLog.money(state.money)], "send")
 	_bump(state, "_gradeVer")
 	return true
 
@@ -231,6 +232,7 @@ static func tick(state: Dictionary, sets: Dictionary) -> void:
 			best = maxi(best, int(it[2]))
 		Game.notify(state, "grading", "Box #%d is back: %d slabs, best %d" % [b.id, b.items.size(), best])
 		Game._log(state, "info", "Box #%d back" % b.id)
+		LogicLog.i("grading", "box #%d back: %s" % [b.id, ", ".join(PackedStringArray(b.items.map(func(it): return "%s/%s %d" % it)))], "back")
 	state.erase("_gradeDue")
 	_bump(state, "_gradeVer")
 	_trim_back(state)
@@ -287,6 +289,7 @@ static func box_to_case(state: Dictionary, sets: Dictionary, box: Dictionary) ->
 		k += list_slab(state, sets, it[0], it[1], g, 1, price)
 	if k:
 		_bump(state, "_slabVer")
+	LogicLog.i("grading", "box #%d opened: %d of %d slabs to the case (case %d free)" % [box.id, k, items.size(), case_free(state)])
 	return k
 
 
@@ -373,6 +376,7 @@ static func register(state: Dictionary, sets: Dictionary, sid: String, cid: Stri
 		state.registry[sid] = {}
 	state.registry[sid][cid] = g
 	state.stats.slabsRegistered = JS.num(state.stats.get("slabsRegistered")) + 1
+	LogicLog.i("grading", "registry %s/%s: grade %d (was %d)" % [sid, cid, g, old], "registry")
 	_reg_changed(state, sets, sid)
 	return true
 
@@ -509,6 +513,8 @@ static func _collector_visit(state: Dictionary, sets: Dictionary) -> void:
 		if Game.sale_listener.is_valid() and not Game.quiet:
 			Game.sale_listener.call(paid)
 	Game._tell_scene({"looks": looks, "collector": true})
+	if LogicLog.on(LogicLog.DEBUG):
+		LogicLog.d("grading", "collector budget %s: %s" % [LogicLog.money(budget), Game._looks_text(looks)], "collector")
 
 
 # ---------- Routine helpers ----------

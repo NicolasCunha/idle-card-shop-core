@@ -186,6 +186,7 @@ static func start_campaign(state: Dictionary, kind: String) -> bool:
 	_spend(state, c.cost, "marketing")
 	state.campaign = {"kind": kind, "left": c.days * DAY_SECONDS}
 	state.stats.campaigns += 1
+	LogicLog.i("economy", "campaign %s started: %s, %s days" % [kind, LogicLog.money(c.cost), c.days])
 	return true
 
 
@@ -434,6 +435,7 @@ static func market_booster_sell_price(state: Dictionary, cset: Dictionary) -> fl
 static func _log(state: Dictionary, kind: String, text: String) -> void:
 	if not quiet:
 		PerfLog.line("game", 0.0, "%s: %s" % [kind, text])
+	LogicLog.write(LogicLog.INFO, kind, text, kind)
 	state.log.push_front({"t": state.lastTick, "kind": kind, "text": text})
 	if state.log.size() > LOG_SIZE:
 		state.log.resize(LOG_SIZE)
@@ -940,6 +942,7 @@ static func buy_upgrade(state: Dictionary, key: String) -> bool:
 		return false
 	_spend(state, cost, "upgrades")
 	state.upgrades[key] = lvl + 1
+	LogicLog.i("economy", "upgrade %s -> Lv %d for %s (cash left %s)" % [key, lvl + 1, LogicLog.money(cost), LogicLog.money(state.money)])
 	return true
 
 
@@ -1003,6 +1006,7 @@ static func can_train(state: Dictionary, emp: Dictionary, skill: String) -> bool
 
 
 static func train(state: Dictionary, emp: Dictionary, skill: String) -> bool:
+	LogicLog.i("staff", "%s: train %s from Lv %d (%s, can %s)" % [emp.name, skill, int(emp.skills[skill].lvl), LogicLog.money(train_cost(int(emp.skills[skill].lvl))), can_train(state, emp, skill)])
 	if not can_train(state, emp, skill):
 		return false
 	var lvl: int = emp.skills[skill].lvl
@@ -1130,7 +1134,13 @@ static func _tick_employee(state: Dictionary, sets: Dictionary, emp: Dictionary,
 	var due := salary_per_day(state, emp) * dt / DAY_SECONDS
 	if state.money < due:
 		emp.status = "unpaid"
+		if not emp.get("_lunpaid", false):
+			emp["_lunpaid"] = true
+			LogicLog.w("staff", "%s: unpaid (cash %s, due %s), waits" % [emp.name, LogicLog.money(state.money), LogicLog.money(due)], "unpaid")
 		return
+	if emp.get("_lunpaid", false):
+		emp.erase("_lunpaid")
+		LogicLog.w("staff", "%s: paid again (%s/day)" % [emp.name, LogicLog.money(salary_per_day(state, emp))], "unpaid")
 	_spend(state, due, "salaries")
 	state.stats.salariesPaid += due
 	if emp.training != null:
@@ -1170,7 +1180,13 @@ static func _tick_employee(state: Dictionary, sets: Dictionary, emp: Dictionary,
 		if done < 0:
 			emp.status = why
 			emp.progress = dur
+			if LogicLog.on(LogicLog.INFO):
+				LogicLog.once(LogicLog.INFO, "staff", "jobs %s" % emp.id, why, "%s: no job can run, waits (%s) | jobs %s" % [emp.name, why, str(jobs)])
 			return
+		if LogicLog.on(LogicLog.DEBUG):
+			LogicLog.d("staff", "%s: job %s %s ok%s" % [emp.name, jobs[done][0], jobs[done][1], " (backup; primary: %s)" % why if done > 0 else ""], "%s job %d" % [emp.id, done])
+		if LogicLog.on(LogicLog.INFO) and not LogicLog.was("jobs %s" % emp.id, "ok"):
+			LogicLog.once(LogicLog.INFO, "staff", "jobs %s" % emp.id, "ok", "%s: working on jobs %s" % [emp.name, str(jobs)])
 		emp.progress -= dur
 		emp["_job"] = done
 		_gain_xp(state, emp, jobs[done][0])
@@ -1246,12 +1262,14 @@ static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 		return
 	if state.showcase.is_empty():
 		_tell_scene({"looks": [], "empty": true})
+		LogicLog.d("customer", "left: showcase empty", "empty")
 		return
 	var want = wanted_set(state, sets) if not guided else null
 	var only = want.set.id if want != null and _r() < want.share else null
 	if only != null and not state.showcase.any(func(it): return it.s == only):
 		_remember_miss(state, only)
 		_tell_scene({"looks": [], "miss": only})
+		LogicLog.d("customer", "left: wanted %s, none in the showcase" % only, "miss")
 		return
 	var looks := []
 	var budget := customer_budget(state) if not guided else INF
@@ -1325,6 +1343,8 @@ static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 		if sale_listener.is_valid() and not quiet:
 			sale_listener.call(paid)
 	_tell_scene({"looks": looks, "guided": guided})
+	if LogicLog.on(LogicLog.DEBUG):
+		LogicLog.d("customer", "budget %s%s%s: %s" % [LogicLog.money(budget) if budget < INF else "any", " rich" if rich else "", " wants " + only if only != null else "", _looks_text(looks)], "visit")
 
 
 ## Per showcase entry for the day: market value (-1 = no card), its square
@@ -1407,6 +1427,8 @@ static func _sealed_visit(state: Dictionary, sets: Dictionary) -> void:
 		if sale_listener.is_valid() and not quiet:
 			sale_listener.call(paid)
 	_tell_scene({"looks": looks})
+	if LogicLog.on(LogicLog.DEBUG):
+		LogicLog.d("customer", "sealed, budget %s%s: %s" % [LogicLog.money(budget), " rich" if rich else "", _looks_text(looks)], "sealed")
 
 
 # ---------- Sealed goods (Storage tab) ----------
@@ -1732,6 +1754,9 @@ static func _tick_properties(state: Dictionary, sets: Dictionary, dt: float) -> 
 		_spend(state, due, "properties")
 		state.stats.feesPaid += due
 	state["_feesUnpaid"] = not paid
+	if LogicLog.on(LogicLog.WARN) and (not paid or LogicLog.was("fees", true)):
+		LogicLog.once(LogicLog.WARN, "property", "fees", not paid, "warehouse fees %s (cash %s, %s/day): shipments %s" % ["unpaid" if not paid else "paid again",
+			LogicLog.money(state.money), LogicLog.money(warehouse_fee_per_day(state)), "paused" if not paid else "resume"])
 	if p.ships.size():
 		var keep := []
 		for sh in p.ships:
@@ -1819,8 +1844,12 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 	state.lastTick = now
 	state.stats.playTime += dt
 	var day := day_at(state, now)
+	LogicLog.clock(now, JS.num(state.day) - JS.num(state.firstDay) + 1)
 	if day != state.day:
 		var first := not JS.truthy(state.day)
+		if not first and LogicLog.on(LogicLog.INFO):
+			_log_day(state, sets)
+		LogicLog.clock(now, day - JS.num(state.firstDay if state.firstDay != null else day) + 1)
 		if pause_releases and not first and state.firstDay != null and day > state.day:
 			_delay_releases(state, sets, day - int(state.day))
 		state.day = day
@@ -1885,6 +1914,38 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 			PerfLog.line("awards", ams, "achievement check")
 
 
+# ---------- Logic log (docs/sdd/logic-log.md) ----------
+
+static func _looks_text(looks: Array) -> String:
+	if looks.is_empty():
+		return "nothing in budget"
+	var out := []
+	for l in looks:
+		out.append("%s %s %s%s" % [l.get("g", "%s/%s" % [l.get("s"), l.get("c")]), LogicLog.money(l.p), l.f, " BOUGHT " + LogicLog.money(l.paid) if l.b else ""])
+	return ", ".join(PackedStringArray(out))
+
+
+## The day that just ended: money in and out by category, staff, stock.
+static func _log_day(state: Dictionary, sets: Dictionary) -> void:
+	var e = state.ledger.back() if state.ledger.size() else null
+	var parts := []
+	if e != null and e.day == state.day:
+		for side in ["in", "out"]:
+			var row := []
+			for k in e[side]:
+				row.append("%s %s" % [k, LogicLog.money(e[side][k])])
+			parts.append("%s: %s" % [side, ", ".join(PackedStringArray(row)) if row.size() else "-"])
+	LogicLog.i("economy", "%s ends: cash %s | %s | showcase %d/%d, storage %d/%d, staff %d (payroll %s/day)" % [Market.day_label(int(state.day), state.firstDay),
+		LogicLog.money(state.money), " | ".join(PackedStringArray(parts)), state.showcase.size(), showcase_capacity(state),
+		int(storage_used(state)), int(stock_capacity(state)), state.staff.size(), LogicLog.money(payroll(state))], "day")
+	for emp in state.staff:
+		var sk := []
+		for k in SKILL_KEYS:
+			sk.append("%s %d" % [k, int(emp.skills[k].lvl)])
+		LogicLog.i("staff", "%s: %s, %s, status %s" % [emp.name, "routine %s" % emp.routine if emp.get("routine") != null else "jobs %s" % str(jobs_of(emp)),
+			", ".join(PackedStringArray(sk)), emp.status], "day")
+
+
 ## Offline days do not count toward releases: every collection not out yet
 ## (checked on the day before) moves back by the days that passed.
 static func _delay_releases(state: Dictionary, sets: Dictionary, days: int) -> void:
@@ -1939,6 +2000,9 @@ static func advance_supply(state: Dictionary, sets: Dictionary) -> void:
 						names.append(nm)
 				elif n.kind == "reprint":
 					reprinted += n.n
+		if LogicLog.on(LogicLog.DEBUG):
+			LogicLog.d("supply", "%s day %d: distributor %d left (%+d: rivals -%d, reprint +%d), market held %d, price %s" % [cset.id, int(age),
+				int(m.left), int(m.left - left0), int(bought), int(reprinted), int(m.held), LogicLog.money(booster_price(state, cset))], "day " + cset.id)
 		if bought and bought >= RIVAL_NOTICE * left0:
 			var who: String
 			if names.size() > 2:

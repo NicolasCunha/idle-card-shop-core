@@ -136,6 +136,8 @@ func _ready() -> void:
 	_started_ms = Time.get_ticks_msec()
 	PerfLog.start()
 	prefs = SaveData.load_prefs()
+	LogicLog.set_level_name(prefs.get("logLevel", "info"))
+	LogicLog.start()
 	App.prefs = prefs
 	App.main = self
 	Game.clock_offset = int(prefs.get("clockOffset", 0))
@@ -171,6 +173,7 @@ func quit_game() -> void:
 	save_game()
 	_finish_thread()
 	PerfLog.stop()
+	LogicLog.stop()
 	get_tree().quit()
 
 
@@ -184,6 +187,7 @@ func restart_game() -> void:
 		prefs_changed()
 	_finish_thread()
 	PerfLog.stop()
+	LogicLog.stop()
 	var args := OS.get_cmdline_args()
 	var user := OS.get_cmdline_user_args()
 	if user.size():
@@ -299,6 +303,7 @@ func _on_step(key: String, status: String, detail: String) -> void:
 
 func _process(delta: float) -> void:
 	PerfLog.frame(delta * 1000.0)
+	LogicLog.flush()
 	if _loader:
 		_loader.poll()
 		return
@@ -1131,6 +1136,7 @@ func _perf_staff() -> void:
 	await step.call("autosave (background)", func(): save_game(true))
 	SaveData.finish_async()
 	PerfLog.stop()
+	LogicLog.stop()
 	get_tree().quit()
 
 
@@ -2093,6 +2099,9 @@ func run_catch_up(now: int, show_overlay: bool, after: Callable = Callable()) ->
 		return
 	var total := int(floor(seconds))
 	PerfLog.line("offline", 0.0, "catch-up start %ds" % total)
+	LogicLog.i("offline", "catch-up start: %s (%s)" % [Fmt.duration(total), "time away" if offline else "debug skip"])
+	if total > Game.CATCH_UP_FINE:
+		LogicLog.begin_quiet()
 	_cu_t0 = PerfLog.now()
 	_cu_before = {"money": state.money, "earned": state.stats.earned, "sold": state.stats.cardsSold,
 		"opened": state.stats.boostersOpened, "bought": state.stats.boostersBought, "levels": state.stats.levelsGained}
@@ -2145,6 +2154,8 @@ func _finish_thread() -> void:
 
 func _finish_catch_up() -> void:
 	PerfLog.done("offline", "catch-up %ds" % _cu_total, _cu_t0)
+	if LogicLog.quiet:
+		LogicLog.end_quiet("catch-up %s" % Fmt.duration(_cu_total))
 	var r := {
 		"seconds": _cu_total,
 		"money": state.money - _cu_before.money,
@@ -2155,6 +2166,8 @@ func _finish_catch_up() -> void:
 		"levels": state.stats.levelsGained - _cu_before.levels,
 	}
 	var quiet: bool = not r.earned and not r.bought and not r.opened and not r.sold and not r.levels
+	LogicLog.i("offline", "catch-up done: %s simulated, cash %+.2f, earned %s, bought %d, opened %d, sold %d, levels %d" % [Fmt.duration(r.seconds),
+		r.money, LogicLog.money(r.earned), int(r.bought), int(r.opened), int(r.sold), int(r.levels)])
 	if _cu_big:
 		if not quiet:
 			_show_offline(r)
