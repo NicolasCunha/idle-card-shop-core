@@ -72,7 +72,28 @@ static func supply_of(state: Dictionary, cset: Dictionary) -> Dictionary:
 
 ## printed / left, capped, rounded to 4 decimals.
 static func scarcity(m: Dictionary) -> float:
-	return JS.round(1.0 / maxf(MIN_LEFT_FRAC, float(m.left) / m.printed) * 10000.0) / 10000.0
+	return scarcity_at(float(m.left), float(m.printed))
+
+
+static func scarcity_at(left: float, printed: float) -> float:
+	return JS.round(1.0 / maxf(MIN_LEFT_FRAC, left / printed) * 10000.0) / 10000.0
+
+
+## How many boosters in a row the distributor sells at one price, from `left`
+## down: the price only moves when the rounded scarcity does, so a bulk buy
+## walks price steps instead of single boosters. At least 1.
+static func price_run(left: float, printed: float) -> float:
+	if left / printed <= MIN_LEFT_FRAC:
+		return INF
+	var s := scarcity_at(left, printed)
+	# Same rounded value while left > 1e4 * printed / (r + 0.5).
+	var j := maxf(1.0, ceilf(left - 10000.0 * printed / (s * 10000.0 + 0.5)))
+	# Float edges: settle on the exact last j with the same scarcity.
+	while j > 1.0 and scarcity_at(left - (j - 1.0), printed) != s:
+		j -= 1.0
+	while left - j > 0.0 and scarcity_at(left - j, printed) == s:
+		j += 1.0
+	return j
 
 
 static func price_of(cset: Dictionary, m: Dictionary) -> float:
