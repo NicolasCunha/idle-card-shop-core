@@ -5,13 +5,15 @@ extends TabPanel
 
 var search: LineEdit
 var _timer: SceneTreeTimer
-const MAX_ROWS := 60
+const MAX_ROWS := 30
 const MINS := [[0, "All"], [1, "$1+"], [8, "$8+"], [20, "$20+"]]
 
 
 func _init() -> void:
 	super()
 	refresh_ms = 500
+	# 3.3.2: idle rebuilds at most every 3 s (clicks and the search are at once).
+	min_render_ms = 3000
 	search = LineEdit.new()
 	search.keep_editing_on_text_submit = true
 	search.placeholder_text = Strings.SEARCH_ALL
@@ -37,7 +39,7 @@ static func _ui() -> Dictionary:
 func sig() -> String:
 	var s := App.state
 	var u := _ui()
-	return "%s|%s|%s|%s|%s|%s|%s|%s|%d" % [s.day, s.get("_binderVer", 0), s.get("_regVer", 0), s.get("_gradeVer", 0),
+	return "%s|%s.%s|%s|%s|%s|%s|%s|%s|%d" % [s.day, s.get("_ownVer", 0), _slow_bv(), s.get("_regVer", 0), s.get("_gradeVer", 0),
 		u.gradeQuery, u.gradeMin, u.gradeSvc, ",".join(u.gradeBox.map(func(x): return x[0] + ":" + x[1])), App.lock_sig()]
 
 
@@ -49,9 +51,25 @@ func _in_box(sid: String, cid: String) -> int:
 	return n
 
 
+var _memo_key := ""
+var _memo: Array = []
+
+
 ## Owned cards that match the search and the least value, priciest first.
+## Kept until ownership, the day, the search or the filter changes
+## (adding to the box or staff restocking does not walk every card again).
 func _cards() -> Array:
 	var u := _ui()
+	var s := App.state
+	var key := "%s|%s.%s|%s|%s|%s" % [s.day, s.get("_ownVer", 0), _slow_bv(), u.gradeQuery, u.gradeMin, App.lock_sig()]
+	if key == _memo_key:
+		return _memo
+	_memo_key = key
+	_memo = _walk(u)
+	return _memo
+
+
+func _walk(u: Dictionary) -> Array:
 	var match := GameData.card_filter(u.gradeQuery)
 	var minv := float(u.gradeMin)
 	var out := []
@@ -86,44 +104,79 @@ static func card_cell(st: Dictionary, card: Dictionary, extra := "") -> VBoxCont
 	return v
 
 
-func build() -> void:
-	if search.get_parent():
-		search.get_parent().remove_child(search)
-	var u := _ui()
-	var cols := U.hbox([], 4)
-	add_child(cols)
+## The binder version, but only every 10 s: new cards join the list without
+## a rebuild each time staff restock.
+func _slow_bv() -> int:
+	var bv: int = App.state.get("_binderVer", 0)
+	return bv if Time.get_ticks_msec() - _left_ms >= 10000 else _left_bv
 
-	# Left: binder cards to pick from.
-	var left := U.box([U.hbox([search, U.seg(MINS, u.gradeMin, func(v):
-		App.ui.gradeMin = v
-		App.main.redraw(true), Strings.TIPS.gradeMin)], 4)])
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_stretch_ratio = 1.3
-	cols.add_child(U.tag(left, "grade-cards"))
-	var lv := U.inner(left)
-	var cards := _cards()
-	if cards.is_empty():
-		lv.add_child(U.label("No cards", "Muted"))
-	for row in cards.slice(0, MAX_ROWS):
-		var st: Dictionary = row.set
-		var card: Dictionary = row.card
-		var reg := Grading.reg_grade(App.state, st.id, card.id)
-		var add := U.small("Add", func():
-			if App.ui.gradeBox.size() < Grading.BOX_MAX and _in_box(st.id, card.id) < Game.copies(App.state, st, card):
-				App.ui.gradeBox.append([st.id, card.id])
-				App.main.redraw(true), Strings.TIPS.gradeAdd)
-		add.disabled = u.gradeBox.size() >= Grading.BOX_MAX or _in_box(st.id, card.id) >= row.n
-		lv.add_child(U.hbox([U.rarity_tag(st, card), card_cell(st, card),
-			U.fixed(U.right(U.label(Fmt.money(row.mv))), 46),
-			U.fixed(U.right(U.label("x%d" % row.n, "Muted")), 26),
-			U.fixed(U.right(U.label("R%d" % reg if reg else "R-", "Muted", "Registry grade")), 24), add], 3))
-	if cards.size() > MAX_ROWS:
-		lv.add_child(U.label("+%d more" % (cards.size() - MAX_ROWS), "Muted"))
+
+var _left_bv := -1
+var _left_ms := -100000
+var _left: Control = null
+var _left_key := ""
+var _adds: Array = [] # [button, set id, card id, copies] of the reused list
+
+
+## 3.3.2: rebuilt in place. The card list stays in the tree while only the
+## box, the service or the boxes change, so Add, x and Send box don't hitch
+## (putting a few hundred controls back in the tree took ~30 ms).
+func rebuild() -> void:
+	S = App.state
+	_live.clear()
+	var vp := get_viewport()
+	var focus: Control = vp.gui_get_focus_owner() if vp else null
+	var caret: int = focus.caret_column if focus == search else -1
+	build()
+	refresh()
+	if caret >= 0 and search.is_inside_tree() and not search.has_focus():
+		search.grab_focus()
+		search.caret_column = mini(caret, search.text.length())
+
+
+var _cols: HBoxContainer = null
+var _right: Control = null
+var _boxes_box: Control = null
+
+
+func build() -> void:
+	var u := _ui()
+	if _cols == null:
+		_cols = U.hbox([], 4)
+		add_child(_cols)
+
+	# Left: binder cards to pick from, rebuilt only when the list changes.
+	var key := "%s|%s.%s|%s|%s|%s|%s" % [App.state.day, App.state.get("_ownVer", 0), _slow_bv(), App.state.get("_regVer", 0),
+		u.gradeQuery, u.gradeMin, App.lock_sig()]
+	if _left == null or key != _left_key:
+		if _left:
+			if search.get_parent():
+				search.get_parent().remove_child(search)
+			_cols.remove_child(_left)
+			_left.queue_free()
+		_left = _build_left(u)
+		_left_key = key
+		_left_bv = App.state.get("_binderVer", 0)
+		_left_ms = Time.get_ticks_msec()
+		_cols.add_child(U.tag(_left, "grade-cards"))
+		_cols.move_child(_left, 0)
+	# Copies change all the time (staff restock): counts and Add update in place.
+	for a in _adds:
+		var b: Button = a[0]
+		var l: Label = a[3]
+		var st: Dictionary = a[1]
+		var card: Dictionary = a[2]
+		live_dis(b, func(): return App.ui.gradeBox.size() >= Grading.BOX_MAX or _in_box(st.id, card.id) >= Game.copies(App.state, st, card))
+		live_text(l, func(): return "x%d" % int(Game.copies(App.state, st, card)))
 
 	# Right: the box and its service.
+	if _right:
+		_cols.remove_child(_right)
+		_right.queue_free()
 	var right := U.box([U.hbox([U.label("Box", "Head"), U.grow(), U.label("%d / %d" % [u.gradeBox.size(), Grading.BOX_MAX], "Muted")])])
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cols.add_child(U.tag(right, "grade-box"))
+	_right = right
+	_cols.add_child(U.tag(right, "grade-box"))
 	var rv := U.inner(right)
 	var i := 0
 	for x in u.gradeBox:
@@ -170,9 +223,54 @@ func build() -> void:
 		App.main.redraw(true), "Primary", Strings.TIPS.sendBox)
 	live_dis(send, func(): return App.ui.gradeBox.is_empty() or Grading.slots_free(App.state) <= 0 \
 		or App.state.money < Grading.fee(App.ui.gradeSvc))
-	rv.add_child(U.hbox([U.grow(), U.tag(send, "grade-send")]))
+	# Why Send box is off, next to it (3.3.2).
+	var why := live_text(U.label("", "Muted"), func():
+		if App.ui.gradeBox.is_empty():
+			return ""
+		if Grading.slots_free(App.state) <= 0:
+			return "grading full"
+		if App.state.money < Grading.fee(App.ui.gradeSvc):
+			return "need %s" % Fmt.money(Grading.fee(App.ui.gradeSvc))
+		return "")
+	rv.add_child(U.hbox([U.grow(), why, U.tag(send, "grade-send")], 4))
 
-	add_child(U.tag(_boxes(), "grade-boxes"))
+	if _boxes_box:
+		remove_child(_boxes_box)
+		_boxes_box.queue_free()
+	_boxes_box = _boxes()
+	add_child(U.tag(_boxes_box, "grade-boxes"))
+
+
+func _build_left(u: Dictionary) -> PanelContainer:
+	if search.get_parent():
+		search.get_parent().remove_child(search)
+	_adds = []
+	var left := U.box([U.hbox([search, U.seg(MINS, u.gradeMin, func(v):
+		App.ui.gradeMin = v
+		App.main.redraw(true), Strings.TIPS.gradeMin)], 4)])
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 1.3
+	var lv := U.inner(left)
+	var cards := _cards()
+	if cards.is_empty():
+		lv.add_child(U.label("No cards", "Muted"))
+	for row in cards.slice(0, MAX_ROWS):
+		var st: Dictionary = row.set
+		var card: Dictionary = row.card
+		var reg := Grading.reg_grade(App.state, st.id, card.id)
+		var add := U.small("Add", func():
+			if App.ui.gradeBox.size() < Grading.BOX_MAX and _in_box(st.id, card.id) < Game.copies(App.state, st, card):
+				App.ui.gradeBox.append([st.id, card.id])
+				App.main.redraw(true), Strings.TIPS.gradeAdd)
+		var n_l := U.label("x%d" % row.n, "Muted")
+		_adds.append([add, st, card, n_l])
+		lv.add_child(U.hbox([U.rarity_tag(st, card), card_cell(st, card),
+			U.fixed(U.right(U.label(Fmt.money(row.mv))), 46),
+			U.fixed(U.right(n_l), 26),
+			U.fixed(U.right(U.label("R%d" % reg if reg else "R-", "Muted", "Registry grade")), 24), add], 3))
+	if cards.size() > MAX_ROWS:
+		lv.add_child(U.label("+%d more" % (cards.size() - MAX_ROWS), "Muted"))
+	return left
 
 
 func _boxes() -> PanelContainer:

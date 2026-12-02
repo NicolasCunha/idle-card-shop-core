@@ -1,5 +1,10 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.3.2
+- Grading > Send no longer hitches: Add, x and Send box redraw only the box side (about 10 ms instead of 100 ms in a big shop), and staff restocking no longer redraws the card list every few seconds.
+- The card list shows 30 cards (search or the $ filter for more); copies update in place.
+- Next to Send box: why it is off (grading full, need $40.00).
+
 3.3.1
 - Buttons no longer miss clicks while staff restock the shop (Send box did nothing).
 - Send box says why when nothing can go: grading full, not enough money, or cards gone from the binder.
