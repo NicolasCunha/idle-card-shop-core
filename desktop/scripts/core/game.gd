@@ -602,10 +602,54 @@ static func repeat(fn: Callable, state: Dictionary, cset: Dictionary, n: int) ->
 	return k
 
 
+## n boosters from the distributor, same result as n buy_booster calls but in
+## price steps (Supply.price_run), so Max with a huge cash pile is instant.
 static func buy_boosters(state: Dictionary, cset: Dictionary, n: int) -> int:
-	var k := 0
-	while k < n and buy_booster(state, cset):
-		k += 1
+	if n <= 0 or not set_unlocked(state, cset):
+		return 0
+	var shop := floorf(storage_free(state))
+	var want := minf(float(n), shop + floorf(warehouse_free(state)))
+	var k := _buy_distributor(state, cset, want)
+	if k > 0:
+		var here := minf(k, shop)
+		if here > 0:
+			_add_goods(state, "b:" + cset.id, here)
+		if k > here:
+			_add_warehouse(state, "b:" + cset.id, k - here)
+		state.stats.boostersBought += k
+	return int(k)
+
+
+## Up to `want` boosters at the distributor's stepped price; spends the cash,
+## takes them off the supply and returns how many. Stops when the cash or the
+## supply runs out. One ledger line.
+static func _buy_distributor(state: Dictionary, cset: Dictionary, want: float) -> float:
+	var m := supply(state, cset)
+	var left := float(m.left)
+	var printed := float(m.printed)
+	var wholesale: float = cset.booster.wholesale_price
+	want = minf(want, floorf(left))
+	var money: float = state.money
+	var spent := 0.0
+	var k := 0.0
+	while k < want:
+		# Supply.price_of, inlined: this loop can run for every price step.
+		var p := wholesale * pow(Supply.scarcity_at(left, printed), Supply.DISTRIBUTOR_EXPONENT)
+		var take := minf(want - k, Supply.price_run(left, printed))
+		var afford := floorf((money + 1e-9) / p) if p > 0 else take
+		if afford > 0 and money - p * afford < -1e-9:
+			afford -= 1.0
+		take = minf(take, afford)
+		if take <= 0:
+			break
+		money -= p * take
+		spent += p * take
+		left -= take
+		k += take
+	if k > 0:
+		m.left -= k
+	if spent > 0:
+		_spend(state, spent, "boosters")
 	return k
 
 

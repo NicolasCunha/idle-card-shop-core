@@ -1,5 +1,8 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.4.2
+- Buy Max on boosters no longer freezes the game with a large cash pile. It bought one booster at a time (minutes for a million); now it buys a whole price step at once, under a quarter second even for a full print run. Same boosters, same total price.
+
 3.4.1
 - Opening a box that is back puts its slabs in the slab case, best first, while the case has room. The rest wait in Slab case > Slabs. The box shows how many went.
 
