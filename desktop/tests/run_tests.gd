@@ -812,6 +812,12 @@ func _test_grading() -> void:
 		"grading: opening a box fills the slab case", "%d of 8, case %d" % [went, cap])
 	ok(low_in >= high_kept, "grading: the best slabs go to the case first", "%d >= %d" % [low_in, high_kept])
 	ok(Grading.open_box(op, sets, ob) == 0, "grading: a box fills the case only once")
+	# 3.4.4: To slab case moves what is left of a box seen before, when there is room.
+	ok(Grading.box_to_case(op, sets, ob) == 0, "grading: To slab case with a full case moves nothing")
+	op.upgrades.slabCase = 1
+	var more := Grading.box_to_case(op, sets, ob)
+	ok(more == mini(8 - went, Grading.case_capacity(op) - went) and Grading.total_slabs(op) == 8 - went - more,
+		"grading: To slab case moves the box's slabs left", "%d more" % more)
 	# Registry: a better slab swaps the old one back.
 	var c0: Dictionary = holos[0]
 	Grading.add_slab(s, base.id, c0.id, 7, 1)

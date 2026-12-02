@@ -223,6 +223,7 @@ const TIPS := {
 	"sendBox": "Cards leave the binder now and come back as slabs.",
 	"gradeOut": "Cards out for grading, out of your grading account.",
 	"openBack": "See the grades. The first time, the slabs go to the slab case while it has room.",
+	"toCase": "Put this box's slabs you still have in the slab case, best first, while it has room.",
 	"openToCase": "Slabs put in the slab case for collectors, best first. The rest wait in Slab case > Slabs.",
 	"boxStage": "To the grader, grading, then on the way back.",
 	"boxLeft": "Time until the box is back. Market days stop while the shop is closed.",

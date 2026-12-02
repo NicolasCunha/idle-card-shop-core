@@ -1,5 +1,8 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.4.4
+- A graded box's window has "To slab case": it puts the box's slabs you still have in the slab case, best first, and opens the Slab case tab. It works for boxes opened before, and says "Slab case full" when there is no room.
+
 3.4.3
 - Buy Max is one calculation: any amount of boosters in under a millisecond. The price still rises with scarcity across the lot, so the total is the same as buying one at a time (within cents).
 
