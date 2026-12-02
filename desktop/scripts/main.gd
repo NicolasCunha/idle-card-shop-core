@@ -1417,7 +1417,13 @@ func redraw(force := false, idle := false) -> void:
 	elif force or (sig != _last_sig and due):
 		var fo := get_viewport().gui_get_focus_owner()
 		var typing: bool = fo is LineEdit and _panel_host.is_ancestor_of(fo)
-		if not typing or force:
+		# 3.3.1: a rebuild between a button's press and release lost the click
+		# (staff restocking changes the binder all the time), so an idle
+		# rebuild waits while the mouse button is down.
+		var holding := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		if (typing or holding) and not force:
+			p.refresh(idle)
+		else:
 			if _panel_host.get_child_count() and _panel_host.get_child(0) != p:
 				_panel_host.remove_child(_panel_host.get_child(0))
 			if p.get_parent() == null:

@@ -159,6 +159,14 @@ func build() -> void:
 		if k > 0:
 			App.ui.gradeBox = App.ui.gradeBox.slice(k)
 			App.main.sfx("coin")
+		elif Grading.slots_free(App.state) <= 0:
+			App.main.toast("Grading full")
+		elif App.state.money < Grading.fee(App.ui.gradeSvc):
+			App.main.toast("Need %s" % Fmt.money(Grading.fee(App.ui.gradeSvc)))
+		else:
+			App.ui.gradeBox = App.ui.gradeBox.filter(func(x): return App.sets.has(x[0]) and App.sets[x[0]].by_id.has(x[1]) \
+				and Game.copies(App.state, App.sets[x[0]], App.sets[x[0]].by_id[x[1]]) >= 1)
+			App.main.toast("Cards no longer in binder")
 		App.main.redraw(true), "Primary", Strings.TIPS.sendBox)
 	live_dis(send, func(): return App.ui.gradeBox.is_empty() or Grading.slots_free(App.state) <= 0 \
 		or App.state.money < Grading.fee(App.ui.gradeSvc))
