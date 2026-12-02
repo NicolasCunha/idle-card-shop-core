@@ -1,5 +1,9 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.3.1
+- Buttons no longer miss clicks while staff restock the shop (Send box did nothing).
+- Send box says why when nothing can go: grading full, not enough money, or cards gone from the binder.
+
 3.3.0
 - Card grading: a new Grading place (after $2,500 earned). Pack up to 20 binder cards in a box, pick Economy ($6 a card, 8 market days), Standard ($15, 4 days) or Express ($40, 1 day), and the box comes back as slabs graded 5 to 10. Open it to see the grades, lowest first.
 - A slab is worth today's card price times its grade: 10 x6, 9 x2.5, 8 x1.4, 7 x1, 6 x0.8, 5 x0.6. Grades are fixed when the box leaves, so reloading never changes them.
