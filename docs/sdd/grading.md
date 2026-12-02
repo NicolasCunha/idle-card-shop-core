@@ -14,7 +14,8 @@ slabs --Sell--> slab case --collectors--> money
 
 New place **Grading** (after Binder), unlocked with $2,500 earned (`Grading.UNLOCK_EARNED`, unlocks the tabs `grading`, `slabs`, `registry`). The floor gets a glass slab case on the wall, left of the window, with one small slab per slab for sale (up to 8); clicking it opens Grading.
 
-- **Send** (`ui/tabs/grading_tab.gd`): binder cards (search, least value All / $1+ / $8+ / $20+), priciest first, each with its registry grade (`R10`, `R-`) and Add. The box (up to 20 cards), the service (Economy / Standard / Express), fee, days away, total, cards out / account, Send box. Boxes: out (progress bar, back day) and back (Open the first time, then View with the best grade).
+- **Send** (`ui/tabs/grading_tab.gd`): binder cards (search, least value All / $1+ / $8+ / $20+), priciest first, each with its registry grade (`R10`, `R-`) and Add. The box (up to 20 cards), the service (Economy / Standard / Express), fee, days away, total, cards out / account, Send box (a toast names the box sent; a status next to it says why it is off). Rebuilt in place (3.3.2): the card list stays while only the box changes.
+- **Boxes** (3.4.0, `ui/tabs/boxes_tab.gd`, shown with the Grading place, no unlock of its own): every box with its service, cards, stage (`to grader` under 20% of the trip, `grading` under 85%, `on the way back`, `back`), progress bar and the real time left (market days stop while the shop is closed: `shop closed`). Back boxes: Open the first time, then View with the best grade.
 - **Open** shows the slabs of a box, lowest grade first and the best last (`main.gd show_grades`), with the box's raw value and slab value.
 - **Slab case** (`ui/tabs/slabs_tab.gd`): owned slabs (Sell 1 at today's slab value and the shop price level, Registry when it beats the registered grade, Sell all), the case (grouped, recall one group or all), collectors' visit time, slabs sold, and the three grading upgrades.
 - **Registry** (`ui/tabs/registry_tab.gd`): collections with their tier; the chosen one's score bar, bonus, next tier, Add best, and a grid of every card with its registered grade. Clicking a registered card asks to take it out.
@@ -56,9 +57,9 @@ Example from Nicolas: "grade a card when its registry grade is under 10, Economy
 
 `grading {boxes: [{id, svc, sent, due, back, seen, items: [[set, card, grade]]}], nextBox}`, `slabs {set: {card: {"grade": n}}}`, `registry {set: {card: grade}}`, `slabCase [{s, c, g, p}]`, upgrades `gradingSlots`, `slabCase`, `slabLights`, unlocked `grading`, `slabs`, `registry`, stats `cardsGraded`, `slabsSold`, `slabsRegistered`, `collectors`. Routine steps gain `svc`, `op`, `gv`. `_migrate_10` is a no-op: `merge_defaults` adds every field empty (Nicolas, 2026-12-01). Unknown collections and cards are dropped on load like the binder.
 
-## Tutorial (rev 25 → 26)
+## Tutorial (rev 25 → 26 → 27)
 
-Grading tour: `grading-go`, `grading-cards`, `grading-box`, `slab-case`, `registry`, `grading-routines`. Progressive reveal: $2,500 earned → Grading place.
+Grading tour: `grading-go`, `grading-cards`, `grading-box`, `grading-boxes` (rev 27: go to Boxes), `slab-case`, `registry`, `grading-routines`. Progressive reveal: $2,500 earned → Grading place.
 
 ## Review shots
 

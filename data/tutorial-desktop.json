@@ -1,5 +1,5 @@
 {
- "revision": 26,
+ "revision": 27,
  "steps": [
   {
    "id": "shop-tab",
@@ -539,13 +539,23 @@
   {
    "id": "grading-box",
    "title": "Grading",
-   "text": "Add cards to a box, pick a service and send it. Slower is cheaper. The box comes back as slabs graded 5 to 10, and you open it to see how they did.",
+   "text": "Add cards to a box, pick a service and send it. Slower is cheaper. The box comes back as slabs graded 5 to 10.",
    "tour": "grading",
    "target": "grade-box",
    "tab": "grading",
    "when": "visited:grading",
    "next": true,
-   "rev": 26
+   "rev": 27
+  },
+  {
+   "id": "grading-boxes",
+   "title": "Boxes",
+   "text": "Boxes you send are here: where each one is, the time left, and Open when one is back.",
+   "target": "tab:boxes",
+   "when": "visited:grading",
+   "done": "visited:boxes",
+   "tour": "grading",
+   "rev": 27
   },
   {
    "id": "slab-case",

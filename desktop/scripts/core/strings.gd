@@ -24,7 +24,7 @@ const TABS := {
 	"shop": "Shop", "binder": "Binder", "showcase": "Showcase", "market": "Market", "storage": "Storage",
 	"properties": "Properties", "staff": "Staff", "marketing": "Marketing", "upgrades": "Upgrades",
 	"finances": "Finances", "settings": "Settings",
-	"grading": "Send", "slabs": "Slab case", "registry": "Registry",
+	"grading": "Send", "boxes": "Boxes", "slabs": "Slab case", "registry": "Registry",
 }
 const TAB_TIPS := {
 	"shop": "Buy, open and price boosters. Open and close the shop.",
@@ -39,6 +39,7 @@ const TAB_TIPS := {
 	"finances": "Income and costs per market day.",
 	"settings": "Display, sound, tutorial and saves.",
 	"grading": "Send cards to grading and open the boxes that come back.",
+	"boxes": "Where each box is and the time left.",
 	"slabs": "Your slabs and the slab case collectors buy from.",
 	"registry": "Your best slab of each card, per collection.",
 }
@@ -48,7 +49,7 @@ const PLACES := [
 	{"id": "shop", "name": "Shop", "tabs": ["shop"]},
 	{"id": "counter", "name": "Counter", "tabs": ["showcase"]},
 	{"id": "binder", "name": "Binder", "tabs": ["binder"]},
-	{"id": "grading", "name": "Grading", "tabs": ["grading", "slabs", "registry"]},
+	{"id": "grading", "name": "Grading", "tabs": ["grading", "boxes", "slabs", "registry"]},
 	{"id": "phone", "name": "Phone", "tabs": ["market"]},
 	{"id": "backroom", "name": "Back room", "tabs": ["storage", "properties"]},
 	{"id": "staffroom", "name": "Staff room", "tabs": ["staff"]},
@@ -92,10 +93,11 @@ const HELP := {
 	"finances": "Where the money came from and where it went, per market day.",
 	"settings": "Display, sound, saves and the tutorial.",
 	"grading": "Pack binder cards in a box, pick a service and send it. The grade is a surprise; the box comes back as slabs after that many market days. Faster services cost more per card. Slabs are worth today's card price times their grade's multiplier.",
+	"boxes": "Every box you sent: on its way to the grader, being graded, on its way back, or back. Time left counts while the shop is open. Open a box that is back to see its grades.",
 	"slabs": "Slabs you own and the slab case. Collectors come for the case on their own and judge tags like other customers. Its upgrades are here too.",
 	"registry": "Put your best slab of each card here. Grades add up per collection; each tier raises what customers pay for that collection. A better slab swaps the old one back to your slabs.",
 }
-const TAB_ORDER := ["shop", "binder", "showcase", "market", "storage", "properties", "staff", "marketing", "upgrades", "finances", "settings", "grading", "slabs", "registry"]
+const TAB_ORDER := ["shop", "binder", "showcase", "market", "storage", "properties", "staff", "marketing", "upgrades", "finances", "settings", "grading", "boxes", "slabs", "registry"]
 
 ## Finances tab categories (Game._earn / _spend).
 const LEDGER_CATS := {
@@ -221,6 +223,8 @@ const TIPS := {
 	"sendBox": "Cards leave the binder now and come back as slabs.",
 	"gradeOut": "Cards out for grading, out of your grading account.",
 	"openBack": "See the grades.",
+	"boxStage": "To the grader, grading, then on the way back.",
+	"boxLeft": "Time until the box is back. Market days stop while the shop is closed.",
 	"gradeAdd": "Add one copy to the box.",
 	"slabSell": "Put one in the slab case at today's slab value.",
 	"slabSellAll": "Put every copy in the slab case.",
