@@ -1,6 +1,13 @@
 {
  "items": [
   {
+   "id": "2026-12-02-logic-log",
+   "date": "2026-12-02",
+   "version": "3.5.0",
+   "title": "Logic log",
+   "text": "The game now writes logic.log: what each employee and routine step did, or why it waited, with the numbers behind it. It sits one folder above your saves."
+  },
+  {
    "id": "2026-12-02-grading-boxes",
    "date": "2026-12-02",
    "version": "3.4.0",
