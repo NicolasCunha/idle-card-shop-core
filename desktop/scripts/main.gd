@@ -23,6 +23,7 @@ const TABS := {
 	"finances": preload("res://scripts/ui/tabs/finances_tab.gd"),
 	"settings": preload("res://scripts/ui/tabs/settings_tab.gd"),
 	"grading": preload("res://scripts/ui/tabs/grading_tab.gd"),
+	"boxes": preload("res://scripts/ui/tabs/boxes_tab.gd"),
 	"slabs": preload("res://scripts/ui/tabs/slabs_tab.gd"),
 	"registry": preload("res://scripts/ui/tabs/registry_tab.gd"),
 }
@@ -823,6 +824,8 @@ func _shots_grading() -> void:
 	App.ui.gradeQuery = ""
 	switch_tab("grading")
 	await snap.call("g01-send")
+	switch_tab("boxes")
+	await snap.call("g01b-boxes")
 	show_grades(state.grading.boxes[0])
 	await snap.call("g02-reveal")
 	close_overlay()
@@ -1355,6 +1358,8 @@ func _settle() -> void:
 func tab_visible(tab: String) -> bool:
 	if tab == "shop" or tab == "settings":
 		return true
+	if tab == "boxes": # 3.4.0: no unlock of its own (no save change)
+		return bool(state.unlocked.get("grading", false))
 	return bool(state.unlocked.get(tab, false))
 
 

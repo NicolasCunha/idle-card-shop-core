@@ -1,5 +1,9 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.4.0
+- Grading > Boxes: every box you sent, where it is (to grader, grading, on the way back, back), a progress bar and the time left. Open boxes that are back from here.
+- Send box names the box it sent.
+
 3.3.3
 - Send box works with a very large cash pile. Past about $370 quintillion the fee check overflowed and nothing was sent ("Cards no longer in binder").
 

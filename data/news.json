@@ -1,6 +1,13 @@
 {
  "items": [
   {
+   "id": "2026-12-02-grading-boxes",
+   "date": "2026-12-02",
+   "version": "3.4.0",
+   "title": "Grading boxes",
+   "text": "A new Boxes tab in Grading shows where each box is and how long until it is back."
+  },
+  {
    "id": "2026-12-01-grading",
    "date": "2026-12-01",
    "version": "3.3.0",

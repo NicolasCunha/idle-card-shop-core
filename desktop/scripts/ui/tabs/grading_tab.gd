@@ -1,7 +1,7 @@
 extends TabPanel
 ## Grading > Send (desktop 3.3.0, docs/sdd/grading.md): binder cards on the
-## left, the box being packed and its service on the right, the boxes out and
-## back below. A box that is back opens with the grades (Open), once.
+## left, the box being packed and its service on the right. Boxes sent are
+## followed in Grading > Boxes (3.4.0).
 
 var search: LineEdit
 var _timer: SceneTreeTimer
@@ -136,7 +136,6 @@ func rebuild() -> void:
 
 var _cols: HBoxContainer = null
 var _right: Control = null
-var _boxes_box: Control = null
 
 
 func build() -> void:
@@ -212,6 +211,7 @@ func build() -> void:
 		if k > 0:
 			App.ui.gradeBox = App.ui.gradeBox.slice(k)
 			App.main.sfx("coin")
+			App.main.toast("Box #%d sent" % (int(App.state.grading.nextBox) - 1))
 		elif Grading.slots_free(App.state) <= 0:
 			App.main.toast("Grading full")
 		elif App.state.money < Grading.fee(App.ui.gradeSvc):
@@ -233,13 +233,6 @@ func build() -> void:
 			return "need %s" % Fmt.money(Grading.fee(App.ui.gradeSvc))
 		return "")
 	rv.add_child(U.hbox([U.grow(), why, U.tag(send, "grade-send")], 4))
-
-	if _boxes_box:
-		remove_child(_boxes_box)
-		_boxes_box.queue_free()
-	_boxes_box = _boxes()
-	add_child(U.tag(_boxes_box, "grade-boxes"))
-
 
 func _build_left(u: Dictionary) -> PanelContainer:
 	if search.get_parent():
@@ -271,47 +264,3 @@ func _build_left(u: Dictionary) -> PanelContainer:
 	if cards.size() > MAX_ROWS:
 		lv.add_child(U.label("+%d more" % (cards.size() - MAX_ROWS), "Muted"))
 	return left
-
-
-func _boxes() -> PanelContainer:
-	var bx := U.box([U.label("Boxes", "Head")])
-	var v := U.inner(bx)
-	var boxes: Array = App.state.grading.boxes.duplicate()
-	# back and unseen first, then out (soonest first), then seen
-	boxes.sort_custom(func(a, b):
-		var ka: int = 0 if a.back and not a.seen else (1 if not a.back else 2)
-		var kb: int = 0 if b.back and not b.seen else (1 if not b.back else 2)
-		if ka != kb:
-			return ka < kb
-		return a.due < b.due if ka == 1 else a.id > b.id)
-	if boxes.is_empty():
-		v.add_child(U.label("none", "Muted"))
-	var g := U.grid(5, [], 6)
-	v.add_child(g)
-	for b in boxes.slice(0, 12):
-		var box: Dictionary = b
-		g.add_child(U.label("#%d" % box.id))
-		g.add_child(U.label(Strings.SERVICE_NAMES[box.svc], "Muted"))
-		g.add_child(U.label("%d cards" % box.items.size(), "Muted"))
-		if box.back:
-			var best := 0
-			for it in box.items:
-				best = maxi(best, int(it[2]))
-			g.add_child(U.expand(U.label("back · best %d" % best if box.seen else "back", "Up")))
-			g.add_child(U.small("View" if box.seen else "Open", func(): App.main.show_grades(box), Strings.TIPS.openBack))
-		else:
-			var bar := U.bar("", 4, 80)
-			bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			live_bar(bar, func(): return _progress(box))
-			g.add_child(bar)
-			g.add_child(U.label("day %s" % Market.day_label(int(box.due), App.state.firstDay).trim_prefix("Day "), "Muted"))
-	return bx
-
-
-static func _progress(box: Dictionary) -> float:
-	var s := App.state
-	var span := maxf(1.0, float(box.due) - float(box.sent))
-	var now := Game.game_now(s, Game.now_ms())
-	var in_day := 1.0 - Market.ms_until_next_day(now) / float(Market.DAY_MS)
-	return clampf((float(s.day) - float(box.sent) + in_day) / span, 0.0, 1.0)

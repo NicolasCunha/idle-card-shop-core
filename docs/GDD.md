@@ -517,7 +517,7 @@ The tutorial teaches the loop in the first game, step by step, and is updated wi
 | Second employee | "backup" step: backup job |
 | Upgrades open and $1K earned | Marketing tab ("marketing" step) |
 | $25K earned | Properties tab ("properties" step) |
-| $2,500 earned (desktop 3.3.0) | Grading place: Send, Slab case, Registry ("grading" tour) |
+| $2,500 earned (desktop 3.3.0) | Grading place: Send, Boxes (3.4.0), Slab case, Registry ("grading" tour) |
 | 12 market days after the previous collection | The next collection, everywhere ("nextset" step) |
 
 A tab that has appeared never disappears.
