@@ -1,5 +1,8 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.3.3
+- Send box works with a very large cash pile. Past about $370 quintillion the fee check overflowed and nothing was sent ("Cards no longer in binder").
+
 3.3.2
 - Grading > Send no longer hitches: Add, x and Send box redraw only the box side (about 10 ms instead of 100 ms in a big shop), and staff restocking no longer redraws the card list every few seconds.
 - The card list shows 30 cards (search or the $ filter for more); copies update in place.
