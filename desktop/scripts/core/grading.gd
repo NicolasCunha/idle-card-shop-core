@@ -264,6 +264,12 @@ static func open_box(state: Dictionary, sets: Dictionary, box: Dictionary) -> in
 	if not box.back or box.seen:
 		return 0
 	mark_seen(state, box)
+	return box_to_case(state, sets, box)
+
+
+## The box's slabs you still own go to the slab case, best first, while it
+## has room (3.4.4: the reveal's "To slab case", also for a box seen before).
+static func box_to_case(state: Dictionary, sets: Dictionary, box: Dictionary) -> int:
 	var items: Array = box.items.duplicate()
 	items.sort_custom(func(a, b): return a[2] > b[2])
 	var level := JS.num(state.rules.get("priceLevel"))
@@ -275,6 +281,8 @@ static func open_box(state: Dictionary, sets: Dictionary, box: Dictionary) -> in
 			continue
 		var cset: Dictionary = sets[it[0]]
 		var g := int(it[2])
+		if slab_count(state, it[0], it[1], g) < 1:
+			continue
 		var price := Game.tag_price(slab_value(state, cset, cset.by_id[it[1]], g), level)
 		k += list_slab(state, sets, it[0], it[1], g, 1, price)
 	if k:

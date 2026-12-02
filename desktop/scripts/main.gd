@@ -792,6 +792,11 @@ func _shots_grading() -> void:
 		await get_tree().create_timer(0.5).timeout
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
+	while App.catching_up: # the catch-up thread works on the same state
+		await get_tree().process_frame
+	if _ticker_job != -1: # the ticker job reads the sets the setup below changes
+		WorkerThreadPool.wait_for_task_completion(_ticker_job)
+		_ticker_job = -1
 	state.setupDone = true
 	state.lastTick = Game.now_ms()
 	close_overlay()
@@ -2391,10 +2396,16 @@ func show_grades(box: Dictionary) -> void:
 		head.add_child(U.label("%d to the case" % listed + (", %d kept" % kept if kept > 0 else ""), "Up" if listed else "Muted",
 			Strings.TIPS.openToCase))
 	var foot := U.hbox([U.label("Raw %s" % Fmt.money(raw), "Muted"), U.label("Slabs %s" % Fmt.money(worth), "Up", Strings.TIPS.slabValue), U.grow(),
-		U.btn("Slab case", func():
+		U.btn("Done", close_overlay),
+		U.btn("To slab case", func():
+			var k := Grading.box_to_case(state, sets, box)
+			if k:
+				sfx("coin")
+				toast("%d to the slab case" % k)
+			elif Grading.case_free(state) <= 0:
+				toast("Slab case full")
 			close_overlay()
-			switch_tab("slabs")),
-		U.btn("Done", close_overlay, "Primary")], 6)
+			switch_tab("slabs"), "Primary", Strings.TIPS.toCase)], 6)
 	_scroll_modal([head], flow, [foot], mini(460, int(size.x) - 28))
 	sfx("tear")
 	redraw(true)
