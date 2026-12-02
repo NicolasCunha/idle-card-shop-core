@@ -1,7 +1,7 @@
 extends SceneTree
 ## Offline catch-up benchmark: loads a save, replays N seconds like the game's
 ## catch-up and prints how long it took and what the shop did meanwhile.
-## godot --headless --path desktop --script res://tools/bench_catchup.gd -- <save.json> <seconds> [step]
+## godot --headless --path desktop --script res://tools/bench_catchup.gd -- <save.json> <seconds> [step] [log level]
 ## step 0 (default) = the game's own catch_up_slice; N = fixed N-second ticks.
 ## Fixed RNG seed, so two runs of the same code give the same numbers.
 
@@ -14,6 +14,8 @@ func _initialize() -> void:
 	Game.set_accessories(acc.items)
 	Achievements.register()
 	PerfLog.enabled = false
+	LogicLog.set_level_name(args[3] if args.size() > 3 else "info")
+	LogicLog.begin_quiet() # like the game's catch-up
 	Game.set_random(Rng.seeded(7))
 	var file = GameData.read_json(args[0])
 	var state = SaveData.restore(file, sets, data.order)

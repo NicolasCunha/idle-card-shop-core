@@ -90,6 +90,7 @@ static func assign(emp: Dictionary, r) -> void:
 	emp["routine"] = r.id if r is Dictionary else null
 	emp.progress = 0
 	_reset(emp)
+	LogicLog.i("routine", "%s now on %s" % [emp.get("name", "?"), "routine %s \"%s\"" % [r.id, r.name] if r is Dictionary else "jobs"])
 
 
 static func staff_on(state: Dictionary, r: Dictionary) -> Array:
@@ -146,10 +147,12 @@ static func changed(state: Dictionary, r: Dictionary) -> void:
 	r.erase("_j")
 	for e in staff_on(state, r):
 		_reset(e)
+	if LogicLog.on(LogicLog.INFO):
+		LogicLog.i("routine", "routine %s \"%s\" edited, its staff start from the top: %s" % [r.id, r.name, describe(r)])
 
 
 static func _reset(emp: Dictionary) -> void:
-	for k in ["_pc", "_cur", "_rep", "_acted", "_why", "_cap"]:
+	for k in ["_pc", "_cur", "_rep", "_acted", "_why", "_cap", "_sid", "_lskip", "_lwait"]:
 		emp.erase(k)
 
 
@@ -282,6 +285,7 @@ static func check(state: Dictionary, sets: Dictionary, emp: Dictionary, st: Dict
 static func run_step(state: Dictionary, sets: Dictionary, emp: Dictionary, st: Dictionary) -> bool:
 	var picker = st.get("set", "@same")
 	var sid = pick(state, sets, emp, picker)
+	emp["_sid"] = sid # for the logic log
 	if sid == null and (picker == "@least" or picker == "@next"):
 		emp.status = "all complete"
 		return false
@@ -378,6 +382,7 @@ static func tick(state: Dictionary, sets: Dictionary, emp: Dictionary, r: Dictio
 	if not steps.any(func(st): return ACTIONS.has(st.do)):
 		emp.status = "no steps"
 		emp.progress = 0
+		LogicLog.once(LogicLog.INFO, "routine", "wait %s" % emp.id, "no steps", "%s: routine has no action steps" % _who(emp, r))
 		return
 	var j := jumps(r)
 	emp.progress += dt
@@ -395,15 +400,24 @@ static func tick(state: Dictionary, sets: Dictionary, emp: Dictionary, r: Dictio
 					emp.status = emp.get("_why", "waiting")
 					emp.erase("_why")
 					emp.progress = minf(emp.progress, float(emp.get("_cap", emp.progress)))
+					if LogicLog.on(LogicLog.INFO) and emp.get("_lwait") != emp.status:
+						emp["_lwait"] = emp.status
+						LogicLog.i("routine", "%s: pass with no action, waits (%s); tries again next tick" % [_who(emp, r), emp.status], "wait")
 					return
 				pc = 0
 				emp["_acted"] = false
 				emp.erase("_why")
+				if LogicLog.on(LogicLog.DEBUG):
+					LogicLog.d("routine", "%s: end of pass, back to the top" % _who(emp, r), "%s top" % emp.id)
 				continue
 			var st: Dictionary = steps[pc]
 			match st.do:
 				"if":
-					pc = pc + 1 if check(state, sets, emp, st) else (j.jump[pc] if j.jump[pc] >= 0 else pc + 1)
+					var yes := check(state, sets, emp, st)
+					if LogicLog.on(LogicLog.DEBUG):
+						LogicLog.d("routine", "%s #%d If %s: %s" % [_who(emp, r), pc + 1, _cond_text(state, sets, emp, st), "yes" if yes else "no, jump to #%d" % ((j.jump[pc] if j.jump[pc] >= 0 else pc + 1) + 1)],
+							"%s #%d if" % [emp.id, pc + 1])
+					pc = pc + 1 if yes else (j.jump[pc] if j.jump[pc] >= 0 else pc + 1)
 				"else":
 					pc = j.jump[pc] if j.jump[pc] >= 0 else pc + 1
 				"end":
@@ -423,22 +437,179 @@ static func tick(state: Dictionary, sets: Dictionary, emp: Dictionary, r: Dictio
 			emp.status = "working"
 			return
 		var rep := int(emp.get("_rep", 0))
+		var m0: float = state.money
 		if run_step(state, sets, emp, step):
 			emp.progress -= dur
 			Game._gain_xp(state, emp, skill)
 			emp["_acted"] = true
 			rep += 1
 			var want := int(JS.num(step.get("rep", 1)))
-			if (want > 0 and rep >= want) or rep >= REP_ALL:
+			var next := (want > 0 and rep >= want) or rep >= REP_ALL
+			if LogicLog.on(LogicLog.INFO):
+				_log_step(state, sets, emp, r, pc, step, true, m0,
+					"%d/%s%s" % [rep, str(want) if want > 0 else "all", ", next step" if next else ""])
+			if next:
 				emp["_pc"] = pc + 1
 				rep = 0
 			emp["_rep"] = rep
 			emp.status = "working"
 		else:
+			if LogicLog.on(LogicLog.INFO):
+				_log_step(state, sets, emp, r, pc, step, false, m0, "after %d done" % rep if rep else "")
 			if not emp.has("_why"):
 				emp["_why"] = emp.status
 			emp["_pc"] = pc + 1
 			emp["_rep"] = 0
+
+
+# ---------- Logic log (docs/sdd/logic-log.md) ----------
+
+static func _who(emp: Dictionary, r: Dictionary) -> String:
+	return "%s [%s]" % [emp.get("name", "?"), r.get("name", "?")]
+
+
+## One routine as text: "1 Buy Least complete x1 | 2 Open Same set x1 | ...".
+static func describe(r: Dictionary) -> String:
+	var parts := []
+	var dep: Array = jumps(r).depth
+	for i in r.steps.size():
+		parts.append("%d %s%s" % [i + 1, "  ".repeat(int(dep[i]) if i < dep.size() else 0), step_text(r.steps[i])])
+	return " | ".join(PackedStringArray(parts))
+
+
+static func step_text(st: Dictionary) -> String:
+	var name: String = Strings.STEP_NAMES.get(st.do, st.do)
+	match st.do:
+		"else", "end":
+			return name
+		"if":
+			var c := str(st.get("cond", ""))
+			var t := "If %s" % c
+			if SET_CONDS.has(c):
+				t += " " + _picker_name(st.get("set"))
+			elif c == "money":
+				t += " > %s" % LogicLog.money(st.get("val"))
+			return t
+	var t := "%s %s x%s" % [name, _picker_name(st.get("set")), str(st.get("rep", 1)) if int(JS.num(st.get("rep", 1))) > 0 else "all"]
+	if st.has("keep"):
+		t += " keep %s" % ("rule" if st.keep == null else str(int(st.keep)))
+	if st.do == "bulk":
+		t += " below %s" % ("rule" if st.get("val") == null else LogicLog.money(st.val))
+	if st.do == "grade":
+		t += " %s min %s grade %s %s" % [st.get("svc"), LogicLog.money(st.get("val")), st.get("op"), st.get("gv")]
+	if st.do in ["slabreg", "slabsell"]:
+		t += " grade %s %s" % [st.get("op"), st.get("gv")]
+	return t
+
+
+static func _picker_name(p) -> String:
+	return Strings.PICKER_NAMES.get(p, str(p))
+
+
+## What the picker sees: "Least complete -> fossil (40%; next jungle 52%, base 61%)".
+static func picker_text(state: Dictionary, sets: Dictionary, emp: Dictionary, picker, sid) -> String:
+	var t := _picker_name(picker)
+	if picker == "@same" or picker == "@any" or picker == "@newest" or picker == "@next":
+		if picker == "@same" and sid == null:
+			return t + " -> none yet"
+		return t + (" -> %s" % sid if sid != null else (" -> all sets" if picker == "@any" else " -> none"))
+	if picker == "@least":
+		var rows := []
+		for s in _released(state, sets):
+			rows.append([owned_frac(state, s), s.id])
+		rows.sort()
+		var shown := []
+		for row in rows.slice(0, 4):
+			shown.append("%s %d%%" % [row[1], int(row[0] * 100.0)])
+		return t + " -> %s (%s)" % [sid, ", ".join(PackedStringArray(shown))]
+	return t if sid == null else "%s" % sid
+
+
+## The numbers an action depends on, for the log line.
+static func context(state: Dictionary, sets: Dictionary, st: Dictionary, sid) -> String:
+	var rules: Dictionary = state.rules
+	var cset = sets.get(sid) if sid != null else null
+	match st.do:
+		"buy":
+			var target = "fill" if int(JS.num(st.get("rep", 1))) == 0 else str(rules.stockTarget)
+			var t := "cash %s reserve %s | storage %d free, warehouse %d free | target %s" % [LogicLog.money(state.money), LogicLog.money(rules.cashReserve),
+				int(Game.storage_free(state)), int(Game.warehouse_free(state)), target]
+			if cset != null:
+				t += " | %s stock %d, price %s, distributor %d left" % [cset.id, int(JS.num(state.stock.get(cset.id))),
+					LogicLog.money(Game.booster_price(state, cset)), int(Game.supply(state, cset).left)]
+			elif sid == null:
+				t += " | shop rule set %s" % rules.buySet
+			return t
+		"open":
+			if cset == null:
+				return "no set picked, shop rule set %s stock %d" % [rules.openSet, int(JS.num(state.stock.get(rules.openSet)))]
+			var owned := owned_frac(state, cset)
+			return "%s stock %d, binder %d%%" % [cset.id, int(JS.num(state.stock.get(cset.id))), int(owned * 100.0)]
+		"price", "bulk":
+			return "showcase %d/%d | keep %s | bulk below %s | set %s" % [state.showcase.size(), Game.showcase_capacity(state),
+				int(_keep(state, st)), LogicLog.money(rules.bulkBelow if st.do == "price" or st.get("val") == null else st.val), sid if sid != null else "all"]
+		"grade":
+			var t := "slots %d free | cash %s fee %s reserve %s" % [Grading.slots_free(state), LogicLog.money(state.money),
+				LogicLog.money(Grading.fee(str(st.get("svc", "economy")))), LogicLog.money(rules.cashReserve)]
+			# Why nothing fits: spares past keep, worth the least value, whose
+			# registry grade passes the test.
+			var sp := Game.spares(state, sets, _keep(state, st), sid)
+			var worth := sp.filter(func(x): return x.mv >= JS.num(st.get("val")))
+			var op := str(st.get("op", "any"))
+			var gv := JS.num(st.get("gv"))
+			var fits := worth.filter(func(x): return Grading.op_ok(op, Grading.reg_grade(state, x.set.id, x.card.id), gv))
+			return t + " | set %s: %d spares past keep %d, %d worth >= %s, %d with registry grade %s %d" % [sid if sid != null else "all",
+				sp.size(), int(_keep(state, st)), worth.size(), LogicLog.money(st.get("val")), fits.size(), op, int(gv)]
+		"slabreg", "slabsell":
+			return "slabs %d | case %d free" % [Grading.total_slabs(state), Grading.case_free(state)]
+	return ""
+
+
+static func _cond_text(state: Dictionary, sets: Dictionary, emp: Dictionary, st: Dictionary) -> String:
+	var c := str(st.get("cond", ""))
+	if SET_CONDS.has(c):
+		var sid = emp.get("_cur")
+		var t := "%s %s" % [c, picker_text(state, sets, emp, st.get("set"), sid)]
+		if sid != null and sets.has(sid):
+			t += " (binder %d%%, stock %d)" % [int(owned_frac(state, sets[sid]) * 100.0), int(JS.num(state.stock.get(sid)))]
+		return t
+	match c:
+		"room": return "showcase room (%d free)" % Game.free_slots(state)
+		"money": return "money %s > %s" % [LogicLog.money(state.money), LogicLog.money(st.get("val"))]
+		"slabs": return "has slabs (%d)" % Grading.total_slabs(state)
+		"gradeRoom": return "grading room (%d free)" % Grading.slots_free(state)
+		"caseRoom": return "case room (%d free)" % Grading.case_free(state)
+	return c
+
+
+static func _log_step(state: Dictionary, sets: Dictionary, emp: Dictionary, r: Dictionary, pc: int, st: Dictionary, ok: bool, m0: float, note: String) -> void:
+	var sid = emp.get("_sid")
+	# Last skip per step (runtime, `_lskip`): an employee waiting retries every
+	# tick, and the same skip is written once, then again when it changes.
+	if not emp.has("_lskip"):
+		emp["_lskip"] = {}
+	var memo: Dictionary = emp._lskip
+	var last = memo.get(pc)
+	if not ok and note == "" and last is Array and last[0] == emp.status and last[1] == sid:
+		return
+	var dm: float = state.money - m0
+	var head := "%s #%d %s %s" % [_who(emp, r), pc + 1, Strings.STEP_NAMES.get(st.do, st.do), picker_text(state, sets, emp, st.get("set"), sid)]
+	var res := ("ok%s" % (" %s%s" % ["+" if dm >= 0 else "-", LogicLog.money(absf(dm))] if absf(dm) > 1e-9 else "")) if ok else "skip: %s" % emp.status
+	var key := "%s #%d %s" % [emp.id, pc + 1, "ok" if ok else str(emp.status)]
+	var line := "%s: %s%s" % [head, res, " (%s)" % note if note != "" else ""]
+	if not ok or LogicLog.on(LogicLog.DEBUG):
+		line += " | " + context(state, sets, st, sid)
+	if ok:
+		LogicLog.write(LogicLog.INFO, "routine", line, key)
+		memo.erase(pc)
+		emp.erase("_lwait")
+	elif note != "":
+		# The normal end of a repeat (x5, All): the step ran out of work.
+		LogicLog.write(LogicLog.DEBUG, "routine", line, key)
+		memo.erase(pc)
+	else:
+		memo[pc] = [emp.status, sid]
+		LogicLog.write(LogicLog.INFO, "routine", line, key)
 
 
 ## Text for an employee's place in its routine: "2 Open".

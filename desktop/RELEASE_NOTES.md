@@ -1,5 +1,9 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.5.0
+- Logic log: the game writes why things happen to logic.log (in the folder Settings > Debug > Open logs opens). Every routine step says what it did or why it skipped, with the numbers behind it (cash, reserve, stock, storage, distributor, picked collection); waiting staff, unpaid salaries, daily money in and out, releases, grading boxes, saves and offline catch-up are there too.
+- Settings > Debug: Log level (Debug, Info, Warn, Off) and Open logs. Debug adds every If, each customer visit and the daily supply of each collection.
+
 3.4.4
 - A graded box's window has "To slab case": it puts the box's slabs you still have in the slab case, best first, and opens the Slab case tab. It works for boxes opened before, and says "Slab case full" when there is no room.
 

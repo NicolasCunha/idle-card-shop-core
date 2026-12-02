@@ -152,6 +152,12 @@ func _debug() -> PanelContainer:
 		g.add_child(U.small("+", func(): App.main.act(func(): DebugTools.set_upgrade(App.state, k, App.state.upgrades[k] + 1))))
 		g.add_child(U.small("Max", func(): App.main.act(func(): DebugTools.set_upgrade(App.state, k, INF))))
 	v.add_child(g)
+	v.add_child(U.hbox([U.fixed(U.label("Log"), 44), U.option([["debug", "Debug"], ["info", "Info"], ["warn", "Warn"], ["off", "Off"]], LogicLog.level_name(), func(val):
+		App.prefs.logLevel = val
+		LogicLog.set_level_name(val)
+		LogicLog.raw("# level %s" % val)
+		App.main.prefs_changed(), Strings.TIPS.logLevel),
+		U.small("Open logs", func(): OS.shell_open(LogicLog.folder()), Strings.TIPS.openLogs)]))
 	v.add_child(U.label("Staff", "Muted"))
 	v.add_child(U.flow([
 		U.small("Hire free", func(): App.main.act(func(): DebugTools.hire_free(App.state))),

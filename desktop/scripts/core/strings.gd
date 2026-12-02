@@ -192,6 +192,8 @@ const TIPS := {
 	"export": "Write the save to a file you can keep or move.",
 	"import": "Load a save file as a new shop.",
 	"saveFolder": "Folder with the saves, their backups and settings.",
+	"logLevel": "What the logic log writes: every decision (Debug), actions and changes (Info), problems only (Warn).",
+	"openLogs": "Folder with logic.log (why things happened) and perf.log (timings).",
 	"collections": "Pick the card collections to download. Removing one deletes its cards from every save that has them.",
 	"shopName": "Shown at the top left. Empty: IdleCardShop.",
 	"randomName": "Pick a random name.",

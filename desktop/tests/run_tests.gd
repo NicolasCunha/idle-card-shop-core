@@ -33,6 +33,7 @@ func _initialize() -> void:
 	_test_325()
 	_test_grading()
 	_test_bulk_buy()
+	_test_logic_log()
 	_test_collection_packs() # last: mounts test packs over res://
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
@@ -995,6 +996,60 @@ func _bulk_buy_state(sets: Dictionary, order: Array, now: int, left_frac: float)
 
 
 ## Buy Max is one formula with about the same total as one at a time (3.4.3).
+func _test_logic_log() -> void:
+	var data := GameData.load_collections()
+	var sets: Dictionary = data.sets
+	var now := 1795800001000
+	var s := Game.new_state(sets, data.order, now)
+	s.setupDone = true
+	s.shopOpen = true
+	Game.tick(s, sets, 0, now)
+	s.money = 1000.0
+	var emp = Game.hire(s)
+	var r := Routines.create(s, "Log")
+	Routines.assign(emp, r)
+	LogicLog.set_level_name("info")
+	LogicLog.clear()
+	for i in 120:
+		Game.tick(s, sets, 1, now + (i + 1) * 1000)
+	var lines := LogicLog.pending()
+	var buys := Array(lines).filter(func(l): return l.contains("#1 Buy Least complete -> base") and l.contains(": ok"))
+	ok(buys.size() > 0, "logic log: routine buys are logged with the picked set", str(lines.size()))
+	# A waiting employee retries every tick; the same skip is written once.
+	s.money = 0.5
+	s.rules.cashReserve = 0
+	LogicLog.clear()
+	for i in 60:
+		Game.tick(s, sets, 1, now + (200 + i) * 1000)
+	lines = LogicLog.pending()
+	var waits := Array(lines).filter(func(l): return l.contains("skip: cash reserve"))
+	ok(waits.size() <= 1, "logic log: a repeated skip is written once", "%d lines" % waits.size())
+	# Quiet (catch-up): each key writes QUIET_LINES lines, then only counts.
+	LogicLog.clear()
+	LogicLog.begin_quiet()
+	for i in 100:
+		LogicLog.i("test", "line %d" % i, "k")
+	ok(LogicLog.pending().size() == LogicLog.QUIET_LINES, "logic log: catch-up caps lines per key", str(LogicLog.pending().size()))
+	LogicLog.end_quiet("test")
+	ok(Array(LogicLog.pending()).any(func(l): return l.contains("80 more")), "logic log: catch-up summary counts the rest")
+	LogicLog.set_level_name("off")
+	LogicLog.clear()
+	LogicLog.i("test", "hidden")
+	ok(LogicLog.pending().is_empty(), "logic log: off writes nothing")
+	LogicLog.set_level_name("info")
+	LogicLog.clear()
+	# Rolls: logic.log -> .1 at start.
+	var path := "user://test_logic.log"
+	LogicLog.start(path)
+	LogicLog.i("test", "first")
+	LogicLog.stop()
+	LogicLog.start(path)
+	LogicLog.stop()
+	ok(FileAccess.file_exists(path + ".1") and FileAccess.get_file_as_string(path + ".1").contains("first"), "logic log: previous run kept as .1")
+	for k in ["", ".1", ".2", ".3"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + k))
+
+
 func _test_bulk_buy() -> void:
 	var data := GameData.load_collections()
 	var sets: Dictionary = data.sets
