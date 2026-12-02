@@ -79,21 +79,26 @@ static func scarcity_at(left: float, printed: float) -> float:
 	return JS.round(1.0 / maxf(MIN_LEFT_FRAC, left / printed) * 10000.0) / 10000.0
 
 
-## How many boosters in a row the distributor sells at one price, from `left`
-## down: the price only moves when the rounded scarcity does, so a bulk buy
-## walks price steps instead of single boosters. At least 1.
-static func price_run(left: float, printed: float) -> float:
-	if left / printed <= MIN_LEFT_FRAC:
-		return INF
-	var s := scarcity_at(left, printed)
-	# Same rounded value while left > 1e4 * printed / (r + 0.5).
-	var j := maxf(1.0, ceilf(left - 10000.0 * printed / (s * 10000.0 + 0.5)))
-	# Float edges: settle on the exact last j with the same scarcity.
-	while j > 1.0 and scarcity_at(left - (j - 1.0), printed) != s:
-		j -= 1.0
-	while left - j > 0.0 and scarcity_at(left - j, printed) == s:
-		j += 1.0
-	return j
+## Distributor cost of every booster from 0 up to `x` left, as one formula:
+## the integral of price_of over the supply (flat at the cap below
+## MIN_LEFT_FRAC). Booster k costs about cost_to(left + 0.5) - cost_to(left - 0.5).
+static func cost_to(x: float, printed: float, wholesale: float) -> float:
+	var c := MIN_LEFT_FRAC * printed
+	var top := wholesale * pow(1.0 / MIN_LEFT_FRAC, DISTRIBUTOR_EXPONENT)
+	if x <= c:
+		return top * maxf(0.0, x)
+	var e := 1.0 - DISTRIBUTOR_EXPONENT
+	return top * c + wholesale * pow(printed, DISTRIBUTOR_EXPONENT) / e * (pow(x, e) - pow(c, e))
+
+
+## Inverse of cost_to: the supply left at which the cost reaches `y`.
+static func left_at_cost(y: float, printed: float, wholesale: float) -> float:
+	var c := MIN_LEFT_FRAC * printed
+	var top := wholesale * pow(1.0 / MIN_LEFT_FRAC, DISTRIBUTOR_EXPONENT)
+	if y <= top * c:
+		return maxf(0.0, y / top)
+	var e := 1.0 - DISTRIBUTOR_EXPONENT
+	return pow((y - top * c) * e / (wholesale * pow(printed, DISTRIBUTOR_EXPONENT)) + pow(c, e), 1.0 / e)
 
 
 static func price_of(cset: Dictionary, m: Dictionary) -> float:

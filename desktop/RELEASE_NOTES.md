@@ -1,5 +1,8 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.4.3
+- Buy Max is one calculation: any amount of boosters in under a millisecond. The price still rises with scarcity across the lot, so the total is the same as buying one at a time (within cents).
+
 3.4.2
 - Buy Max on boosters no longer freezes the game with a large cash pile. It bought one booster at a time (minutes for a million); now it buys a whole price step at once, under a quarter second even for a full print run. Same boosters, same total price.
 

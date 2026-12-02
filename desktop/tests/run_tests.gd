@@ -988,13 +988,13 @@ func _bulk_buy_state(sets: Dictionary, order: Array, now: int, left_frac: float)
 	return s
 
 
-## Buy Max is the same as one booster at a time, without the loop (3.4.2).
+## Buy Max is one formula with about the same total as one at a time (3.4.3).
 func _test_bulk_buy() -> void:
 	var data := GameData.load_collections()
 	var sets: Dictionary = data.sets
 	var base: Dictionary = sets[data.order[0]]
 	var now := 1795800001000
-	for c in [[1.0, 3000.0, 1e9], [0.05, 500.0, 1e9], [0.3, 1e9, 30000.0], [0.021, 1e9, 1e9]]:
+	for c in [[1.0, 3000.0, 1e9], [0.05, 500.0, 1e9], [0.3, 1e9, 30000.0], [0.021, 1e9, 1e9], [1.0, 1e12, 1e9]]:
 		var a := _bulk_buy_state(sets, data.order, now, c[0])
 		var b := _bulk_buy_state(sets, data.order, now, c[0])
 		a.money = c[1]
@@ -1003,20 +1003,22 @@ func _test_bulk_buy() -> void:
 		while n < int(c[2]) and Game.buy_booster(a, base):
 			n += 1
 		var k := Game.buy_boosters(b, base, int(c[2]))
-		var ma := Game.supply(a, base)
-		var mb := Game.supply(b, base)
-		ok(k == n and ma.left == mb.left and _close(a.money, b.money) and a.stock.get(base.id) == b.stock.get(base.id)
-			and a.properties.goods.get("b:" + base.id) == b.properties.goods.get("b:" + base.id) and a.stats.boostersBought == b.stats.boostersBought,
-			"bulk buy matches one at a time (left %s, cash %s)" % [c[0], c[1]], "%d vs %d, $%.4f vs $%.4f" % [n, k, a.money, b.money])
-	# A huge cash pile: Max buys the whole supply at once, fast.
+		var pa: float = c[1] - a.money
+		var pb: float = c[1] - b.money
+		var near := absf(k - n) <= maxi(1, n / 100000) and absf(pa - pb) <= 1e-4 * pa + Game.booster_price(a, base)
+		var same_place: bool = JS.num(a.stock.get(base.id)) + JS.num(a.properties.goods.get("b:" + base.id)) == float(n) \
+			and JS.num(b.stock.get(base.id)) + JS.num(b.properties.goods.get("b:" + base.id)) == float(k) and b.money >= 0
+		ok(near and same_place and float(Game.supply(b, base).left) == float(Game.supply(a, base).left) + n - k,
+			"bulk buy close to one at a time (left %s, cash %s)" % [c[0], c[1]], "%d vs %d, paid $%.4f vs $%.4f" % [n, k, pa, pb])
+	# A huge cash pile: Max is one formula.
 	var h := _bulk_buy_state(sets, data.order, now, 1.0)
-	h.money = 1e18
-	var t0 := Time.get_ticks_msec()
+	h.money = 1e30
+	var t0 := Time.get_ticks_usec()
 	var got := Game.buy_boosters(h, base, 1_000_000_000)
-	var ms := Time.get_ticks_msec() - t0
+	var us := Time.get_ticks_usec() - t0
 	ok(got > 0 and Game.sold_out(h, base) and h.money > 0, "Max with a huge cash pile buys the whole supply", str(got))
-	ok(ms < 1500, "Max with a huge cash pile is quick", "%d ms" % ms)
-	print("bulk buy of %d boosters: %d ms" % [got, ms])
+	ok(us < 5000, "Max with a huge cash pile is instant", "%d us" % us)
+	print("bulk buy of %d boosters: %d us" % [got, us])
 
 
 func _test_collection_packs() -> void:
