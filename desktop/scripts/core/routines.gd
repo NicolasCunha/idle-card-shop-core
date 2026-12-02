@@ -296,7 +296,14 @@ static func run_step(state: Dictionary, sets: Dictionary, emp: Dictionary, st: D
 			# All (rep 0) fills storage, past the shop's stock target (3.2.5).
 			return Game._do_task(state, sets, emp, [st.do, sid], int(JS.num(st.get("rep", 1))) == 0)
 		"open":
-			return Game._do_task(state, sets, emp, [st.do, sid])
+			if Game._do_task(state, sets, emp, [st.do, sid]):
+				return true
+			# 3.5.1 (Nicolas, 2026-12-02): with a full shop, Buy sends packs to
+			# the warehouses; Open takes them from there when the shop has none.
+			if sid != null and sets.has(sid) and Game.take_from_warehouse(state, "b:" + sid, 1) == 1:
+				state.stock[sid] = JS.num(state.stock.get(sid)) + 1
+				return Game.open_booster(state, sets, sets[sid]) != null
+			return false
 		"price":
 			var r := Game._staff_price_one(state, sets, sid, _keep(state, st))
 			if r == "full":
@@ -544,7 +551,7 @@ static func context(state: Dictionary, sets: Dictionary, st: Dictionary, sid) ->
 			if cset == null:
 				return "no set picked, shop rule set %s stock %d" % [rules.openSet, int(JS.num(state.stock.get(rules.openSet)))]
 			var owned := owned_frac(state, cset)
-			return "%s stock %d, binder %d%%" % [cset.id, int(JS.num(state.stock.get(cset.id))), int(owned * 100.0)]
+			return "%s stock %d, warehouse %d, binder %d%%" % [cset.id, int(JS.num(state.stock.get(cset.id))), int(Game.warehouse_owned(state, "b:" + cset.id)), int(owned * 100.0)]
 		"price", "bulk":
 			return "showcase %d/%d | keep %s | bulk below %s | set %s" % [state.showcase.size(), Game.showcase_capacity(state),
 				int(_keep(state, st)), LogicLog.money(rules.bulkBelow if st.do == "price" or st.get("val") == null else st.val), sid if sid != null else "all"]
@@ -558,8 +565,10 @@ static func context(state: Dictionary, sets: Dictionary, st: Dictionary, sid) ->
 			var op := str(st.get("op", "any"))
 			var gv := JS.num(st.get("gv"))
 			var fits := worth.filter(func(x): return Grading.op_ok(op, Grading.reg_grade(state, x.set.id, x.card.id), gv))
-			return t + " | set %s: %d spares past keep %d, %d worth >= %s, %d with registry grade %s %d" % [sid if sid != null else "all",
-				sp.size(), int(_keep(state, st)), worth.size(), LogicLog.money(st.get("val")), fits.size(), op, int(gv)]
+			var out := Grading.out_cards(state)
+			var away := fits.filter(func(x): return out.has("%s:%s" % [x.set.id, x.card.id])).size()
+			return t + " | set %s: %d spares past keep %d, %d worth >= %s, %d with registry grade %s %d, %d of them already out for grading" % [sid if sid != null else "all",
+				sp.size(), int(_keep(state, st)), worth.size(), LogicLog.money(st.get("val")), fits.size(), op, int(gv), away]
 		"slabreg", "slabsell":
 			return "slabs %d | case %d free" % [Grading.total_slabs(state), Grading.case_free(state)]
 	return ""

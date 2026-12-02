@@ -180,7 +180,7 @@ static func _grade_fields(st: Dictionary, set_f: Callable) -> HBoxContainer:
 		"grade":
 			var svcs: Array = Grading.SERVICE_KEYS.map(func(k): return [k, "%s %s" % [Strings.SERVICE_NAMES[k], Fmt.money(Grading.fee(k))]])
 			h.add_child(U.option(svcs, st.get("svc", "economy"), func(v): set_f.call("svc", v), Strings.TIPS.stepSvc))
-			h.add_child(U.label("Registry", "Muted", Strings.TIPS.stepReg))
+			h.add_child(U.label("In registry", "Muted", Strings.TIPS.stepReg))
 			h.add_child(_ops_menu(st, set_f, Strings.TIPS.stepReg, true))
 			h.add_child(U.label("Min $", "Muted", Strings.TIPS.stepMin))
 			h.add_child(_num_edit(st.get("val"), func(v):

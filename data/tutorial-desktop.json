@@ -1,5 +1,5 @@
 {
- "revision": 28,
+ "revision": 29,
  "steps": [
   {
    "id": "shop-tab",
@@ -497,13 +497,13 @@
   {
    "id": "properties-warehouses",
    "title": "Properties",
-   "text": "Out of space? Warehouses hold far more stock and keep the shop restocked. When the shop is full, new purchases go there. You can upgrade your warehouse to hold more stock. However, each level has a daily fee; if it's unpaid, shipments wait.",
+   "text": "Out of space? Warehouses hold far more stock and keep the shop restocked. When the shop is full, new purchases go there, and staff on a routine open packs straight from there. You can upgrade your warehouse to hold more stock. However, each level has a daily fee; if it's unpaid, shipments wait.",
    "tour": "properties",
    "target": "warehouses",
    "tab": "properties",
    "when": "visited:properties",
    "next": true,
-   "rev": 20
+   "rev": 29
   },
   {
    "id": "properties-ships",

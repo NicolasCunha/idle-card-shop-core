@@ -30,6 +30,8 @@ In game: **Routines** (tab name, button `New routine`). Short, plain English, fi
 - A step that can't run is skipped; a full pass with no action makes the employee wait, showing the first reason, and try again next tick.
 - UI: Staff tab gets a Routines box (shows with 2+ staff) with `New routine` and one button per routine; each employee gets a `Work` picker (Jobs or a routine), and its job rows hide while on a routine. `RoutineEditor` (`desktop/scripts/ui/routine_editor.gd`) is the modal: name, staff on it, Delete, one row per step indented by depth, per row `+` (insert below), up, down, remove.
 - New routine template: Buy Least complete x1, Open Same set x1, Price Same set All Keep 1.
+- Open from the warehouses (3.5.1, Nicolas 2026-12-02): when the shop holds no packs of the step's collection, a routine Open takes one straight from the warehouses. A full shop sends Buy to the warehouses, and Open never found those packs, so a Buy / Open / Grade line bought forever and graded nothing. Jobs still open shop stock only. Tutorial rev 28 -> 29 (properties-warehouses).
+- Grade step's registry test (3.5.1): labelled `In registry`; `none` shows as `not in`. It tests the grade of the card's slab already in the registry (0 when none), not the grade the card will get.
 - Tutorial rev 12 → 13: `routine` (New routine, when 2 staff) and `routine-staff` (Work picker).
 
 ## Original draft
