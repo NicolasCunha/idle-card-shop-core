@@ -462,7 +462,7 @@ func _test_26() -> void:
 		have[secret[0].id] = 0
 		ok(BT.star_text(BT.stars(s, tr)) == "☆", "selling a secret takes the filled star away")
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
-	ok(int(Tutorial.data.revision) == 27, "tutorial rev 27")
+	ok(int(Tutorial.data.revision) == 28, "tutorial rev 28")
 	ok(Fmt.money(1.5e12) == "$1.50T" and Fmt.money(1e15) == "$1.00Qa" and Fmt.money(2e40).contains("e40"), "big money uses T, Qa and e", Fmt.money(1e15) + " " + Fmt.money(2e40))
 	# 2.8.0: bulk one card, ownership version, tutorial bonus once, warehouse upgrades.
 	var bk := Game.new_state(sets, data.order, 1795800001000)
@@ -794,6 +794,23 @@ func _test_grading() -> void:
 	for it in box.items:
 		same = same and Grading.slab_count(s, it[0], it[1], int(it[2])) >= 1
 	ok(same, "grading: slabs carry the box's grades")
+	# 3.4.1: opening a box puts its slabs in the slab case, best first.
+	var op := _grading_shop(sets, data.order, now)
+	Grading.send(op, holos.slice(0, 8).map(func(c): return [base, c]), "express")
+	_run(op, sets, int(Game.DAY_SECONDS) * 2)
+	var ob: Dictionary = op.grading.boxes[0]
+	var cap := Grading.case_capacity(op)
+	var went := Grading.open_box(op, sets, ob)
+	var low_in := 10
+	for it in op.slabCase:
+		low_in = mini(low_in, int(it.g))
+	var high_kept := 0
+	for r in Grading.slab_rows(op, sets):
+		high_kept = maxi(high_kept, r.g)
+	ok(ob.seen and went == mini(8, cap) and op.slabCase.size() == went and Grading.total_slabs(op) == 8 - went,
+		"grading: opening a box fills the slab case", "%d of 8, case %d" % [went, cap])
+	ok(low_in >= high_kept, "grading: the best slabs go to the case first", "%d >= %d" % [low_in, high_kept])
+	ok(Grading.open_box(op, sets, ob) == 0, "grading: a box fills the case only once")
 	# Registry: a better slab swaps the old one back.
 	var c0: Dictionary = holos[0]
 	Grading.add_slab(s, base.id, c0.id, 7, 1)

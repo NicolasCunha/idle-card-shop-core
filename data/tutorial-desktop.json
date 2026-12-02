@@ -1,5 +1,5 @@
 {
- "revision": 27,
+ "revision": 28,
  "steps": [
   {
    "id": "shop-tab",
@@ -560,13 +560,13 @@
   {
    "id": "slab-case",
    "title": "Slab case",
-   "text": "Collectors buy slabs from this case, not from the showcase. It has its own upgrades below.",
+   "text": "Collectors buy slabs from this case, not from the showcase. Opening a box that is back puts its slabs here, best first, while there is room. The case has its own upgrades below.",
    "tour": "grading",
    "target": "slab-case",
    "tab": "slabs",
    "when": "visited:slabs",
    "next": true,
-   "rev": 26
+   "rev": 28
   },
   {
    "id": "registry",
