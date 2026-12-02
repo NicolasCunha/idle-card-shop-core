@@ -257,6 +257,31 @@ static func mark_seen(state: Dictionary, box: Dictionary) -> void:
 	_trim_back(state)
 
 
+## Opening a box that is back (3.4.1, Nicolas): its slabs go straight to the
+## slab case at today's tag price, best first, while the case has room; the
+## rest stay with your slabs. Only the first time. Returns how many went.
+static func open_box(state: Dictionary, sets: Dictionary, box: Dictionary) -> int:
+	if not box.back or box.seen:
+		return 0
+	mark_seen(state, box)
+	var items: Array = box.items.duplicate()
+	items.sort_custom(func(a, b): return a[2] > b[2])
+	var level := JS.num(state.rules.get("priceLevel"))
+	var k := 0
+	for it in items:
+		if case_free(state) <= 0:
+			break
+		if not sets.has(it[0]) or not sets[it[0]].by_id.has(it[1]):
+			continue
+		var cset: Dictionary = sets[it[0]]
+		var g := int(it[2])
+		var price := Game.tag_price(slab_value(state, cset, cset.by_id[it[1]], g), level)
+		k += list_slab(state, sets, it[0], it[1], g, 1, price)
+	if k:
+		_bump(state, "_slabVer")
+	return k
+
+
 # ---------- Slabs ----------
 
 static func slab_count(state: Dictionary, sid: String, cid: String, g: int) -> int:

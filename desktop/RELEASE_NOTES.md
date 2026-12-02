@@ -1,5 +1,8 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.4.1
+- Opening a box that is back puts its slabs in the slab case, best first, while the case has room. The rest wait in Slab case > Slabs. The box shows how many went.
+
 3.4.0
 - Grading > Boxes: every box you sent, where it is (to grader, grading, on the way back, back), a progress bar and the time left. Open boxes that are back from here.
 - Send box names the box it sent.
