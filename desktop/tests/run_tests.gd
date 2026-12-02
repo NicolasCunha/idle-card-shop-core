@@ -464,7 +464,7 @@ func _test_26() -> void:
 		have[secret[0].id] = 0
 		ok(BT.star_text(BT.stars(s, tr)) == "☆", "selling a secret takes the filled star away")
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
-	ok(int(Tutorial.data.revision) == 28, "tutorial rev 28")
+	ok(int(Tutorial.data.revision) == 29, "tutorial rev 29")
 	ok(Fmt.money(1.5e12) == "$1.50T" and Fmt.money(1e15) == "$1.00Qa" and Fmt.money(2e40).contains("e40"), "big money uses T, Qa and e", Fmt.money(1e15) + " " + Fmt.money(2e40))
 	# 2.8.0: bulk one card, ownership version, tutorial bonus once, warehouse upgrades.
 	var bk := Game.new_state(sets, data.order, 1795800001000)
@@ -1024,6 +1024,17 @@ func _test_logic_log() -> void:
 	lines = LogicLog.pending()
 	var waits := Array(lines).filter(func(l): return l.contains("skip: cash reserve"))
 	ok(waits.size() <= 1, "logic log: a repeated skip is written once", "%d lines" % waits.size())
+	# 3.5.1: a routine Open takes packs from the warehouses when the shop has none.
+	s.money = 100000.0
+	s.properties.warehouses.append({"id": 999, "level": 1})
+	var bid: String = data.order[0]
+	s.stock[bid] = 0
+	s.properties.goods["b:" + bid] = 3.0
+	var e2 := {"_cur": bid}
+	ok(Routines.run_step(s, sets, e2, {"do": "open", "set": "@same", "rep": 1}) and Game.warehouse_owned(s, "b:" + bid) == 2.0,
+		"routine Open takes a pack from the warehouse", str(Game.warehouse_owned(s, "b:" + bid)))
+	s.properties.goods.erase("b:" + bid)
+	ok(not Routines.run_step(s, sets, e2, {"do": "open", "set": "@same", "rep": 1}) and e2.status == "no packs", "routine Open: no packs anywhere")
 	# Quiet (catch-up): each key writes QUIET_LINES lines, then only counts.
 	LogicLog.clear()
 	LogicLog.begin_quiet()

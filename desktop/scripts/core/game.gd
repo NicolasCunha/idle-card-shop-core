@@ -1722,6 +1722,18 @@ static func store_in_warehouse(state: Dictionary, g: String, n: float) -> int:
 	return k
 
 
+## Takes up to n of a good out of the warehouses (routine Open, 3.5.1).
+static func take_from_warehouse(state: Dictionary, g: String, n: float) -> int:
+	var p: Dictionary = state.properties
+	var k := int(minf(floorf(n), warehouse_owned(state, g)))
+	if k <= 0:
+		return 0
+	p.goods[g] -= k
+	if not p.goods[g]:
+		p.goods.erase(g)
+	return k
+
+
 static func ship_to_shop(state: Dictionary, g: String, n: float) -> int:
 	var free := floorf(maxf(0.0, storage_free(state) - _transit_space(state)) / good_space(g))
 	var k := int(minf(minf(n, warehouse_owned(state, g)), free))

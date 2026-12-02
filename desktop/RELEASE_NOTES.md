@@ -1,5 +1,10 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.5.1
+- Routine Open takes packs from the warehouses when the shop has none. With a full shop, Buy sends packs there, and until now Open never found them, so Grade and Price had nothing to work with.
+- Grade step: "Registry" is now "In registry" and "none" is "not in". The test is on the grade of the card's slab already in the registry; a card with no slab counts as 0, so "< 10" includes it. Tooltips for In registry, Min $ and Keep say so.
+- Logic log: a Grade skip counts the cards already out for grading.
+
 3.5.0
 - Logic log: the game writes why things happen to logic.log (in the folder Settings > Debug > Open logs opens). Every routine step says what it did or why it skipped, with the numbers behind it (cash, reserve, stock, storage, distributor, picked collection); waiting staff, unpaid salaries, daily money in and out, releases, grading boxes, saves and offline catch-up are there too.
 - Settings > Debug: Log level (Debug, Info, Warn, Off) and Open logs. Debug adds every If, each customer visit and the daily supply of each collection.

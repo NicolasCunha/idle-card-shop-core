@@ -138,7 +138,7 @@ const UPGRADE_TEXT := {
 ## Grading (3.3.0, docs/sdd/grading.md).
 const GRADE_WORDS := {10: "Gem mint", 9: "Mint", 8: "Near mint", 7: "Excellent", 6: "Very good", 5: "Good"}
 const SERVICE_NAMES := {"economy": "Economy", "standard": "Standard", "express": "Express"}
-const OP_NAMES := {"any": "any", "none": "none", "lt": "<", "le": "<=", "eq": "=", "ge": ">=", "gt": ">"}
+const OP_NAMES := {"any": "any", "none": "not in", "lt": "<", "le": "<=", "eq": "=", "ge": ">=", "gt": ">"}
 
 ## Staff routines (Routines, docs/sdd/staff-routines.md).
 ## Collection "game" ids (3.1.0, set picker). Unknown ids show capitalised.
@@ -214,13 +214,13 @@ const TIPS := {
 	"hire": "Hiring fee now, then a salary every market day.",
 	"train": "Raise this skill one level. Costs money and takes a while.",
 	"stepRep": "All: repeat while it works, then go on. Buy All fills storage past the stock target.",
-	"stepKeep": "Copies of each card kept in the binder. Empty: shop rule.",
+	"stepKeep": "Copies of each card kept in the binder; only extra copies are used. Empty: shop rule.",
 	"stepBelow": "Sells only cards worth less. Empty: shop rule. 0: any card.",
 	"stepAdd": "Add a step below.",
 	"stepSvc": "Grading service: slower is cheaper.",
-	"stepReg": "Only cards whose registry grade passes this test. none: not in the registry yet.",
+	"stepReg": "Tests the grade of this card's slab in the registry, not the grade it will get. No slab there counts as 0, so < 10 takes those too. not in: only cards with no slab there.",
 	"stepGrade": "Only slabs whose grade passes this test.",
-	"stepMin": "Only cards worth at least this much raw.",
+	"stepMin": "Only cards worth at least this much ungraded.",
 	"service": "Fee per card and market days until the box is back.",
 	"sendBox": "Cards leave the binder now and come back as slabs.",
 	"gradeOut": "Cards out for grading, out of your grading account.",
