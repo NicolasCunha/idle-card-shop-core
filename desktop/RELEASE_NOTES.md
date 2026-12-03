@@ -1,5 +1,8 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.7.1
+- Routine Grade sends several copies of the same card at once, as long as the binder keeps the step's Keep. Before, a card already out for grading was skipped, so a routine on one collection sent at most one copy of each card per trip.
+
 3.7.0
 - The game remembers a maximised window. Maximise it with the title bar or Win+Up and it opens maximised next time; Fullscreen, Borderless and the window size were already remembered.
 - Staff room: a Now column shows what each employee is doing (Opening Jungle, Grading, Pricing Fossil) or why they wait (no packs, grading full, cash reserve). The detail panel shows the same.
