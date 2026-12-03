@@ -1,5 +1,9 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.6.0
+- Faster offline catch-up. Past 30 minutes away, the game simulates 15 minutes in full, measures what the shop did per second (cash, sales, stock, cards, slabs, distributor supply, staff XP) and applies it to the time that follows, then simulates the next 15 minutes and measures again. A jump stops before cash, stock, cards or supply would run out, before storage fills, and at a level-up, a campaign's end or a training's end, so nothing goes negative. A 10-hour absence on a 30-staff shop: about 10 minutes before, under 10 seconds now. Results are close to the full simulation, not identical.
+- Routine Grade steps that find nothing to grade no longer slow the game: after an Open, only the new cards are checked instead of the whole binder (same picks).
+
 3.5.1
 - Routine Open takes packs from the warehouses when the shop has none. With a full shop, Buy sends packs there, and until now Open never found them, so Grade and Price had nothing to work with.
 - Grade step: "Registry" is now "In registry" and "none" is "not in". The test is on the grade of the card's slab already in the registry; a card with no slab counts as 0, so "< 10" includes it. Tooltips for In registry, Min $ and Keep say so.

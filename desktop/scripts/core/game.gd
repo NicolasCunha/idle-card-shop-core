@@ -99,6 +99,9 @@ static var customer_listener: Callable = Callable()
 static var achievement_listener: Callable = Callable()
 static var achievement_check: Callable = Callable()
 static var quiet := false # true during offline catch-up: no sounds or floating text
+## Estimated catch-up sample (CatchUp, 3.6.0): money booked by category and
+## distributor supply moved by world events, or null when not sampling.
+static var probe = null
 static var pause_releases := false # true while catching up time the game was closed: releases wait
 static var _accessories := {}
 
@@ -456,6 +459,8 @@ static func _spend(state: Dictionary, v: float, cat: String) -> void:
 static func _book(state: Dictionary, side: String, cat: String, v: float) -> void:
 	if not v:
 		return
+	if probe != null:
+		probe[side][cat] = JS.num(probe[side].get(cat)) + v
 	var L: Array = state.ledger
 	var e = L.back() if L.size() > 0 else null
 	if e == null or e.day != state.day:
@@ -692,6 +697,7 @@ static func open_booster(state: Dictionary, sets: Dictionary, cset: Dictionary):
 	var binder: Dictionary = state.binder[cset.id]
 	var result := []
 	var discovered := false
+	var ids := []
 	for card in roll_booster(cset):
 		var is_new := not JS.truthy(seen.get(card.id))
 		if is_new:
@@ -699,7 +705,8 @@ static func open_booster(state: Dictionary, sets: Dictionary, cset: Dictionary):
 			discovered = true
 		binder[card.id] = JS.num(binder.get(card.id)) + 1
 		result.append({"card": card, "isNew": is_new})
-	state["_binderVer"] = int(state.get("_binderVer", 0)) + 1
+		ids.append(card.id)
+	_journal_adds(state, cset.id, ids)
 	if discovered:
 		var before := JS.num(state.get("_bonus", {}).get(cset.id))
 		_refresh_bonus(state, sets, cset.id)
@@ -707,6 +714,41 @@ static func open_booster(state: Dictionary, sets: Dictionary, cset: Dictionary):
 		if after > before:
 			_log(state, "milestone", "%s: %d%% discovered" % [cset.name, int(JS.round(collection_progress(state, cset).frac * 100.0))])
 	return result
+
+
+## Bumps _binderVer for cards added to the binder and keeps a short journal
+## of them (runtime `_bj`: {from, to, adds: [[sid, [cid...]], ...]}, one entry
+## per version from `from`+1 to `to`). A queue built at version v can then look
+## only at the cards added since instead of the whole binder (Grading.pick_card,
+## 3.5.2). Any other _binderVer bump breaks the chain, so readers rebuild.
+const BINDER_JOURNAL := 512
+
+
+static func _journal_adds(state: Dictionary, sid: String, ids: Array) -> void:
+	var v0 := int(state.get("_binderVer", 0))
+	state["_binderVer"] = v0 + 1
+	var j = state.get("_bj")
+	if j == null or int(j.to) != v0 or j.adds.size() >= BINDER_JOURNAL:
+		j = {"from": v0, "to": v0, "adds": []}
+		state["_bj"] = j
+	j.adds.append([sid, ids])
+	j.to = v0 + 1
+
+
+## Cards added to the binder since version `since`, as {sid: {cid: true}}, or
+## null when the journal does not reach back that far.
+static func binder_adds_since(state: Dictionary, since: int):
+	var j = state.get("_bj")
+	if j == null or int(j.to) != int(state.get("_binderVer", 0)) or since < int(j.from) or since > int(j.to):
+		return null
+	var out := {}
+	for i in range(since - int(j.from), j.adds.size()):
+		var e: Array = j.adds[i]
+		if not out.has(e[0]):
+			out[e[0]] = {}
+		for cid in e[1]:
+			out[e[0]][cid] = true
+	return out
 
 
 static func open_boosters(state: Dictionary, sets: Dictionary, cset: Dictionary, n: int) -> Array:
@@ -789,20 +831,22 @@ static func list_card(state: Dictionary, cset: Dictionary, card: Dictionary, n: 
 
 
 ## Spare copies after keeping `keep` of each card, priciest first.
-static func spares(state: Dictionary, sets: Dictionary, keep: float, only_set = null) -> Array:
+## `only` ({sid: {cid: true}}, optional) limits the list to those cards; the
+## order among them is the same as in the full list.
+static func spares(state: Dictionary, sets: Dictionary, keep: float, only_set = null, only = null) -> Array:
 	# Hot during catch-up (staff pricing): filter first, then put only the
 	# spares in JS key order, and sort with the native sort on [-mv, i]
 	# (priciest first, then that order), the same order as before.
 	var out := []
 	for sid in JS.keys(state.binder):
 		var cset = sets.get(sid)
-		if cset == null or (only_set != null and sid != only_set):
+		if cset == null or (only_set != null and sid != only_set) or (only != null and not only.has(sid)):
 			continue
 		var cards: Dictionary = state.binder[sid]
 		var by_id: Dictionary = cset.by_id
 		var ids := []
-		for cid in cards:
-			if cards[cid] > keep and by_id.has(cid):
+		for cid in (only[sid] if only != null else cards):
+			if cards.get(cid, 0) > keep and by_id.has(cid):
 				ids.append(cid)
 		for cid in JS.order(ids):
 			var card: Dictionary = by_id[cid]
@@ -1869,7 +1913,10 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 			state.firstDay = day
 		if not first:
 			_log(state, "day", "New market day: %s" % Market.day_label(day, int(state.firstDay)))
-		advance_supply(state, sets)
+		if probe != null:
+			_probe_world(state, sets)
+		else:
+			advance_supply(state, sets)
 	if closed:
 		# Closed: the market clock stands still (the day only changes on the
 		# first tick), no customers, campaigns or shipments. Staff keep working
@@ -1983,6 +2030,23 @@ static func tutorial_bonus(state: Dictionary) -> bool:
 	return true
 
 
+## advance_supply, noting how far world events moved each distributor
+## (left, held) so the catch-up estimate leaves them out of the player's rate.
+static func _probe_world(state: Dictionary, sets: Dictionary) -> void:
+	var before := {}
+	for sid in state.market:
+		before[sid] = [float(state.market[sid].left), float(state.market[sid].held)]
+	advance_supply(state, sets)
+	var w: Dictionary = probe.world
+	for sid in state.market:
+		var m: Dictionary = state.market[sid]
+		var b: Array = before.get(sid, [float(m.left), float(m.held)])
+		var acc: Array = w.get(sid, [0.0, 0.0])
+		acc[0] += float(m.left) - b[0]
+		acc[1] += float(m.held) - b[1]
+		w[sid] = acc
+
+
 static func advance_supply(state: Dictionary, sets: Dictionary) -> void:
 	for cset in sets.values():
 		if not set_unlocked(state, cset):
@@ -2083,9 +2147,16 @@ static func catch_up_slice(state: Dictionary, sets: Dictionary, from_ms: int, to
 	quiet = true
 	pause_releases = offline
 	while done < total and Time.get_ticks_usec() < until_usec:
+		if step == CATCH_UP_STEP:
+			# 3.6.0: long absences are estimated after each simulated hour.
+			done = CatchUp.before_tick(state, sets, from_ms, total, done)
+			if done >= total:
+				break
 		var dt := mini(step, total - done)
 		done += dt
 		tick(state, sets, dt, from_ms + done * 1000)
+	if done >= total:
+		CatchUp.finish(state)
 	quiet = false
 	pause_releases = false
 	return done

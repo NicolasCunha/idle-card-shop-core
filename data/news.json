@@ -1,6 +1,13 @@
 {
  "items": [
   {
+   "id": "2026-12-03-fast-catch-up",
+   "date": "2026-12-03",
+   "version": "3.6.0",
+   "title": "Faster catch-up",
+   "text": "Long absences now catch up in seconds: the game simulates 15 minutes at a time and estimates the stretches between them."
+  },
+  {
    "id": "2026-12-02-logic-log",
    "date": "2026-12-02",
    "version": "3.5.0",
