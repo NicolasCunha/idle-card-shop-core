@@ -46,10 +46,13 @@ New actions (Price skill time and XP), shown once grading is unlocked; their set
 | Step | Settings | Does |
 | --- | --- | --- |
 | Grade | collection (Any allowed), repeat, service, Registry test, Min $ (raw), Keep | Sends the priciest binder card that passes: copies above Keep, value at least Min, registry grade passes the test. With a test other than any, a card already out is skipped (one copy at a time). Waits on `grading full`, `cash reserve`, `nothing to grade`. |
-| Registry | collection, repeat, Grade test | Puts the best owned slab that passes and beats the registry in. |
+| Open box (3.7.0) | repeat | Opens the oldest box that is back and not opened (Open skill time and XP), like the Boxes tab's Open: its slabs go to the slab case, best first, while there is room. Waits on `no boxes`, `case full`. |
+| Upgrade registry | collection, repeat, Grade test | Puts the best slab that passes and beats the registry in; the lower one comes back to your slabs. Since 3.7.0 it also looks at slabs listed in the slab case and takes the winner off the case, so Open box → Upgrade registry works. Named "Registry" before 3.7.0 (id `slabreg` unchanged). |
 | Sell slab | collection, repeat, Grade test | Lists the best owned slab that passes in the slab case at today's slab value and the shop price level. Waits on `case full`, `no slabs`. |
 
 Tests: any, none (not in the registry), <, <=, =, >=, > against 1-10 (registry grade 0 when missing). New If conditions: Has slabs, Grading room, Slab case room.
+
+Boxes tab: **Open all N** (3.7.0) opens every box that is back, oldest first, same as Open on each.
 
 Example from Nicolas: "grade a card when its registry grade is under 10, Economy" = Grade · Any · Registry < 10; then a second routine: Registry · Grade >= 9, Sell slab · Grade any.
 

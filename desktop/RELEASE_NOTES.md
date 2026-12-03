@@ -1,5 +1,12 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.7.0
+- The game remembers a maximised window. Maximise it with the title bar or Win+Up and it opens maximised next time; Fullscreen, Borderless and the window size were already remembered.
+- Staff room: a Now column shows what each employee is doing (Opening Jungle, Grading, Pricing Fossil) or why they wait (no packs, grading full, cash reserve). The detail panel shows the same.
+- Routines: new Open box step. It opens one box that is back and sends its slabs to the slab case, like Open in the Boxes tab.
+- Routines: the Registry step is now Upgrade registry, with a tooltip. It also takes better slabs from the slab case, so Open box then Upgrade registry works.
+- Grading > Boxes: Open all opens every box that is back.
+
 3.6.0
 - Faster offline catch-up. Past 30 minutes away, the game simulates 15 minutes in full, measures what the shop did per second (cash, sales, stock, cards, slabs, distributor supply, staff XP) and applies it to the time that follows, then simulates the next 15 minutes and measures again. A jump stops before cash, stock, cards or supply would run out, before storage fills, and at a level-up, a campaign's end or a training's end, so nothing goes negative. A 10-hour absence on a 30-staff shop: about 10 minutes before, under 10 seconds now. Results are close to the full simulation, not identical.
 - Routine Grade steps that find nothing to grade no longer slow the game: after an Open, only the new cards are checked instead of the whole binder (same picks).

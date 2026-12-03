@@ -6,7 +6,7 @@ class_name SaveData
 
 const GAME_ID := "idlecardshop"
 const SAVE_VERSION := 11
-const GAME_VERSION := "3.6.0"
+const GAME_VERSION := "3.7.0"
 ## Before 3.2.0 the one save lived here; it moves into SAVES_DIR on first start.
 const LEGACY_PATH := "user://save.json"
 ## 3.2.0: several saves, each its own shop (docs/sdd/start-menu.md). Each save
@@ -604,6 +604,7 @@ const DEFAULT_PREFS := {
 	"resolution": "1280x720",
 	"folds": {}, # folded list boxes, by key (U.fold)
 	"windowMode": "", # windowed, borderless or fullscreen; "" = from the old fullscreen pref
+	"maximized": false, # 3.7.0: the window was maximised (title bar or Win+Up) when last seen
 	"lastSlot": "", # 3.2.0: the save played last
 	"resumeSlot": "", # 3.2.0: save to reopen after a restart (collections changed)
 }

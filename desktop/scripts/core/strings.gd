@@ -143,8 +143,16 @@ const OP_NAMES := {"any": "any", "none": "not in", "lt": "<", "le": "<=", "eq": 
 ## Staff routines (Routines, docs/sdd/staff-routines.md).
 ## Collection "game" ids (3.1.0, set picker). Unknown ids show capitalised.
 const GAME_NAMES := {"pokemon": "Pokémon", "magic": "Magic"}
-const STEP_NAMES := {"buy": "Buy", "open": "Open", "price": "Price", "bulk": "Bulk", "grade": "Grade", "slabreg": "Registry", "slabsell": "Sell slab",
+const STEP_NAMES := {"buy": "Buy", "open": "Open", "price": "Price", "bulk": "Bulk", "grade": "Grade", "slabopen": "Open box", "slabreg": "Upgrade registry", "slabsell": "Sell slab",
 	"if": "If", "else": "Else", "end": "End"}
+## What an employee is doing now (Staff > Now, 3.7.0).
+const DOING_NAMES := {"buy": "Buying", "open": "Opening", "price": "Pricing", "bulk": "Bulk selling", "grade": "Grading",
+	"slabopen": "Opening boxes", "slabreg": "Upgrade registry", "slabsell": "Listing slabs"}
+## Tooltips on a routine step's action (3.7.0).
+const STEP_TIPS := {
+	"slabopen": "Opens one box that is back. Its slabs go to the slab case while it has room.",
+	"slabreg": "Puts a slab in the registry when its grade beats the one there. The lower slab comes back to you. Looks in your slabs and the slab case.",
+}
 const PICKER_NAMES := {"@same": "Same set", "@least": "Least complete", "@next": "Next incomplete", "@newest": "Newest", "@any": "Any"}
 const PICKER_TIPS := {
 	"@same": "The collection the step above used.",
@@ -225,6 +233,7 @@ const TIPS := {
 	"sendBox": "Cards leave the binder now and come back as slabs.",
 	"gradeOut": "Cards out for grading, out of your grading account.",
 	"openBack": "See the grades. The first time, the slabs go to the slab case while it has room.",
+	"openAll": "Open every box that is back. Their slabs go to the slab case while it has room.",
 	"toCase": "Put this box's slabs you still have in the slab case, best first, while it has room.",
 	"openToCase": "Slabs put in the slab case for collectors, best first. The rest wait in Slab case > Slabs.",
 	"boxStage": "To the grader, grading, then on the way back.",

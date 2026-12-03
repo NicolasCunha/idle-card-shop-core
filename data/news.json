@@ -1,6 +1,13 @@
 {
  "items": [
   {
+   "id": "2026-12-03-staff-now",
+   "date": "2026-12-03",
+   "version": "3.7.0",
+   "title": "What your staff are doing",
+   "text": "The Staff room shows what each employee is doing right now. Routines get an Open box step, Registry is now Upgrade registry, and Boxes has Open all. A maximised window stays maximised."
+  },
+  {
    "id": "2026-12-03-fast-catch-up",
    "date": "2026-12-03",
    "version": "3.6.0",

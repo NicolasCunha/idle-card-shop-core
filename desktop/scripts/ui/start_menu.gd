@@ -355,6 +355,7 @@ func _size_option() -> OptionButton:
 	var sizes: Array = SaveData.RESOLUTIONS.map(func(r): return [r, r.replace("x", "×")])
 	var o := U.option(sizes, App.prefs.resolution, func(v):
 		App.prefs.resolution = v
+		App.prefs.maximized = false
 		App.main.prefs_changed()
 		App.main.apply_window())
 	o.disabled = App.prefs.windowMode != "windowed"

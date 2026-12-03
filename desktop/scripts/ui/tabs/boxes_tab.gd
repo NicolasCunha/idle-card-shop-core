@@ -61,6 +61,15 @@ func build() -> void:
 			out += 1
 	var head := U.hbox([U.label("Boxes", "Head"), U.label("%d out" % out, "Muted"), U.grow(),
 		live_text(U.label("", "Muted", Strings.TIPS.gradeOut), func(): return "%d / %d cards" % [Grading.out_count(App.state), Grading.slots(App.state)])], 4)
+	var unopened := Grading.unseen(App.state).size()
+	if unopened:
+		var all := U.small("Open all %d" % unopened, func():
+			var r := Grading.open_all(App.state, App.sets)
+			if r[0]:
+				App.main.sfx("coin" if r[1] else "click")
+				App.main.toast("%d boxes, %d slabs to case" % r)
+			App.main.redraw(true), Strings.TIPS.openAll)
+		head.add_child(U.tag(all, "boxes-open-all"))
 	var bx := U.box([head])
 	add_child(U.tag(bx, "grade-boxes"))
 	var v := U.inner(bx)

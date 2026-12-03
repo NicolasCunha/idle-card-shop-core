@@ -1,5 +1,5 @@
 {
- "revision": 29,
+ "revision": 30,
  "steps": [
   {
    "id": "shop-tab",
@@ -337,13 +337,13 @@
   {
    "id": "staff-team",
    "title": "Staff room",
-   "text": "Tick staff, or the top box for everyone shown, to give them work or training together. Click a row to learn more about someone.",
+   "text": "Tick staff, or the top box for everyone shown, to give them work or training together. Now shows what each one is doing, or why they wait. Click a row to learn more about someone.",
    "tour": "staff",
    "target": "staff-all",
    "when": "twoStaff",
    "tab": "staff",
    "next": true,
-   "rev": 17
+   "rev": 30
   },
   {
    "id": "task",
@@ -550,12 +550,12 @@
   {
    "id": "grading-boxes",
    "title": "Boxes",
-   "text": "Boxes you send are here: where each one is, the time left, and Open when one is back.",
+   "text": "Boxes you send are here: where each one is, the time left, and Open when one is back. Open all opens every box that is back.",
    "target": "tab:boxes",
    "when": "visited:grading",
    "done": "visited:boxes",
    "tour": "grading",
-   "rev": 27
+   "rev": 30
   },
   {
    "id": "slab-case",
@@ -582,12 +582,12 @@
   {
    "id": "grading-routines",
    "title": "Routines",
-   "text": "Your staff can grade too. Routines have Grade, Registry and Sell slab steps, each with a test on the grade.",
+   "text": "Your staff can grade too. Routines have Grade, Open box, Upgrade registry and Sell slab steps. Upgrade registry swaps in a better slab, from your slabs or the slab case, and gives you back the lower one.",
    "tour": "grading",
    "target": "tab:staff",
    "when": "visited:registry",
    "next": true,
-   "rev": 26
+   "rev": 30
   },
   {
    "id": "news",

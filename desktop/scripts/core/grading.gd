@@ -559,15 +559,60 @@ static func pick_card(state: Dictionary, sets: Dictionary, only_set, keep: float
 	return null
 
 
-## An owned slab [cset, card, g] that passes op/gv on its grade, best value
-## first; with `for_registry` only slabs that beat the registry.
+## An owned slab [cset, card, g, in_case] that passes op/gv on its grade, best
+## value first; with `for_registry` only slabs that beat the registry, and
+## slabs listed in the slab case count too (3.7.0, so a routine can open boxes
+## to the case and then pick for the registry).
 static func pick_slab(state: Dictionary, sets: Dictionary, only_set, op: String, gv: float, for_registry: bool):
+	var best = null
 	for row in slab_rows(state, sets, only_set):
 		if not op_ok(op, row.g, gv):
 			continue
 		if for_registry and row.g <= reg_grade(state, row.set.id, row.card.id):
 			continue
-		return [row.set, row.card, row.g]
+		best = [row.set, row.card, row.g, false, row.mv]
+		break
+	if for_registry:
+		for it in state.slabCase:
+			var cset = sets.get(it.s)
+			if cset == null or (only_set != null and it.s != only_set) or not cset.by_id.has(it.c):
+				continue
+			var g := int(it.g)
+			if not op_ok(op, g, gv) or g <= reg_grade(state, it.s, it.c):
+				continue
+			var mv := slab_value(state, cset, cset.by_id[it.c], g)
+			if best == null or mv > best[4] or (mv == best[4] and g > best[2]):
+				best = [cset, cset.by_id[it.c], g, true, mv]
+	return best
+
+
+## Takes one slab of this card and grade off the slab case, back to your slabs.
+static func recall_one(state: Dictionary, sid: String, cid: String, g: int) -> bool:
+	for it in state.slabCase:
+		if it.s == sid and it.c == cid and int(it.g) == g:
+			state.slabCase.erase(it)
+			add_slab(state, sid, cid, g, 1)
+			_bump(state, "_slabVer")
+			return true
+	return false
+
+
+## Opens every box that is back and not opened yet, oldest first (3.7.0,
+## Boxes > Open all). Returns [boxes opened, slabs sent to the case].
+static func open_all(state: Dictionary, sets: Dictionary) -> Array:
+	var n := 0
+	var k := 0
+	for b in unseen(state):
+		k += open_box(state, sets, b)
+		n += 1
+	return [n, k]
+
+
+## The oldest box that is back and not opened yet, or null.
+static func next_unopened(state: Dictionary):
+	for b in state.grading.boxes:
+		if b.back and not b.seen:
+			return b
 	return null
 
 
