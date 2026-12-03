@@ -527,7 +527,7 @@ static var use_journal := true
 
 
 static func pick_card(state: Dictionary, sets: Dictionary, only_set, keep: float, minv: float, op: String, gv: float):
-	var out := out_cards(state) if op != "any" else {}
+	# 3.7.1 (Nicolas, 2026-12-03): several copies of a card may be out at once.
 	var key := "%s|%s|%s|%s|%s" % [only_set if only_set != null else "*", keep, minv, op, gv]
 	if not state.has("_gradeQ"):
 		state["_gradeQ"] = {}
@@ -550,8 +550,7 @@ static func pick_card(state: Dictionary, sets: Dictionary, only_set, keep: float
 		state._gradeQ[key] = q
 	while q.i < q.list.size():
 		var sp: Dictionary = q.list[q.i]
-		var k: String = "%s:%s" % [sp.set.id, sp.card.id]
-		if Game.copies(state, sp.set, sp.card) <= keep or out.has(k) \
+		if Game.copies(state, sp.set, sp.card) <= keep \
 				or not op_ok(op, reg_grade(state, sp.set.id, sp.card.id), gv):
 			q.i += 1
 			continue

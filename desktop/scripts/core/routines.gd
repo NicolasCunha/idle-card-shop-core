@@ -580,10 +580,8 @@ static func context(state: Dictionary, sets: Dictionary, st: Dictionary, sid) ->
 			var op := str(st.get("op", "any"))
 			var gv := JS.num(st.get("gv"))
 			var fits := worth.filter(func(x): return Grading.op_ok(op, Grading.reg_grade(state, x.set.id, x.card.id), gv))
-			var out := Grading.out_cards(state)
-			var away := fits.filter(func(x): return out.has("%s:%s" % [x.set.id, x.card.id])).size()
-			return t + " | set %s: %d spares past keep %d, %d worth >= %s, %d with registry grade %s %d, %d of them already out for grading" % [sid if sid != null else "all",
-				sp.size(), int(_keep(state, st)), worth.size(), LogicLog.money(st.get("val")), fits.size(), op, int(gv), away]
+			return t + " | set %s: %d spares past keep %d, %d worth >= %s, %d with registry grade %s %d" % [sid if sid != null else "all",
+				sp.size(), int(_keep(state, st)), worth.size(), LogicLog.money(st.get("val")), fits.size(), op, int(gv)]
 		"slabopen", "slabreg", "slabsell":
 			return "slabs %d | case %d/%d | boxes to open %d" % [Grading.total_slabs(state), state.slabCase.size(), Grading.case_capacity(state), Grading.unseen(state).size()]
 	return ""

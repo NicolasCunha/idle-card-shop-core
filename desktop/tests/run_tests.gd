@@ -968,15 +968,18 @@ func _test_grading() -> void:
 			low = low and u.registry[sid][cid] >= 9
 	ok(low, "routine Registry only takes 9 and up")
 	ok(u.slabCase.size() > 0 or JS.num(u.stats.slabsSold) > 0, "routine Sell slab fills the slab case")
+	# 3.7.1: several copies of a card may be out at once, never past Keep.
 	var dup := {}
-	var once := true
+	var many := false
 	for b in u.grading.boxes:
-		if not b.back:
-			for it in b.items:
-				var k: String = it[0] + ":" + it[1]
-				once = once and not dup.has(k)
-				dup[k] = true
-	ok(once, "routine Grade with a registry test sends one copy of a card at a time")
+		for it in b.items:
+			var k: String = it[0] + ":" + it[1]
+			dup[k] = int(dup.get(k, 0)) + 1
+			many = many or dup[k] > 1
+	var kept := true
+	for c in base.cards:
+		kept = kept and Game.copies(u, base, c) >= mini(3, int(JS.num(u.rules.keepCopies)))
+	ok(many and kept, "routine Grade sends several copies of a card, keeping Keep")
 	var g10 := Routines.new_step("grade")
 	g10.op = "ge"
 	g10.gv = 11
