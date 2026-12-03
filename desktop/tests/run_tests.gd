@@ -34,6 +34,7 @@ func _initialize() -> void:
 	_test_grading()
 	_test_bulk_buy()
 	_test_logic_log()
+	_test_estimated_catch_up()
 	_test_collection_packs() # last: mounts test packs over res://
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
@@ -711,6 +712,95 @@ func _test_325() -> void:
 		else:
 			ok(stock > int(b.rules.stockTarget) and Game.storage_free(b) < 1, "routine Buy All fills storage past the target",
 				"%d boosters, %d free" % [stock, Game.storage_free(b)])
+
+
+## Estimated catch-up (3.6.0, docs/sdd/estimated-catch-up.md) and the
+## Grade queue journal (3.5.2 fix in the same release).
+func _test_estimated_catch_up() -> void:
+	var data := GameData.load_collections()
+	var sets: Dictionary = data.sets
+	var now := 1795900001000
+	var base: Dictionary = sets[data.order[0]]
+	# Grade queue: the journal of opened cards picks what a full rebuild picks.
+	var res := []
+	for journal in [true, false]:
+		Grading.use_journal = journal
+		var g := _grading_shop(sets, data.order, now)
+		for i in 3:
+			Game.buy_upgrade(g, "staffRoom")
+			Game.hire(g)
+		var r := Routines.create(g)
+		r.steps = [{"do": "buy", "set": base.id, "rep": 1}, {"do": "open", "set": "@same", "rep": 1},
+			{"do": "grade", "set": "@same", "rep": 1, "keep": 3.0, "val": 0.0, "svc": "economy", "op": "any", "gv": 0}]
+		Routines.changed(g, r)
+		for e in g.staff:
+			Routines.assign(e, r)
+		Game.set_random(Rng.seeded(5))
+		_run(g, sets, 1800)
+		res.append([g.money, g.stats.cardsGraded, g.stats.boostersOpened, JSON.stringify(g.binder), g.grading.boxes.size()])
+	Grading.use_journal = true
+	ok(res[0] == res[1] and res[0][1] > 0, "grade queue journal: same picks as a full rebuild", "graded %s / %s" % [res[0][1], res[1][1]])
+	# Estimate against a full simulation of 4 hours, 3 seeds.
+	var shop := _busy_shop(sets, data.order, 1795800001000)
+	var copy: Dictionary = JSON.parse_string(SaveData.to_json(shop))
+	var runs := [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+	var sane := true
+	var jumped := 0
+	var total := 4 * 3600
+	for seed in [6, 7, 8]:
+		for k in 2:
+			CatchUp.enabled = k == 1
+			var st = SaveData.restore(copy, sets, data.order)
+			Game.prepare(st, sets)
+			Game.set_random(Rng.seeded(seed))
+			var before := [st.stats.earned, st.stats.cardsSold, st.stats.boostersOpened]
+			Game.catch_up_slice(st, sets, int(st.lastTick), total, 0, Time.get_ticks_usec() + 120_000_000, true)
+			runs[k][0] += st.stats.earned - before[0]
+			runs[k][1] += st.stats.cardsSold - before[1]
+			runs[k][2] += st.stats.boostersOpened - before[2]
+			if k == 1:
+				jumped += CatchUp.jumped
+				sane = sane and st.money >= 0 and not st.has("_cu") and Game.probe == null
+				for sid in st.stock:
+					sane = sane and st.stock[sid] >= 0
+				for sid in st.binder:
+					for cid in st.binder[sid]:
+						sane = sane and st.binder[sid][cid] >= 0
+				sane = sane and int(st.lastTick) == int(copy.state.lastTick) + total * 1000
+	CatchUp.enabled = true
+	ok(jumped > total, "estimate: a long absence is mostly estimated", "%d of %d s" % [jumped, 3 * total])
+	ok(sane, "estimate: no negative cash, stock or cards; clock at the end")
+	var close := true
+	for k in 3:
+		if runs[0][k] <= 0 or absf(runs[1][k] - runs[0][k]) > 0.15 * runs[0][k]:
+			close = false
+	ok(close, "estimate within 15% of the full simulation over 4 hours", str(runs))
+	# Short absences are simulated in full.
+	var short = SaveData.restore(copy, sets, data.order)
+	Game.prepare(short, sets)
+	Game.catch_up_slice(short, sets, int(short.lastTick), CatchUp.SAMPLE + CatchUp.MIN_JUMP, 0, Time.get_ticks_usec() + 60_000_000, true)
+	ok(CatchUp.jumped == 0, "estimate: short absences are simulated in full")
+	# Jumps stop before a falling level runs out.
+	var p: Dictionary = SaveData.restore(copy, sets, data.order)
+	Game.prepare(p, sets)
+	var s0 := CatchUp.snapshot(p)
+	var s1 := CatchUp.snapshot(p)
+	var span := float(CatchUp.SAMPLE)
+	var probe := {"in": {}, "out": {}, "world": {}}
+	s1.money = s0.money - 0.9 * (s0.money - JS.num(p.rules.cashReserve))
+	p.money = s1.money
+	ok(CatchUp.plan(p, s0, s1, probe, span, 36000) == 0, "estimate: no jump while cash runs out")
+	s1.money = s0.money - 1.0
+	p.money = s1.money
+	ok(CatchUp.plan(p, s0, s1, probe, span, 36000) == 36000, "estimate: jumps to the end when nothing runs out")
+	s1.stock = s0.stock.duplicate()
+	s0.stock[base.id] = 100.0
+	s1.stock[base.id] = 90.0
+	var j := CatchUp.plan(p, s0, s1, probe, span, 36000)
+	ok(j > 0 and j <= CatchUp.SAFETY * 90.0 / (10.0 / span), "estimate: stops at half the time until stock runs out", str(j))
+	p.stock[base.id] = 90.0
+	CatchUp.apply(p, sets, s0, s1, probe, span, j, int(p.lastTick))
+	ok(p.stock[base.id] >= 0 and p.stock[base.id] < 90.0, "estimate: stock falls, never below zero", str(p.stock[base.id]))
 
 
 ## Grading (3.3.0, save v11, docs/sdd/grading.md).

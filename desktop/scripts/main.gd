@@ -2150,6 +2150,7 @@ func _finish_thread() -> void:
 		App.catching_up = false
 		_cu_thread.wait_to_finish()
 		_cu_thread = null
+		CatchUp.finish(state)
 
 
 func _finish_catch_up() -> void:

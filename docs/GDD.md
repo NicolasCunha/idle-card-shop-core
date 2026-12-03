@@ -401,7 +401,7 @@ Awards for milestones (first sale, 100/1,000/10,000 cards sold, boosters opened,
 
 **Open and closed shop** (desktop 2.4.0, Nicolas 2026-11-29): the shop has an Open / Close button in the top bar. Time only runs while the shop is open: market days, releases, customers, warehouse fees and campaigns all wait while it is closed. Staff keep working and are paid while it is closed (3.2.5, Nicolas 2026-11-30). The player can still buy, open and price by hand. A new shop starts closed; the guided intro opens it after the first cards are priced. Quitting with the shop open simulates the time away as below; quitting with it closed simulates only the staff (nothing without staff).
 
-On load, the game simulates 100% of the time since the last save, with no cap and no penalty, behind a progress bar; the save lives in localStorage and can be exported and imported as versioned JSON.
+On load, the game simulates the time since the last save, with no cap and no penalty, behind a progress bar (since desktop 3.6.0, absences over 30 minutes simulate 15-minute stretches in full and estimate the time between them: `docs/sdd/estimated-catch-up.md`); the save lives in localStorage and can be exported and imported as versioned JSON.
 
 **Main menu, shop names and several saves** (desktop 3.2.0, Nicolas 2026-11-30, `docs/sdd/start-menu.md`): a main menu (New game, Load game, Settings, Quit) opens before the game and with Esc in it. Each New game is its own shop with its own save; the player names it (up to 40 characters, Random adjective + noun, empty = IdleCardShop), and the name replaces IdleCardShop at the top left. Load game lists every shop to load, rename, export or delete. Each shop catches up its own time away when loaded.
 

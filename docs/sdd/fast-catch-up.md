@@ -1,5 +1,7 @@
 # Faster offline catch-up (desktop 3.2.1)
 
+Since 3.6.0 long absences are partly estimated: [estimated-catch-up.md](estimated-catch-up.md).
+
 Decided by Nicolas on 2026-11-30 (options A + B of the design). No save change,
 no tutorial impact.
 

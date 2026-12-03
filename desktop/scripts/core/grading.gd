@@ -522,6 +522,10 @@ static func _collector_visit(state: Dictionary, sets: Dictionary) -> void:
 ## The priciest binder card that a Grade step may send, or null.
 ## only_set: a set id or null (any); keep: copies left in the binder;
 ## minv: least raw value; op/gv: test on the card's registry grade.
+## Off in the test that checks the journal picks what a full rebuild picks.
+static var use_journal := true
+
+
 static func pick_card(state: Dictionary, sets: Dictionary, only_set, keep: float, minv: float, op: String, gv: float):
 	var out := out_cards(state) if op != "any" else {}
 	var key := "%s|%s|%s|%s|%s" % [only_set if only_set != null else "*", keep, minv, op, gv]
@@ -529,11 +533,20 @@ static func pick_card(state: Dictionary, sets: Dictionary, only_set, keep: float
 		state["_gradeQ"] = {}
 	# Rebuilt on a new day, or when the list ran out and the binder or the
 	# registry changed since; entries are checked again as they come up.
-	var ver := "%d.%d" % [state.get("_binderVer", 0), state.get("_regVer", 0)]
+	# 3.5.2: when the list ran out and only boosters were opened since (same
+	# registry, nothing sent or back), only the cards those boosters added can
+	# have become eligible, so the new list holds just them (same pick as a
+	# full rebuild, without walking the binder on every failed Grade step).
+	var bv := int(state.get("_binderVer", 0))
+	var rv := int(state.get("_regVer", 0))
+	var gv2 := int(state.get("_gradeVer", 0))
 	var q = state._gradeQ.get(key)
-	if q == null or q.day != state.day or (q.i >= q.list.size() and q.ver != ver):
-		var list := Game.spares(state, sets, keep, only_set).filter(func(sp): return sp.mv >= minv)
-		q = {"day": state.day, "ver": ver, "i": 0, "list": list}
+	if q == null or q.day != state.day or (q.i >= q.list.size() and (q.bv != bv or q.rv != rv)):
+		var only = null
+		if q != null and q.day == state.day and q.rv == rv and q.gv == gv2 and use_journal:
+			only = Game.binder_adds_since(state, q.bv)
+		var list := Game.spares(state, sets, keep, only_set, only).filter(func(sp): return sp.mv >= minv)
+		q = {"day": state.day, "bv": bv, "rv": rv, "gv": gv2, "i": 0, "list": list}
 		state._gradeQ[key] = q
 	while q.i < q.list.size():
 		var sp: Dictionary = q.list[q.i]
