@@ -57,6 +57,7 @@ func build() -> void:
 	var sizes: Array = SaveData.RESOLUTIONS.map(func(r): return [r, r.replace("x", "×")])
 	var res := U.option(sizes, p.resolution, func(v):
 		App.prefs.resolution = v
+		App.prefs.maximized = false
 		App.main.prefs_changed()
 		App.main.apply_window())
 	res.disabled = p.windowMode != "windowed"

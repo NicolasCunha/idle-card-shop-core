@@ -3,7 +3,7 @@ class_name RoutineEditor
 ## Every edit re-renders the modal and keeps its scroll position.
 
 const W := 560
-const KIND_W := 70
+const KIND_W := 92
 
 static var _rid = null
 static var _scroll: ScrollContainer = null
@@ -130,12 +130,16 @@ static func _row(r: Dictionary, i: int, depth: int) -> Control:
 			var kinds: Array = Routines.ACTIONS.filter(func(k): return _shown(k) or k == st.do).map(func(k): return [k, Strings.STEP_NAMES[k]])
 			var kind := U.option(kinds, st.do, func(v): set_f.call("do", v))
 			kind.fit_to_longest_item = false # fixed width: the second line lines up under the collection
+			kind.tooltip_text = Strings.STEP_TIPS.get(st.do, "")
 			row.add_child(U.fixed(kind, KIND_W))
 			var any: bool = Routines.ANY_OK.has(st.do)
-			row.add_child(SetPicker.make(_sets(any), st.set, func(v): set_f.call("set", v), Strings.TIPS.stepSet))
+			if st.do != "slabopen": # boxes mix collections
+				row.add_child(SetPicker.make(_sets(any), st.set, func(v): set_f.call("set", v), Strings.TIPS.stepSet))
 			var reps: Array = Routines.REPEATS.map(func(n): return [n, Strings.REPEAT_NAMES[n]])
 			row.add_child(U.option(reps, st.rep, func(v): set_f.call("rep", int(v)), Strings.TIPS.stepRep))
-			if Routines.GRADE_ACTIONS.has(st.do):
+			if st.do == "slabopen":
+				pass
+			elif Routines.GRADE_ACTIONS.has(st.do):
 				extra = _grade_fields(st, set_f)
 			elif any:
 				row.add_child(U.label("Keep", "Muted", Strings.TIPS.stepKeep))

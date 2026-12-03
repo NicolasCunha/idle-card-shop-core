@@ -465,7 +465,7 @@ func _test_26() -> void:
 		have[secret[0].id] = 0
 		ok(BT.star_text(BT.stars(s, tr)) == "☆", "selling a secret takes the filled star away")
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
-	ok(int(Tutorial.data.revision) == 29, "tutorial rev 29")
+	ok(int(Tutorial.data.revision) == 30, "tutorial rev 30")
 	ok(Fmt.money(1.5e12) == "$1.50T" and Fmt.money(1e15) == "$1.00Qa" and Fmt.money(2e40).contains("e40"), "big money uses T, Qa and e", Fmt.money(1e15) + " " + Fmt.money(2e40))
 	# 2.8.0: bulk one card, ownership version, tutorial bonus once, warehouse upgrades.
 	var bk := Game.new_state(sets, data.order, 1795800001000)
@@ -981,6 +981,40 @@ func _test_grading() -> void:
 	g10.op = "ge"
 	g10.gv = 11
 	ok(not Grading.op_ok("lt", 10, 10) and Grading.op_ok("none", 0, 0) and Grading.op_ok("le", 9, 9) and not Grading.op_ok("gt", 9, 9), "routine registry tests")
+	# 3.7.0: Open box sends returned slabs to the case; Upgrade registry also
+	# takes the better ones back out of the case.
+	var w := _grading_shop(sets, data.order, now)
+	Game.buy_upgrade(w, "staffRoom")
+	Game.hire(w)
+	Game.hire(w)
+	var w1 := Routines.create(w)
+	w1.steps = [Routines.new_step("grade")]
+	w1.steps[0].svc = "express"
+	w1.steps[0].val = 0.0
+	w1.steps[0].op = "any"
+	var w2 := Routines.create(w)
+	w2.steps = [Routines.new_step("slabopen"), Routines.new_step("slabreg")]
+	w2.steps[1].op = "any"
+	Routines.changed(w, w1)
+	Routines.changed(w, w2)
+	Routines.assign(w.staff[0], w1)
+	Routines.assign(w.staff[1], w2)
+	_run(w, sets, int(Game.DAY_SECONDS) * 3)
+	var backs: int = w.grading.boxes.filter(func(b): return b.back).size()
+	ok(backs > 0 and Grading.unseen(w).is_empty(), "routine Open box opens the boxes that are back", "%d back" % backs)
+	ok(JS.num(w.stats.slabsRegistered) > 0, "routine Upgrade registry takes slabs from the slab case", "%d" % JS.num(w.stats.slabsRegistered))
+	var better := false
+	for it in w.slabCase:
+		better = better or int(it.g) > Grading.reg_grade(w, it.s, it.c)
+	ok(not better, "no slab in the case beats the registry after Upgrade registry")
+	# Boxes > Open all
+	var oa := _grading_shop(sets, data.order, now)
+	var spare: Array = Game.spares(oa, sets, 0.0, null).slice(0, 3)
+	Grading.send(oa, spare.map(func(x): return [x.set, x.card]), "express")
+	_run(oa, sets, int(Game.DAY_SECONDS) * 2)
+	var un: int = Grading.unseen(oa).size()
+	var r_all := Grading.open_all(oa, sets)
+	ok(un > 0 and r_all[0] == un and Grading.unseen(oa).is_empty() and r_all[1] == oa.slabCase.size(), "Open all opens every box that is back", str(r_all))
 	# Save: round trip, and a v10 save gets empty grading fields.
 	var file = JSON.parse_string(SaveData.to_json(u))
 	var back = SaveData.restore(file, sets, data.order)

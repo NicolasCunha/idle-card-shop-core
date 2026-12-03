@@ -144,6 +144,7 @@ func _ready() -> void:
 	Palette.use(prefs.theme)
 	theme = Palette.build_theme()
 	PixelScale.attach(get_window())
+	get_window().size_changed.connect(_on_window_resized)
 	apply_window()
 	_bg = $Background
 	_bg.color = Palette.c.bg
@@ -852,7 +853,7 @@ func _shots_grading() -> void:
 	switch_tab("shop")
 	await snap.call("g05-floor")
 	var rt := Routines.create(state, "Grading")
-	rt.steps = [Routines.new_step("if"), Routines.new_step("grade"), Routines.new_step("end"), Routines.new_step("slabreg"), Routines.new_step("slabsell")]
+	rt.steps = [Routines.new_step("if"), Routines.new_step("grade"), Routines.new_step("end"), Routines.new_step("slabopen"), Routines.new_step("slabreg"), Routines.new_step("slabsell")]
 	rt.steps[0].cond = "gradeRoom"
 	Routines.changed(state, rt)
 	Routines.assign(state.staff[0], rt)
@@ -860,6 +861,12 @@ func _shots_grading() -> void:
 	await snap.call("g06-routine")
 	close_overlay()
 	App.ui.staffView = "team"
+	for i in range(1, state.staff.size()):
+		Game.set_job(state, state.staff[i], 1, Game.SKILL_KEYS[i % 3], base.id)
+	for i in 40:
+		t += 1000
+		Game.tick(state, sets, 1, t)
+	App.ui.staffPick = state.staff[1].id
 	switch_tab("staff")
 	await snap.call("g07-staff")
 	print("shots: ", dir)
@@ -1320,15 +1327,27 @@ func apply_theme() -> void:
 ## Leaving fullscreen or borderless takes the OS a few frames; the size and
 ## position are set only once the window is really windowed again, or Windows
 ## can keep the old fullscreen surface and draw the game in a corner.
+## 3.7.0 (Nicolas, 2026-12-03): a window maximised by the OS (title bar,
+## double click, Win+Up) is remembered in prefs.maximized and opens maximised
+## again; resizes the game makes itself are ignored while `_window_busy`.
 var _window_job := 0
+var _window_busy := false
 
 
 func apply_window() -> void:
 	_window_job += 1
 	var job := _window_job
+	_window_busy = true
+	await _apply_window_body(job)
+	await _settle()
+	if job == _window_job:
+		_window_busy = false
+
+
+func _apply_window_body(job: int) -> void:
 	var win := get_window()
 	var mode: String = prefs.get("windowMode", "windowed")
-	PerfLog.line("window", 0.0, "%s %s from mode %d size %s" % [mode, prefs.get("resolution", ""), win.mode, win.size])
+	PerfLog.line("window", 0.0, "%s %s%s from mode %d size %s" % [mode, prefs.get("resolution", ""), " maximized" if prefs.get("maximized", false) else "", win.mode, win.size])
 	if mode == "fullscreen":
 		win.borderless = false
 		win.mode = Window.MODE_FULLSCREEN
@@ -1358,6 +1377,22 @@ func apply_window() -> void:
 		win.size = want
 		if area.size.x > 0:
 			win.position = area.position + (area.size - want) / 2
+	if prefs.get("maximized", false):
+		win.mode = Window.MODE_MAXIMIZED
+
+
+## The player maximised or restored the window with the OS: remember it.
+func _on_window_resized() -> void:
+	if _window_busy or prefs.get("windowMode", "windowed") != "windowed":
+		return
+	var win := get_window()
+	if win.mode == Window.MODE_MINIMIZED or win.mode == Window.MODE_FULLSCREEN or win.mode == Window.MODE_EXCLUSIVE_FULLSCREEN:
+		return
+	var m := win.mode == Window.MODE_MAXIMIZED
+	if m != bool(prefs.get("maximized", false)):
+		prefs.maximized = m
+		PerfLog.line("window", 0.0, "maximized" if m else "restored")
+		prefs_changed()
 
 
 ## Waits a few frames so the OS finishes a window mode change.

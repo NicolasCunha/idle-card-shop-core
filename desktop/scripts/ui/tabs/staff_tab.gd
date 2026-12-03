@@ -66,6 +66,41 @@ func _work_text(e: Dictionary) -> String:
 	return " / ".join(parts) if parts.size() else "idle"
 
 
+## What the employee is doing right now: "Opening Base Set", or why it
+## waits ("no packs", "cash reserve") (3.7.0, Nicolas 2026-12-03).
+func _now_text(e: Dictionary) -> String:
+	if e.get("training"):
+		return "training " + Fmt.duration(e.training.left)
+	var st := str(e.status)
+	if e.get("routine") != null:
+		var r = Routines.find(App.state, e.routine)
+		var pc := int(e.get("_pc", 0))
+		if r == null or st != "working" or pc >= r.steps.size():
+			return st
+		var step: Dictionary = r.steps[pc]
+		var sid = null
+		if step.do != "slabopen":
+			sid = Routines.pick(App.state, App.sets, e, step.get("set", "@same"))
+			if sid == null and step.do in ["buy", "open"] and step.get("set") == "@same":
+				sid = App.state.rules.get(step.do + "Set")
+		return _doing(step.do, sid)
+	if st != "working" and st != "backup job":
+		return st
+	var jobs := Game.jobs_of(e)
+	var i: int = int(e.get("_job", 0))
+	if jobs.is_empty():
+		return st
+	var j: Array = jobs[i] if i < jobs.size() else jobs[0]
+	return _doing(j[0], j[1])
+
+
+func _doing(kind: String, sid) -> String:
+	var t: String = Strings.DOING_NAMES.get(kind, kind)
+	if sid != null and App.sets.has(sid):
+		t += " " + str(App.sets[sid].name)
+	return t
+
+
 func _find(id):
 	for e in App.state.staff:
 		if JS.num(e.id) == JS.num(id):
@@ -159,7 +194,8 @@ func _build_team() -> void:
 		App.main.redraw(true), Strings.TIPS.selectAll)
 	all_box.custom_minimum_size = Vector2(11, 0)
 	U.tag(all_box, "staff-all")
-	var hdr := U.hbox([all_box, U.fixed(U.label("", "Muted"), 6), U.fixed(U.label("Name", "Muted"), 52), U.expand(U.label("Work", "Muted"))], 3)
+	var hdr := U.hbox([all_box, U.fixed(U.label("", "Muted"), 6), U.fixed(U.label("Name", "Muted"), 52), U.expand(U.label("Work", "Muted")),
+		U.expand(U.label("Now", "Muted"))], 3)
 	for k in Game.SKILL_KEYS:
 		hdr.add_child(U.right(U.fixed(U.label(Strings.SKILL_NAMES[k], "Muted"), 28) as Label))
 	tbl.add_child(hdr)
@@ -205,8 +241,11 @@ func _row(e: Dictionary, sel: Array) -> PanelContainer:
 		var col: Color = Palette.c.up if st == "working" or st == "backup job" else (Palette.c.accent if st == "training" else Palette.c.muted)
 		dot.add_theme_color_override("font_color", col))
 	dot.mouse_filter = Control.MOUSE_FILTER_PASS
-	var h := U.hbox([chk, U.fixed(dot, 6), U.fixed(U.label(e.name), 52), U.expand(U.label(_work_text(e), "Muted"))], 3)
+	var now := U.label("")
+	live_text(now, func(): return _now_text(e))
+	var h := U.hbox([chk, U.fixed(dot, 6), U.fixed(U.label(e.name), 52), U.expand(U.label(_work_text(e), "Muted")), U.expand(now)], 3)
 	h.get_child(3).clip_text = true
+	h.get_child(4).clip_text = true
 	for k in Game.SKILL_KEYS:
 		var key: String = k
 		var on_job: bool = e.get("routine") == null and (e.task == key or e.get("task2") == key)
@@ -265,7 +304,8 @@ func _detail(e: Dictionary) -> PanelContainer:
 	U.tag(bx, "emp")
 	var v := U.inner(bx)
 	var status := U.label("", "Muted")
-	live_text(status, func(): return "training " + Fmt.duration(e.training.left) if e.training else e.status)
+	live_text(status, func(): return _now_text(e))
+	status.clip_text = true
 	v.add_child(U.hbox([U.label(e.name, "Head"), U.grow(), status], 3))
 	if s.staff.size() >= 2 or s.routines.size():
 		v.add_child(_routine_row(e))

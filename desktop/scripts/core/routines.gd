@@ -13,20 +13,21 @@ class_name Routines
 ## ends; a pass with no action means the employee waits until the next tick.
 ## The place in the routine is runtime (`_pc`, `_cur`, `_rep`, `_acted`, `_why`).
 
-const ACTIONS := ["buy", "open", "price", "bulk", "grade", "slabreg", "slabsell"]
-const KINDS := ["buy", "open", "price", "bulk", "grade", "slabreg", "slabsell", "if", "else", "end"]
+const ACTIONS := ["buy", "open", "price", "bulk", "grade", "slabopen", "slabreg", "slabsell"]
+const KINDS := ["buy", "open", "price", "bulk", "grade", "slabopen", "slabreg", "slabsell", "if", "else", "end"]
 ## Grading steps (3.3.0, docs/sdd/grading.md): Grade sends one binder card,
+## Open box (3.7.0) opens one box that is back, its slabs to the slab case,
 ## Registry puts one slab in the registry, Sell slab lists one in the slab case.
-const GRADE_ACTIONS := ["grade", "slabreg", "slabsell"]
+const GRADE_ACTIONS := ["grade", "slabopen", "slabreg", "slabsell"]
 ## Actions whose collection may be Any.
-const ANY_OK := ["price", "bulk", "grade", "slabreg", "slabsell"]
+const ANY_OK := ["price", "bulk", "grade", "slabopen", "slabreg", "slabsell"]
 const PICKERS := ["@same", "@least", "@next", "@newest", "@any"]
 const CONDS := ["incomplete", "complete", "packs", "nopacks", "room", "money", "slabs", "gradeRoom", "caseRoom"]
 const SET_CONDS := ["incomplete", "complete", "packs", "nopacks"]
 const REPEATS := [1, 5, 0]
 const REP_ALL := 50
 const NAME_MAX := 16
-const SKILL_OF := {"buy": "buy", "open": "open", "price": "price", "bulk": "price", "grade": "price", "slabreg": "price", "slabsell": "price"}
+const SKILL_OF := {"buy": "buy", "open": "open", "price": "price", "bulk": "price", "grade": "price", "slabopen": "open", "slabreg": "price", "slabsell": "price"}
 
 
 # ---------- Editing ----------
@@ -42,6 +43,8 @@ static func new_step(kind: String) -> Dictionary:
 		"grade":
 			# val: least raw value; op/gv: test on the card's registry grade
 			return {"do": kind, "set": "@any", "rep": 1, "keep": null, "val": 8.0, "svc": "economy", "op": "lt", "gv": 10}
+		"slabopen":
+			return {"do": kind, "set": "@any", "rep": 0}
 		"slabreg":
 			return {"do": kind, "set": "@any", "rep": 0, "op": "ge", "gv": 9}
 		"slabsell":
@@ -331,10 +334,22 @@ static func run_step(state: Dictionary, sets: Dictionary, emp: Dictionary, st: D
 				emp.status = "nothing to grade"
 				return false
 			return Grading.send_one(state, c[0], c[1], svc)
+		"slabopen":
+			var box = Grading.next_unopened(state)
+			if box == null:
+				emp.status = "no boxes"
+				return false
+			if Grading.case_free(state) <= 0:
+				emp.status = "case full"
+				return false
+			Grading.open_box(state, sets, box)
+			return true
 		"slabreg":
 			var p = Grading.pick_slab(state, sets, sid, str(st.get("op", "any")), JS.num(st.get("gv")), true)
 			if p == null:
 				emp.status = "no slabs"
+				return false
+			if p[3] and not Grading.recall_one(state, p[0].id, p[1].id, p[2]):
 				return false
 			return Grading.register(state, sets, p[0].id, p[1].id, p[2])
 		"slabsell":
@@ -569,8 +584,8 @@ static func context(state: Dictionary, sets: Dictionary, st: Dictionary, sid) ->
 			var away := fits.filter(func(x): return out.has("%s:%s" % [x.set.id, x.card.id])).size()
 			return t + " | set %s: %d spares past keep %d, %d worth >= %s, %d with registry grade %s %d, %d of them already out for grading" % [sid if sid != null else "all",
 				sp.size(), int(_keep(state, st)), worth.size(), LogicLog.money(st.get("val")), fits.size(), op, int(gv), away]
-		"slabreg", "slabsell":
-			return "slabs %d | case %d free" % [Grading.total_slabs(state), Grading.case_free(state)]
+		"slabopen", "slabreg", "slabsell":
+			return "slabs %d | case %d/%d | boxes to open %d" % [Grading.total_slabs(state), state.slabCase.size(), Grading.case_capacity(state), Grading.unseen(state).size()]
 	return ""
 
 
