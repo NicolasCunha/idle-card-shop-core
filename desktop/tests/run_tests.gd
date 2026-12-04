@@ -869,10 +869,20 @@ func _test_grading() -> void:
 	ok(absf(money - s.money - 6 * Grading.fee("economy")) < 1e-6, "grading: fee per card")
 	ok(Game.copies(s, base, holos[0]) == 2 and Grading.out_count(s) == 6, "grading: cards leave the binder")
 	var box: Dictionary = s.grading.boxes[0]
-	ok(box.due == int(s.day) + Grading.days("economy") and not box.back, "grading: due after the service's days")
+	ok(absf(box.due - box.sent - Grading.days("economy")) < 1e-9 and absf(box.sent - Grading.day_now(s, int(s.lastTick))) < 1e-9 and not box.back, "grading: due after the service's days, from the moment it was sent")
 	var room := Grading.slots_free(s)
 	var sent := Grading.send(s, holos.map(func(c): return [base, c]), "express")
 	ok(sent == mini(mini(holos.size(), Grading.BOX_MAX), room) and Grading.slots_free(s) == room - sent, "grading: a box fits the account's free slots", "%d of %d" % [sent, holos.size()])
+	# 3.8.3: a box sent late in the day still travels the whole trip.
+	var late := _grading_shop(sets, data.order, now)
+	_run(late, sets, int(Game.DAY_SECONDS * 0.9))
+	late.upgrades.gradingSpeed = 10
+	Grading.send(late, holos.slice(0, 1).map(func(c): return [base, c]), "express")
+	var lb: Dictionary = late.grading.boxes[0]
+	_run(late, sets, int(Game.DAY_SECONDS * 0.3))
+	var early_back: bool = lb.back
+	_run(late, sets, int(Game.DAY_SECONDS * 0.3))
+	ok(not early_back and lb.back and absf(Grading.days("express", late) - 0.5) < 1e-9, "grading: a box sent late in a day travels its whole trip")
 	# 3.3.3: a huge cash pile (cash / fee past int range) still sends.
 	var rich := _grading_shop(sets, data.order, now)
 	rich.money = 1e24

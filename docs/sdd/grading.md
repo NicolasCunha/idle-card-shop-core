@@ -55,7 +55,7 @@ Tests: any, none (not in the registry), <, <=, =, >=, > against 1-10 (registry g
 
 Boxes tab: **Open all N** (3.7.0) opens every box that is back, oldest first, same as Open on each.
 
-Upgrades (3.8.0, Nicolas 2026-12-04), in the Office with the rest once grading is unlocked: Grading account (`gradingSlots`, levels index `Grading.SLOTS_AT`, 20 up to 10,000 cards out), Grading deal (`gradingFee`, -5% fee per level, 10 levels = half), Grading speed (`gradingSpeed`, days / (1 + 0.1 x level), 10 levels = half), Bigger slab case, Case lights. New upgrade keys start at 0 in old saves (Nicolas). Box `due` is a fractional market day since 3.8.0; a box comes back when the game clock passes it (`Grading.day_now`).
+Upgrades (3.8.0, Nicolas 2026-12-04), in the Office with the rest once grading is unlocked: Grading account (`gradingSlots`, levels index `Grading.SLOTS_AT`, 20 up to 10,000 cards out), Grading deal (`gradingFee`, -5% fee per level, 10 levels = half), Grading speed (`gradingSpeed`, days x (1 - 0.05 x level), 10 levels = half; 3.8.3, was days / (1 + 0.1 x level)), Bigger slab case, Case lights. New upgrade keys start at 0 in old saves (Nicolas). The Office shows each one's total so far and the next level's (-25% → -30%, +25% → +30%; 3.8.3). Box `due` is a fractional market day since 3.8.0, and `sent` since 3.8.3 (`Grading.sent_now`, from the last tick's clock; before, a box sent late in a day came back early); staff add to a box only in the first tenth of its trip; a box comes back when the game clock passes it (`Grading.day_now`).
 
 Example from Nicolas: "grade a card when its registry grade is under 10, Economy" = Grade · Any · Registry < 10; then a second routine: Registry · Grade >= 9, Sell slab · Grade any.
 

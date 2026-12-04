@@ -133,8 +133,8 @@ const UPGRADE_TEXT := {
 	"slabCase": {"name": "Bigger slab case", "effect": "+3 slab slots"},
 	"slabLights": {"name": "Case lights", "effect": "+20% collectors"},
 	"gradingSlots": {"name": "Grading account", "effect": "Cards out"},
-	"gradingFee": {"name": "Grading deal", "effect": "-5% grading fees"},
-	"gradingSpeed": {"name": "Grading speed", "effect": "+10% grading speed"},
+	"gradingFee": {"name": "Grading deal", "effect": "-%d%% grading fees"},
+	"gradingSpeed": {"name": "Grading speed", "effect": "+%d%% grading speed"},
 }
 
 ## Grading (3.3.0, docs/sdd/grading.md).

@@ -25,6 +25,9 @@ func build() -> void:
 			effect += " · " + Fmt.num(Game.storage_at(lvl)) + ("" if mx else " → " + Fmt.num(Game.storage_at(lvl + 1)))
 		elif k == "gradingSlots":
 			effect += " · " + Fmt.num(Grading.slots_at(lvl)) + ("" if mx else " → " + Fmt.num(Grading.slots_at(lvl + 1)))
+		elif k == "gradingFee" or k == "gradingSpeed":
+			# 3.8.3: the total so far, then the next level's.
+			effect = txt.effect % (5 * lvl) + ("" if mx else " → %s%d%%" % ["-" if k == "gradingFee" else "+", 5 * (lvl + 1)])
 		g.add_child(U.label(txt.name))
 		g.add_child(U.expand(U.label(effect, "Muted")))
 		g.add_child(U.label("Lv %d / %d" % [lvl + start, d.max + start], "Muted"))
