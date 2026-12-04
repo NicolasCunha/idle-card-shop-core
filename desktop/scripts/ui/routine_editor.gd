@@ -172,7 +172,7 @@ static func _ops_menu(st: Dictionary, set_f: Callable, tip: String, with_none: b
 	var ops: Array = Grading.OPS.filter(func(o): return with_none or o != "none").map(func(o): return [o, Strings.OP_NAMES[o]])
 	var h := U.hbox([U.option(ops, st.get("op", "any"), func(v): set_f.call("op", v), tip)], 3)
 	if st.get("op", "any") != "any" and st.get("op") != "none":
-		var gv := U.option(range(10, 4, -1).map(func(g): return [g, str(g)]) + ([[4, "4"], [3, "3"], [2, "2"], [1, "1"]] if with_none else []),
+		var gv := U.option(range(10, 0, -1).map(func(g): return [g, str(g)]),
 			int(JS.num(st.get("gv"))), func(v): set_f.call("gv", int(v)), tip)
 		h.add_child(gv)
 	return h
