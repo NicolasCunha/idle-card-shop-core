@@ -33,7 +33,9 @@ const SLOTS_AT := [20, 40, 60, 100, 150, 250, 400, 600, 1000, 1500, 2500, 4000, 
 ## Grading deal and Grading speed (3.8.0): 10 levels each, down to half the
 ## fee and half the time.
 const FEE_CUT := 0.05
-const SPEED_UP := 0.1
+## Grading speed cuts the trip 5% a level, 50% at level 10 (3.8.3: the same
+## steps as Grading deal, so the Office shows +5% .. +50%).
+const TIME_CUT := 0.05
 const CASE_BASE := 6
 const CASE_PER := 3
 const COLLECTOR_INTERVAL := 40.0
@@ -72,7 +74,7 @@ static func fee(svc: String, state = null) -> float:
 static func days(svc: String, state = null) -> float:
 	var d := float(SERVICES.get(svc, SERVICES.economy).days)
 	if state is Dictionary:
-		d /= 1.0 + SPEED_UP * JS.num(state.upgrades.get("gradingSpeed"))
+		d *= 1.0 - TIME_CUT * JS.num(state.upgrades.get("gradingSpeed"))
 	return d
 
 
@@ -182,7 +184,7 @@ static func send_one(state: Dictionary, cset: Dictionary, card: Dictionary, svc:
 		return false
 	var box = null
 	for b in state.grading.boxes:
-		if not b.back and b.svc == svc and b.sent == state.day and b.items.size() < BOX_MAX:
+		if not b.back and b.svc == svc and b.items.size() < BOX_MAX and _fresh(state, b):
 			box = b
 	if box == null:
 		box = _new_box(state, svc)
@@ -193,10 +195,28 @@ static func send_one(state: Dictionary, cset: Dictionary, card: Dictionary, svc:
 	return true
 
 
+## The market day now, with its fraction, from the last tick's clock (live or
+## catch-up). 3.8.3: boxes were stamped with the whole day, so a box sent late
+## in a 10-minute day came back as soon as its trip counted from the day's
+## start had passed (Express at full speed: seconds instead of 5 minutes).
+static func sent_now(state: Dictionary) -> float:
+	var t = state.get("lastTick")
+	if t == null or JS.num(t) <= 0:
+		return float(state.day)
+	return day_now(state, int(JS.num(t)))
+
+
+## A box still taking cards: sent in the first tenth of its trip, so a card
+## added later still travels about the full time.
+static func _fresh(state: Dictionary, b: Dictionary) -> bool:
+	return sent_now(state) - float(b.sent) <= 0.1 * (float(b.due) - float(b.sent))
+
+
 static func _new_box(state: Dictionary, svc: String) -> Dictionary:
 	var id := int(JS.num(state.grading.get("nextBox", 1)))
 	state.grading.nextBox = id + 1
-	var box := {"id": id, "svc": svc, "sent": state.day, "due": float(state.day) + days(svc, state), "back": false, "seen": false, "items": []}
+	var sent := sent_now(state)
+	var box := {"id": id, "svc": svc, "sent": sent, "due": sent + days(svc, state), "back": false, "seen": false, "items": []}
 	state.grading.boxes.append(box)
 	state.erase("_gradeDue")
 	return box
@@ -719,7 +739,7 @@ static func sanitize(state: Dictionary, sets: Dictionary) -> void:
 		top = maxi(top, id)
 		if items.is_empty() or (bool(b.get("back", false)) and bool(b.get("seen", false))):
 			continue # opened boxes leave the save (3.8.2)
-		boxes.append({"id": id, "svc": b.svc, "sent": int(JS.num(b.get("sent"))), "due": JS.num(b.get("due")),
+		boxes.append({"id": id, "svc": b.svc, "sent": JS.num(b.get("sent")), "due": JS.num(b.get("due")),
 			"back": bool(b.get("back", false)), "seen": bool(b.get("seen", false)), "items": items})
 	gr.boxes = boxes
 	gr.nextBox = maxi(int(JS.num(gr.get("nextBox"))), top + 1)

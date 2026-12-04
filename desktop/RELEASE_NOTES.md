@@ -1,5 +1,9 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.8.3
+- Fixed grade boxes coming back in seconds. A box counted its trip from the start of the market day, so one sent late in the day was already due. Boxes now leave when they are sent, and staff add cards to a box only early in its trip.
+- Grading speed cuts the trip 5% a level, up to half at level 10. The Office shows the total: Grading speed +50%, Grading deal -50% at max.
+
 3.8.2
 - Grading > Boxes: an opened grade box leaves the list and the save; its slabs are with your slabs. Boxes opened before 3.8.2 are cleared on load. The list now shows only boxes that are out or back to open.
 
