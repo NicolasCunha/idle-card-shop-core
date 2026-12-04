@@ -1,8 +1,7 @@
 extends TabPanel
 ## Grading > Boxes (desktop 3.4.0, docs/sdd/grading.md): every box, where it
 ## is (to the grader, grading, on the way back, back) and the time left.
-## Back boxes open here; opened ones move to the folded Opened list (3.8.2,
-## Nicolas 2026-12-04: they read as still waiting to be opened).
+## Back boxes open here; an opened box leaves the list (3.8.2).
 
 const STAGES := [[0.2, "to grader"], [0.85, "grading"], [1.01, "on the way back"]]
 
@@ -45,10 +44,10 @@ static func stage(box: Dictionary) -> String:
 
 func build() -> void:
 	var boxes: Array = App.state.grading.boxes.duplicate()
-	# back and unseen first, then out (soonest first), then opened
+	# back first, then out (soonest first)
 	boxes.sort_custom(func(a, b):
-		var ka: int = 0 if a.back and not a.seen else (1 if not a.back else 2)
-		var kb: int = 0 if b.back and not b.seen else (1 if not b.back else 2)
+		var ka: int = 0 if a.back else 1
+		var kb: int = 0 if b.back else 1
 		if ka != kb:
 			return ka < kb
 		return a.due < b.due if ka == 1 else a.id > b.id)
@@ -69,34 +68,22 @@ func build() -> void:
 		head.add_child(U.tag(all, "boxes-open-all"))
 	var bx := U.box([head])
 	add_child(U.tag(bx, "grade-boxes"))
-	var live := boxes.filter(func(b): return not b.seen)
-	var opened := boxes.filter(func(b): return b.seen)
 	var v := U.inner(bx)
-	if live.is_empty():
+	if boxes.is_empty():
 		v.add_child(U.label("none", "Muted"))
-	else:
-		v.add_child(_grid(live))
-	if opened.size():
-		var ob := U.fold("grade-boxes-opened", "Opened", [U.grow(), U.label("%d" % opened.size(), "Muted")], Strings.TIPS.openedBoxes, true)
-		add_child(ob)
-		U.inner(ob).add_child(_grid(opened))
-
-
-func _grid(boxes: Array) -> GridContainer:
+		return
 	var g := U.grid(7, [], 6)
+	v.add_child(g)
 	for b in boxes:
 		var box: Dictionary = b
 		g.add_child(U.label("#%d" % box.id))
 		g.add_child(U.label(Strings.SERVICE_NAMES[box.svc], "Muted"))
 		g.add_child(U.right(U.label("%d cards" % box.items.size(), "Muted")))
 		if box.back:
-			var best := 0
-			for it in box.items:
-				best = maxi(best, int(it[2]))
 			g.add_child(U.fixed(U.label("back", "Up"), 96))
-			g.add_child(U.expand(U.label("best %d" % best if box.seen else "", "Muted")))
+			g.add_child(U.expand(U.label("")))
 			g.add_child(U.label(""))
-			g.add_child(U.small("View" if box.seen else "Open", func(): App.main.show_grades(box), Strings.TIPS.openBack))
+			g.add_child(U.small("Open", func(): App.main.show_grades(box), Strings.TIPS.openBack))
 		else:
 			g.add_child(U.fixed(live_text(U.label("", "", Strings.TIPS.boxStage), func(): return stage(box)), 96))
 			var bar := U.bar("", 4, 80)
@@ -107,4 +94,3 @@ func _grid(boxes: Array) -> GridContainer:
 			g.add_child(U.fixed(U.right(live_text(U.label("", "Muted", Strings.TIPS.boxLeft), func():
 				return "shop closed" if not Game.is_open(App.state) else Fmt.duration(time_left(box)))), 70))
 			g.add_child(U.label(""))
-	return g

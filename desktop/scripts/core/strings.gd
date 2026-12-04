@@ -238,7 +238,6 @@ const TIPS := {
 	"sendBox": "Cards leave the binder now and come back as slabs.",
 	"gradeOut": "Cards out for grading, out of your grading account.",
 	"openBack": "See the grades.",
-	"openedBoxes": "Boxes already opened, the last 20. Their slabs are in your slabs.",
 	"openAll": "Open every grade box that is back.",
 	"toCase": "Put this box's slabs you still have in the slab case, best first, while it has room.",
 	"boxStage": "To the grader, grading, then on the way back.",

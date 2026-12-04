@@ -103,14 +103,13 @@ static func inner(p: PanelContainer) -> VBoxContainer:
 ## A box whose title opens and folds it, for long lists (Market, Storage,
 ## Properties). `key` names it in prefs.folds, a device preference, so it stays
 ## folded across rebuilds and sessions. `extra` goes on the title row.
-## `folded` is how it starts before the player has touched it.
-static func fold(key: String, title: String, extra: Array = [], tip := "", folded := false) -> PanelContainer:
+static func fold(key: String, title: String, extra: Array = [], tip := "") -> PanelContainer:
 	var p := PanelContainer.new()
 	var outer := vbox()
 	p.add_child(outer)
 	var body := vbox()
 	var folds: Dictionary = App.prefs.get("folds", {})
-	body.visible = not bool(folds.get(key, folded))
+	body.visible = not bool(folds.get(key, false))
 	var arrow := func(open: bool) -> String: return ("▼ " if open else "▶ ") + title
 	var head := Button.new()
 	head.theme_type_variation = "Link"

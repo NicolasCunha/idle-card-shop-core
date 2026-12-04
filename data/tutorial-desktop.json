@@ -560,7 +560,7 @@
   {
    "id": "grading-boxes",
    "title": "Boxes",
-   "text": "Boxes you send are here: where each one is, the time left, and Open when one is back. Open all opens every box that is back. Opened boxes fold away under Opened.",
+   "text": "Boxes you send are here: where each one is, the time left, and Open when one is back. Open all opens every box that is back. An opened box leaves the list; its slabs are with your slabs.",
    "target": "tab:boxes",
    "when": "visited:grading",
    "done": "visited:boxes",

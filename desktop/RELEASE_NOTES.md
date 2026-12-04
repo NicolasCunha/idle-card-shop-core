@@ -1,7 +1,7 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
 3.8.2
-- Grading > Boxes: opened boxes move to a folded Opened list under the boxes that are out or back, so the list shows only what still needs opening.
+- Grading > Boxes: an opened grade box leaves the list and the save; its slabs are with your slabs. Boxes opened before 3.8.2 are cleared on load. The list now shows only boxes that are out or back to open.
 
 3.8.1
 - Fixed slab steps (Upgrade registry, Sell slab, Sell slab as bulk) that did nothing after switching the Grade test from any to <, <=, =, >= or >. The menu showed 10, but the step tested against 0, so no slab passed. Such steps now test against 10, also in saved routines.

@@ -896,6 +896,11 @@ func _test_grading() -> void:
 	ok(Grading.open_box(op, sets, ob) == 8 and ob.seen and op.slabCase.is_empty() and Grading.total_slabs(op) == 8,
 		"grading: opening a box keeps its slabs in your slabs")
 	ok(Grading.open_box(op, sets, ob) == 0, "grading: a box opens once")
+	ok(not op.grading.boxes.has(ob), "grading: an opened box leaves the list")
+	var keep_n: int = op.grading.boxes.size()
+	op.grading.boxes.append({"id": 9999, "svc": "economy", "sent": 0, "due": 1.0, "back": true, "seen": true, "items": ob.items.duplicate(true)})
+	Grading.sanitize(op, sets)
+	ok(op.grading.boxes.size() == keep_n and op.grading.nextBox > 9999, "grading: boxes saved as opened are dropped on load")
 	var went := Grading.box_to_case(op, sets, ob)
 	var low_in := 10
 	for it in op.slabCase:
@@ -1076,7 +1081,7 @@ func _test_grading() -> void:
 	Routines.assign(w.staff[1], w2)
 	_run(w, sets, int(Game.DAY_SECONDS) * 3)
 	var backs: int = w.grading.boxes.filter(func(b): return b.back).size()
-	ok(backs > 0 and Grading.unseen(w).is_empty(), "routine Open box opens the boxes that are back", "%d back" % backs)
+	ok(backs == 0 and JS.num(w.stats.cardsGraded) > 0, "routine Open box opens the boxes that are back", "%d back" % backs)
 	ok(JS.num(w.stats.slabsRegistered) > 0, "routine Upgrade registry takes slabs from the slab case", "%d" % JS.num(w.stats.slabsRegistered))
 	var better := false
 	for it in w.slabCase:
