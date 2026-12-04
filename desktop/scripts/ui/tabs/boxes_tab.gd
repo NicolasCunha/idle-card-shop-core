@@ -1,7 +1,8 @@
 extends TabPanel
 ## Grading > Boxes (desktop 3.4.0, docs/sdd/grading.md): every box, where it
 ## is (to the grader, grading, on the way back, back) and the time left.
-## Back boxes open here (Open, then View).
+## Back boxes open here; opened ones move to the folded Opened list (3.8.2,
+## Nicolas 2026-12-04: they read as still waiting to be opened).
 
 const STAGES := [[0.2, "to grader"], [0.85, "grading"], [1.01, "on the way back"]]
 
@@ -68,12 +69,21 @@ func build() -> void:
 		head.add_child(U.tag(all, "boxes-open-all"))
 	var bx := U.box([head])
 	add_child(U.tag(bx, "grade-boxes"))
+	var live := boxes.filter(func(b): return not b.seen)
+	var opened := boxes.filter(func(b): return b.seen)
 	var v := U.inner(bx)
-	if boxes.is_empty():
+	if live.is_empty():
 		v.add_child(U.label("none", "Muted"))
-		return
+	else:
+		v.add_child(_grid(live))
+	if opened.size():
+		var ob := U.fold("grade-boxes-opened", "Opened", [U.grow(), U.label("%d" % opened.size(), "Muted")], Strings.TIPS.openedBoxes, true)
+		add_child(ob)
+		U.inner(ob).add_child(_grid(opened))
+
+
+func _grid(boxes: Array) -> GridContainer:
 	var g := U.grid(7, [], 6)
-	v.add_child(g)
 	for b in boxes:
 		var box: Dictionary = b
 		g.add_child(U.label("#%d" % box.id))
@@ -97,3 +107,4 @@ func build() -> void:
 			g.add_child(U.fixed(U.right(live_text(U.label("", "Muted", Strings.TIPS.boxLeft), func():
 				return "shop closed" if not Game.is_open(App.state) else Fmt.duration(time_left(box)))), 70))
 			g.add_child(U.label(""))
+	return g
