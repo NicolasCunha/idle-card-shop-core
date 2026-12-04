@@ -850,6 +850,12 @@ func _shots_grading() -> void:
 	App.ui.regSet = base.id
 	switch_tab("registry")
 	await snap.call("g04-registry")
+	var sr = Grading.slab_rows(state, sets)
+	if sr.size():
+		show_slab(sr[0].set, sr[0].card, sr[0].g)
+		get_viewport().warp_mouse(Vector2(size.x * 0.6, size.y * 0.3))
+		await snap.call("g04b-slab")
+		close_overlay()
 	switch_tab("shop")
 	await snap.call("g05-floor")
 	var rt := Routines.create(state, "Grading")
