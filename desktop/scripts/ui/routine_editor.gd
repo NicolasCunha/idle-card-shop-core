@@ -3,7 +3,7 @@ class_name RoutineEditor
 ## Every edit re-renders the modal and keeps its scroll position.
 
 const W := 560
-const KIND_W := 92
+const KIND_W := 100
 
 static var _rid = null
 static var _scroll: ScrollContainer = null
@@ -178,11 +178,11 @@ static func _ops_menu(st: Dictionary, set_f: Callable, tip: String, with_none: b
 	return h
 
 
-static func _grade_fields(st: Dictionary, set_f: Callable) -> HBoxContainer:
+static func _grade_fields(st: Dictionary, set_f: Callable) -> Control:
 	var h := U.hbox([], 3)
 	match st.do:
 		"grade":
-			var svcs: Array = Grading.SERVICE_KEYS.map(func(k): return [k, "%s %s" % [Strings.SERVICE_NAMES[k], Fmt.money(Grading.fee(k))]])
+			var svcs: Array = Grading.SERVICE_KEYS.map(func(k): return [k, "%s %s" % [Strings.SERVICE_NAMES[k], Fmt.money(Grading.fee(k, App.state))]])
 			h.add_child(U.option(svcs, st.get("svc", "economy"), func(v): set_f.call("svc", v), Strings.TIPS.stepSvc))
 			h.add_child(U.label("In registry", "Muted", Strings.TIPS.stepReg))
 			h.add_child(_ops_menu(st, set_f, Strings.TIPS.stepReg, true))
@@ -194,6 +194,10 @@ static func _grade_fields(st: Dictionary, set_f: Callable) -> HBoxContainer:
 			h.add_child(_num_edit(st.get("keep"), func(v):
 				if v != st.get("keep"):
 					set_f.call("keep", null if v == null else floorf(v)), Strings.TIPS.stepKeep))
+			# 3.8.0: a third line, so the second one still fits the editor
+			var h2 := U.hbox([U.label("Max out", "Muted", Strings.TIPS.stepMax),
+				U.option(Routines.MAX_OUT.map(func(n): return [n, str(n)]), int(JS.num(st.get("max", 2))), func(v): set_f.call("max", int(v)), Strings.TIPS.stepMax)], 3)
+			return U.vbox([h, h2], 1)
 		_:
 			h.add_child(U.label("Grade", "Muted", Strings.TIPS.stepGrade))
 			h.add_child(_ops_menu(st, set_f, Strings.TIPS.stepGrade, false))

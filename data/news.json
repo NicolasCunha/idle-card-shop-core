@@ -1,6 +1,13 @@
 {
  "items": [
   {
+   "id": "2026-12-04-conveyor",
+   "date": "2026-12-04",
+   "version": "3.8.0",
+   "title": "Routines as a conveyor",
+   "text": "Each routine step now works on what the step before made: Open opens what Buy bought, Grade takes what Open pulled. New Sell slab as bulk step, Buy on Any, and grading upgrades up to 10,000 cards, half fees and half time."
+  },
+  {
    "id": "2026-12-03-staff-now",
    "date": "2026-12-03",
    "version": "3.7.0",

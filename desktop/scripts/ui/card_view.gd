@@ -16,6 +16,10 @@ var is_new := false
 var glow := 0.0 # celebration glow, 0-1
 var part := "all" # "scan": only the card face; "overlay": only badges (card_tilt.gd)
 var _key := ""
+## Text and badges are drawn by a child with nearest filtering (3.8.0): this
+## node filters linearly for the scans, which blurred the pixel font.
+var _ov: Control
+var _ops: Array = []
 
 
 func setup(s: Dictionary, c: Dictionary, sz := "sm") -> CardView:
@@ -32,6 +36,15 @@ func setup(s: Dictionary, c: Dictionary, sz := "sm") -> CardView:
 
 
 func _ready() -> void:
+	_ov = Control.new()
+	_ov.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ov.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_ov)
+	_ov.draw.connect(func():
+		for f in _ops:
+			f.call())
+	draw.connect(_ov.queue_redraw)
 	if CardImages.inst and _key != "":
 		CardImages.inst.loaded.connect(_on_loaded)
 
@@ -48,6 +61,7 @@ func set_count(n: int) -> void:
 
 
 func _draw() -> void:
+	_ops.clear()
 	var r := Rect2(Vector2.ZERO, size)
 	var rar: Dictionary = cset.rarities[card.rarity]
 	var rc := Color(rar.color)
@@ -86,10 +100,10 @@ func _draw() -> void:
 				var max_w := size.x - 6
 				while nm.length() > 1 and font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x > max_w:
 					nm = nm.substr(0, nm.length() - 1)
-				draw_string(font, Vector2(3, art.end.y + 9), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Palette.c.text, a))
-				draw_string(font, Vector2(3, size.y - 4), "%s %s" % [rar.short, card.get("number", "")], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Palette.c.muted, a))
+				_txt(font, Vector2(3, art.end.y + 9), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Palette.c.text, a))
+				_txt(font, Vector2(3, size.y - 4), "%s %s" % [rar.short, card.get("number", "")], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Palette.c.muted, a))
 			else:
-				draw_string(font, Vector2(3, size.y - 4), rar.short, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Palette.c.muted, a))
+				_txt(font, Vector2(3, size.y - 4), rar.short, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(Palette.c.muted, a))
 	if part == "all":
 		_badges(font)
 
@@ -107,16 +121,30 @@ func _corner(font: Font, rar: Dictionary, rc: Color, a: float) -> void:
 	var t: String = rar.short
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 3
 	var p := Vector2(size.x - w - 1, 1)
-	draw_rect(Rect2(p, Vector2(w, 10)), Color(rc, a))
-	draw_string(font, p + Vector2(2, 8), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.16, 0.12, 0.1, a))
+	_rect(Rect2(p, Vector2(w, 10)), Color(rc, a))
+	_txt(font, p + Vector2(2, 8), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.16, 0.12, 0.1, a))
 
 
 func _badge(font: Font, t: String, p: Vector2, bg: Color, fg: Color) -> void:
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 3
-	draw_rect(Rect2(p, Vector2(w, 10)), bg)
-	draw_string(font, p + Vector2(2, 8), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, fg)
+	_rect(Rect2(p, Vector2(w, 10)), bg)
+	_txt(font, p + Vector2(2, 8), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, fg)
 
 
 func _center_text(font: Font, t: String, r: Rect2, col: Color) -> void:
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
-	draw_string(font, Vector2(floor(r.position.x + (r.size.x - w) / 2), floor(r.position.y + r.size.y / 2 + 3)), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, col)
+	_txt(font, Vector2(floor(r.position.x + (r.size.x - w) / 2), floor(r.position.y + r.size.y / 2 + 3)), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, col)
+
+
+func _txt(font: Font, pos: Vector2, t: String, al: int, w: float, fs: int, col: Color) -> void:
+	if _ov == null:
+		draw_string(font, pos, t, al, w, fs, col)
+		return
+	_ops.append(func(): _ov.draw_string(font, pos, t, al, w, fs, col))
+
+
+func _rect(rc: Rect2, col: Color) -> void:
+	if _ov == null:
+		draw_rect(rc, col)
+		return
+	_ops.append(func(): _ov.draw_rect(rc, col))

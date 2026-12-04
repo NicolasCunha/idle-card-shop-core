@@ -22,18 +22,14 @@ func sig() -> String:
 ## Share of the trip done, 0..1, from the market clock (stops while closed).
 static func progress(box: Dictionary) -> float:
 	var s := App.state
-	var span := maxf(1.0, float(box.due) - float(box.sent))
-	var now := Game.game_now(s, Game.now_ms())
-	var in_day := 1.0 - Market.ms_until_next_day(now) / float(Market.DAY_MS)
-	return clampf((float(s.day) - float(box.sent) + in_day) / span, 0.0, 1.0)
+	var span := maxf(0.01, float(box.due) - float(box.sent))
+	return clampf((Grading.day_now(s, Game.now_ms()) - float(box.sent)) / span, 0.0, 1.0)
 
 
 ## Real time until the box is back, in seconds (the shop open all along).
 static func time_left(box: Dictionary) -> float:
-	var s := App.state
-	var now := Game.game_now(s, Game.now_ms())
-	var days := int(box.due) - int(s.day) - 1
-	return maxf(0.0, (days * Market.DAY_MS + Market.ms_until_next_day(now)) / 1000.0)
+	var dn := Grading.day_now(App.state, Game.now_ms())
+	return maxf(0.0, (float(box.due) - dn) * Market.DAY_MS / 1000.0)
 
 
 static func stage(box: Dictionary) -> String:
@@ -66,8 +62,8 @@ func build() -> void:
 		var all := U.small("Open all %d" % unopened, func():
 			var r := Grading.open_all(App.state, App.sets)
 			if r[0]:
-				App.main.sfx("coin" if r[1] else "click")
-				App.main.toast("%d boxes, %d slabs to case" % r)
+				App.main.sfx("tear")
+				App.main.toast("%d boxes, %d slabs" % r)
 			App.main.redraw(true), Strings.TIPS.openAll)
 		head.add_child(U.tag(all, "boxes-open-all"))
 	var bx := U.box([head])

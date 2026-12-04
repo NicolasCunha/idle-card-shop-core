@@ -34,6 +34,23 @@ In game: **Routines** (tab name, button `New routine`). Short, plain English, fi
 - Grade step's registry test (3.5.1): labelled `In registry`; `none` shows as `not in`. It tests the grade of the card's slab already in the registry (0 when none), not the grade the card will get.
 - Tutorial rev 12 → 13: `routine` (New routine, when 2 staff) and `routine-staff` (Work picker).
 
+## Conveyor (desktop 3.8.0, Nicolas 2026-12-04)
+
+"A routine is a conveyor": each action step works on what the step before it made. The employee carries a runtime hand (`_hand` = {k, items}, never saved; a new pass starts empty-handed):
+
+| Step | Works on (hand) | Without that hand | Hands on |
+| --- | --- | --- | --- |
+| Buy | - | buys (Any = cheapest booster today) | packs bought (set ids) |
+| Open | packs: opens exactly those | storage, then warehouses | cards pulled ([set, card]) |
+| Grade | cards: priciest that passes Keep, Min $, registry test, Max out | binder (priciest spare) | the cards it did not send |
+| Price | cards: lists them (under the bulk rule: to bulk) | binder spares | the rest |
+| Bulk | cards: sells those under the cap | binder spares | the rest |
+| Open grade box | - | oldest box back | its slabs ([set, card, grade]) |
+| Upgrade registry | slabs from the hand still yours (slabs or case) | your slabs and the case | the rest |
+| Sell slab / Sell slab as bulk | slabs from the hand still in your slabs | your slabs | the rest |
+
+A step that makes something (Buy, Open, Open grade box) replaces the hand with what it made, even nothing: if Buy buys nothing, Open opens nothing that pass. Steps that take a hand drop the items they use and pass the rest on. If / Else / End leave the hand alone. A hand holds at most 500 items. Code: `Routines.MAKES`, `TAKES`, `_hand_of`, `_end_step`.
+
 ## Original draft
 
 ## Model

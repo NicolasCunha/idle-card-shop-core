@@ -127,18 +127,4 @@ func build() -> void:
 	rv.add_child(U.kv("Collectors", live_text(U.label(""), func():
 		return "about every %s" % Fmt.sec(Grading.collector_interval(App.state))), Strings.TIPS.collectors))
 	rv.add_child(U.kv("Sold", live_text(U.label(""), func(): return Fmt.num(JS.num(App.state.stats.get("slabsSold"))))))
-	rv.add_child(U.sep())
-	var g := U.grid(3, [], 6)
-	for key in Game.GRADING_UPGRADES:
-		var k: String = key
-		var lvl: int = App.state.upgrades[k]
-		var d: Dictionary = Game.UPGRADES[k]
-		var txt: Dictionary = Strings.UPGRADE_TEXT[k]
-		g.add_child(U.vbox([U.label(txt.name), U.label(txt.effect, "Muted")], 0))
-		g.add_child(U.expand(U.right(U.label("Lv %d / %d" % [lvl, d.max], "Muted"))))
-		if lvl >= d.max:
-			g.add_child(U.label("Max", "Muted"))
-		else:
-			var cost := Game.upgrade_cost(k, lvl)
-			g.add_child(cost_btn(U.small(Fmt.money(cost), func(): App.main.act(func(): return Game.buy_upgrade(App.state, k), "coin")), cost))
-	rv.add_child(U.tag(g, "slab-upgrades"))
+

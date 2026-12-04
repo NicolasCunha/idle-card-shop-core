@@ -869,6 +869,8 @@ func _shots_grading() -> void:
 	App.ui.staffPick = state.staff[1].id
 	switch_tab("staff")
 	await snap.call("g07-staff")
+	switch_tab("binder")
+	await snap.call("g08-binder")
 	print("shots: ", dir)
 	get_tree().quit()
 
@@ -2438,12 +2440,7 @@ func show_grades(box: Dictionary) -> void:
 		flow.add_child(cell)
 	var head := U.hbox([U.label("Box #%d · %s" % [box.id, Strings.SERVICE_NAMES.get(box.svc, "")], "Head"), U.grow(),
 		U.label("%d slabs" % items.size(), "Muted")], 6)
-	var first: bool = box.back and not box.seen
-	var listed := Grading.open_box(state, sets, box)
-	if first:
-		var kept := items.size() - listed
-		head.add_child(U.label("%d to the case" % listed + (", %d kept" % kept if kept > 0 else ""), "Up" if listed else "Muted",
-			Strings.TIPS.openToCase))
+	Grading.open_box(state, sets, box)
 	var foot := U.hbox([U.label("Raw %s" % Fmt.money(raw), "Muted"), U.label("Slabs %s" % Fmt.money(worth), "Up", Strings.TIPS.slabValue), U.grow(),
 		U.btn("Done", close_overlay),
 		U.btn("To slab case", func():

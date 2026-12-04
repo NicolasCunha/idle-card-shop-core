@@ -46,12 +46,15 @@ const UPGRADES := {
 	"reputation": {"baseCost": 120.0, "growth": 1.85, "max": 15},
 	"staffRoom": {"baseCost": 150.0, "growth": 2.2, "max": 29, "softFrom": 8, "softGrowth": 1.35},
 	"fame": {"baseCost": 200.0, "growth": 1.5, "max": 19, "start": 1},
-	# Grading place (3.3.0): shown there, not in the Office.
-	"gradingSlots": {"baseCost": 400.0, "growth": 1.8, "max": 10},
+	# Grading (3.3.0; in the Office with the rest since 3.8.0, once grading
+	# is unlocked). gradingSlots levels index Grading.SLOTS_AT.
+	"gradingSlots": {"baseCost": 400.0, "growth": 2.0, "max": 13},
+	"gradingFee": {"baseCost": 1000.0, "growth": 2.2, "max": 10},
+	"gradingSpeed": {"baseCost": 1500.0, "growth": 2.3, "max": 10},
 	"slabCase": {"baseCost": 500.0, "growth": 1.6, "max": 15},
 	"slabLights": {"baseCost": 800.0, "growth": 1.7, "max": 10},
 }
-const GRADING_UPGRADES := ["slabCase", "slabLights", "gradingSlots"]
+const GRADING_UPGRADES := ["gradingSlots", "gradingFee", "gradingSpeed", "slabCase", "slabLights"]
 const UPGRADE_KEYS := ["storage", "showcase", "marketing", "reputation", "staffRoom", "fame"]
 
 const RICH_SHARE := 0.10
@@ -316,7 +319,7 @@ static func new_state(sets: Dictionary, order: Array, now: int = -1) -> Dictiona
 		"staff": [],
 		"routines": [],
 		"upgrades": {"storage": 0, "showcase": 0, "marketing": 0, "reputation": 0, "staffRoom": 0, "fame": 0,
-			"gradingSlots": 0, "slabCase": 0, "slabLights": 0},
+			"gradingSlots": 0, "gradingFee": 0, "gradingSpeed": 0, "slabCase": 0, "slabLights": 0},
 		"rules": {
 			"buySet": first,
 			"openSet": first,
@@ -1944,7 +1947,7 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 		else:
 			_customer_visit(state, sets)
 			state.customerTimer += customer_interval(state) * (0.5 + _r())
-	Grading.tick(state, sets)
+	Grading.tick(state, sets, now)
 	Grading.tick_collectors(state, sets, dt)
 	var t1 := Time.get_ticks_usec()
 	for emp in state.staff.duplicate():
