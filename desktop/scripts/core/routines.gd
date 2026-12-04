@@ -155,7 +155,20 @@ static func set_field(state: Dictionary, r: Dictionary, i: int, key: String, val
 		r.steps[i] = n
 	else:
 		st[key] = value
+		# 3.8.1: a test picked from "any" kept gv 0 while the menu showed 10,
+		# so "< 10" really was "< 0" and nothing passed.
+		if key == "op" and st.has("gv"):
+			st.gv = _fix_gv(st.op, st.gv)
 	changed(state, r)
+
+
+## A grade to test against for a comparison: 1-10; 0 or less becomes 10 (what
+## the grade menu shows first).
+static func _fix_gv(op, gv) -> int:
+	var g := int(JS.num(gv))
+	if op in ["lt", "le", "eq", "ge", "gt"] and g < 1:
+		return 10
+	return clampi(g, 0, 10)
 
 
 ## Every edit resets the employees on this routine to its top.
@@ -842,6 +855,8 @@ static func sanitize(state: Dictionary, sets: Dictionary) -> void:
 				n.op = st.op
 			if n.has("gv") and (st.get("gv") is int or st.get("gv") is float):
 				n.gv = clampi(int(st.gv), 0, 10)
+			if n.has("gv"):
+				n.gv = _fix_gv(n.get("op", "any"), n.gv)
 			if n.has("max") and (st.get("max") is int or st.get("max") is float) and MAX_OUT.has(int(st.max)):
 				n.max = int(st.max)
 			steps.append(n)

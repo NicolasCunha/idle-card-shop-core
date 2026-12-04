@@ -1,5 +1,9 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.8.1
+- Fixed slab steps (Upgrade registry, Sell slab, Sell slab as bulk) that did nothing after switching the Grade test from any to <, <=, =, >= or >. The menu showed 10, but the step tested against 0, so no slab passed. Such steps now test against 10, also in saved routines.
+- The grade menu on slab steps lists 10 down to 1.
+
 3.8.0
 - Routines work like a conveyor belt. Each step works on what the step before made: Open opens the boosters Buy bought, Grade, Price and Bulk take the cards Open pulled, Upgrade registry, Sell slab and Sell slab as bulk take the slabs Open grade box returned. What a step leaves goes on to the next. The first step of a pass, or a step after one that makes something else, works from storage, the binder or your slabs as before. If Buy buys nothing, Open opens nothing that pass.
 - Grade: Max out caps how many copies of one card are out for grading at once (default 2). 3.7.1 had no cap, so a routine could fill whole boxes with one card.

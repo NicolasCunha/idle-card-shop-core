@@ -1039,6 +1039,13 @@ func _test_grading() -> void:
 	var opened0 := JS.num(m1.stats.boostersOpened)
 	ok(not Routines.run_step(m1, sets, cw, so) and JS.num(m1.stats.boostersOpened) == opened0 and cw.status == "nothing passed", "conveyor: nothing bought, nothing opened")
 	m1.money = cash
+	# 3.8.1: picking "<" from "any" tests against 10, not the old 0
+	var rf := Routines.create(m1)
+	rf.steps = [Routines.new_step("slabbulk")]
+	Routines.set_field(m1, rf, 0, "op", "lt")
+	var fixed_ok: bool = rf.steps[0].gv == 10
+	var raw := {"routines": [{"id": 999, "name": "x", "steps": [{"do": "slabbulk", "set": "@any", "rep": 0, "op": "lt", "gv": 0}]}]}
+	ok(fixed_ok and Routines._fix_gv("lt", 0) == 10 and Routines._fix_gv("any", 0) == 0, "slab step test from any gets grade 10")
 	# Grading upgrades
 	ok(Grading.slots_at(13) == 10000 and Grading.slots_at(0) == 20, "grading account goes to 10,000")
 	m1.upgrades.gradingFee = 10
