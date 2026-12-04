@@ -157,11 +157,12 @@ const STEP_TIPS := {
 	"buy": "Any buys the cheapest booster the distributor has today.",
 	"slabreg": "Puts a slab in the registry when its grade beats the one there. The lower slab comes back to you. Looks in your slabs and the slab case.",
 }
-const PICKER_NAMES := {"@same": "Same set", "@least": "Least complete", "@next": "Next incomplete", "@newest": "Newest", "@any": "Any"}
+const PICKER_NAMES := {"@same": "Same set", "@least": "Least complete", "@next": "Next incomplete", "@reg": "Registry incomplete", "@newest": "Newest", "@any": "Any"}
 const PICKER_TIPS := {
 	"@same": "The collection the step above used.",
 	"@least": "The released collection with the smallest share of its cards in the binder. Spreads work over every set.",
 	"@next": "The first released collection, in release order, that is not complete. Finishes one set before the next.",
+	"@reg": "The first released collection, in release order, whose registry is not all grade 10.",
 	"@newest": "The latest released collection.",
 	"@any": "Every collection.",
 }
@@ -252,6 +253,7 @@ const TIPS := {
 	"recallCase": "Back to your slabs.",
 	"regTier": "Bronze 25%, Silver 50%, Gold 75%, Platinum 90% of the top score. +2%, +4%, +6%, +10% sale price for this collection.",
 	"regOut": "Take it out of the registry.",
+	"viewSlab": "View slab.",
 	"gradeMin": "Hide cheaper cards.",
 	"buy": "Sealed boosters from the distributor. Less supply left, higher price.",
 	"buyAll": "As many as your cash and storage allow.",

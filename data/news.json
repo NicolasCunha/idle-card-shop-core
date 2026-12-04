@@ -1,6 +1,13 @@
 {
  "items": [
   {
+   "id": "2026-12-04-slab-view",
+   "date": "2026-12-04",
+   "version": "3.9.0",
+   "title": "Slabs up close",
+   "text": "Click a slab in Slabs, the slab case or the registry to see the card in its case. Routines can pick Registry incomplete: the first set whose registry is not all 10s."
+  },
+  {
    "id": "2026-12-04-conveyor",
    "date": "2026-12-04",
    "version": "3.8.0",

@@ -465,7 +465,7 @@ func _test_26() -> void:
 		have[secret[0].id] = 0
 		ok(BT.star_text(BT.stars(s, tr)) == "☆", "selling a secret takes the filled star away")
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
-	ok(int(Tutorial.data.revision) == 32, "tutorial rev 32")
+	ok(int(Tutorial.data.revision) == 33, "tutorial rev 33")
 	ok(Fmt.money(1.5e12) == "$1.50T" and Fmt.money(1e15) == "$1.00Qa" and Fmt.money(2e40).contains("e40"), "big money uses T, Qa and e", Fmt.money(1e15) + " " + Fmt.money(2e40))
 	# 2.8.0: bulk one card, ownership version, tutorial bonus once, warehouse upgrades.
 	var bk := Game.new_state(sets, data.order, 1795800001000)
@@ -873,6 +873,24 @@ func _test_grading() -> void:
 	var room := Grading.slots_free(s)
 	var sent := Grading.send(s, holos.map(func(c): return [base, c]), "express")
 	ok(sent == mini(mini(holos.size(), Grading.BOX_MAX), room) and Grading.slots_free(s) == room - sent, "grading: a box fits the account's free slots", "%d of %d" % [sent, holos.size()])
+	# 3.9.0: Registry incomplete picks the first set whose registry is not all 10s.
+	var rp := _grading_shop(sets, data.order, now)
+	var first_rel = Routines._released(rp, sets)[0].id
+	ok(Routines.pick(rp, sets, {}, "@reg") == first_rel, "picker Registry incomplete: an empty registry counts")
+	rp.registry[base.id] = {}
+	for c in base.cards:
+		rp.registry[base.id][c.id] = 10
+	var nxt = Routines.pick(rp, sets, {}, "@reg")
+	ok(nxt != base.id, "picker Registry incomplete skips a set with every card at 10", str(nxt))
+	# 3.9.0: storage never goes over its cap (shipments wait, recall fits).
+	var full := _grading_shop(sets, data.order, now)
+	full.stock[base.id] = Game.stock_capacity(full) - Game.storage_used(full) + JS.num(full.stock.get(base.id))
+	full.properties.ships.append({"g": "b:" + base.id, "n": 5, "arrive": full.day})
+	full.shelf.append({"g": "b:" + base.id, "p": 4.0, "n": 3})
+	Game.recall_shelf(full)
+	_run(full, sets, 10)
+	ok(Game.storage_used(full) <= Game.stock_capacity(full) and full.properties.ships.size() == 1 and full.shelf.size() == 1,
+		"storage full: shipment waits, shelf stays", "%d / %d" % [Game.storage_used(full), Game.stock_capacity(full)])
 	# 3.8.3: a box sent late in the day still travels the whole trip.
 	var late := _grading_shop(sets, data.order, now)
 	_run(late, sets, int(Game.DAY_SECONDS * 0.9))

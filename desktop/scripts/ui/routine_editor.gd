@@ -71,6 +71,8 @@ static func _indent(depth: int) -> Control:
 static func _sets(with_any: bool) -> Array:
 	var out: Array = []
 	for p in Routines.PICKERS:
+		if p == "@reg" and not JS.truthy(App.state.unlocked.get("registry")):
+			continue # shown once the registry is (3.9.0)
 		if p != "@any" or with_any:
 			out.append([p, Strings.PICKER_NAMES[p], Strings.PICKER_TIPS[p]])
 	out.append_array(App.set_items())

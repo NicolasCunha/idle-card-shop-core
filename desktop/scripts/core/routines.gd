@@ -22,7 +22,7 @@ const KINDS := ["buy", "open", "price", "bulk", "grade", "slabopen", "slabreg", 
 const GRADE_ACTIONS := ["grade", "slabopen", "slabreg", "slabsell", "slabbulk"]
 ## Actions whose collection may be Any.
 const ANY_OK := ["buy", "price", "bulk", "grade", "slabopen", "slabreg", "slabsell", "slabbulk"]
-const PICKERS := ["@same", "@least", "@next", "@newest", "@any"]
+const PICKERS := ["@same", "@least", "@next", "@reg", "@newest", "@any"]
 const CONDS := ["incomplete", "complete", "packs", "nopacks", "room", "money", "slabs", "gradeRoom", "caseRoom"]
 const SET_CONDS := ["incomplete", "complete", "packs", "nopacks"]
 const REPEATS := [1, 5, 0]
@@ -279,6 +279,14 @@ static func pick(state: Dictionary, sets: Dictionary, emp: Dictionary, picker):
 				if not complete(state, s):
 					return s.id
 			return null
+		"@reg":
+			# 3.9.0 (Nicolas 2026-12-04): the first released collection whose
+			# registry is not all grade 10 yet.
+			for s in _released(state, sets):
+				var sc := Grading.registry_score(state, s)
+				if sc.points < sc.max:
+					return s.id
+			return null
 		"@newest":
 			var rel := _released(state, sets)
 			return rel.back().id if rel.size() else null
@@ -292,7 +300,7 @@ static func check(state: Dictionary, sets: Dictionary, emp: Dictionary, st: Dict
 		if sid == null and st.get("set", "@same") == "@same":
 			sid = state.rules.buySet
 		if sid == null or not sets.has(sid):
-			return cond == "complete" and st.get("set") in ["@least", "@next"]
+			return cond == "complete" and st.get("set") in ["@least", "@next", "@reg"]
 		emp["_cur"] = sid
 		match cond:
 			"incomplete": return not complete(state, sets[sid])
@@ -315,7 +323,7 @@ static func run_step(state: Dictionary, sets: Dictionary, emp: Dictionary, st: D
 	var picker = st.get("set", "@same")
 	var sid = pick(state, sets, emp, picker)
 	emp["_sid"] = sid # for the logic log
-	if sid == null and (picker == "@least" or picker == "@next"):
+	if sid == null and (picker == "@least" or picker == "@next" or picker == "@reg"):
 		emp.status = "all complete"
 		return false
 	if st.do == "buy" and picker == "@any":
@@ -705,7 +713,7 @@ static func _picker_name(p) -> String:
 ## What the picker sees: "Least complete -> fossil (40%; next jungle 52%, base 61%)".
 static func picker_text(state: Dictionary, sets: Dictionary, emp: Dictionary, picker, sid) -> String:
 	var t := _picker_name(picker)
-	if picker == "@same" or picker == "@any" or picker == "@newest" or picker == "@next":
+	if picker == "@same" or picker == "@any" or picker == "@newest" or picker == "@next" or picker == "@reg":
 		if picker == "@same" and sid == null:
 			return t + " -> none yet"
 		return t + (" -> %s" % sid if sid != null else (" -> all sets" if picker == "@any" else " -> none"))

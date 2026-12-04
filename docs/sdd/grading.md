@@ -70,3 +70,8 @@ Grading tour: `grading-go`, `grading-cards`, `grading-box`, `grading-boxes` (rev
 ## Review shots
 
 `godot --path desktop -- --shots-grading` (SHOTS_DIR, SHOT_SIZE, SHOT_DARK).
+
+## 3.9.0 (Nicolas 2026-12-04)
+
+- Slab view (`ui/slab_view.gd`, `main.show_slab`): a slab's grade or name in Slabs and the slab case, or a registry cell, opens the card in its case: label (name, set, number, grade and word), the card (CardTilt, driven by the slab) in a clipped well, a clear front with a shine. Parallax: the card shifts 4 px x zoom with the mouse, the label 1 px, the shine 18 px the other way. Reduce motion: still. The registry's Take out is a button in this view (no confirm: it can be put back).
+- Routine picker `@reg` "Registry incomplete": the first released collection whose registry points are below 10 x its cards. Listed once `unlocked.registry`.

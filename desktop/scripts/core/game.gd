@@ -1572,21 +1572,25 @@ static func list_good(state: Dictionary, sets: Dictionary, g: String, n: float, 
 	return k
 
 
+## Back to storage only as many as fit (3.9.0); the rest stay on the shelf.
 static func recall_shelf_item(state: Dictionary, i: int) -> int:
 	if i < 0 or i >= state.shelf.size():
 		return 0
 	var it: Dictionary = state.shelf[i]
-	_add_goods(state, it.g, it.n)
-	state.shelf.remove_at(i)
-	return int(it.n)
+	var k := int(minf(it.n, floorf(storage_free(state) / good_space(it.g))))
+	if k <= 0:
+		return 0
+	_add_goods(state, it.g, k)
+	it.n -= k
+	if it.n <= 0:
+		state.shelf.remove_at(i)
+	return k
 
 
 static func recall_shelf(state: Dictionary) -> int:
 	var n := 0
-	for it in state.shelf:
-		_add_goods(state, it.g, it.n)
-		n += int(it.n)
-	state.shelf = []
+	for i in range(state.shelf.size() - 1, -1, -1):
+		n += recall_shelf_item(state, i)
 	return n
 
 
@@ -1819,7 +1823,10 @@ static func _tick_properties(state: Dictionary, sets: Dictionary, dt: float) -> 
 	if p.ships.size():
 		var keep := []
 		for sh in p.ships:
-			if sh.arrive <= state.day and good_info(sets, sh.g) != null:
+			# 3.9.0: a shipment waits at the door while the shop is full
+			# (Buy could fill the room it was sent for; storage went over).
+			if sh.arrive <= state.day and good_info(sets, sh.g) != null \
+					and stock_capacity(state) - storage_used(state) >= good_space(sh.g) * sh.n:
 				_add_goods(state, sh.g, sh.n)
 			elif good_info(sets, sh.g) != null:
 				keep.append(sh)
