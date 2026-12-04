@@ -41,7 +41,6 @@ const LIGHTS_PER := 0.2
 const COLLECTOR_LOOKS := 2
 const COLLECTOR_MIN := 10.0
 const COLLECTOR_MAX := 300.0
-const BACK_KEEP := 20
 const UNLOCK_EARNED := 2500.0
 const REG_TIERS := [
 	{"at": 0.25, "bonus": 0.02, "name": "Bronze"},
@@ -261,38 +260,23 @@ static func tick(state: Dictionary, sets: Dictionary, now: int = -1) -> void:
 		LogicLog.i("grading", "box #%d back: %s" % [b.id, ", ".join(PackedStringArray(b.items.map(func(it): return "%s/%s %d" % it)))], "back")
 	state.erase("_gradeDue")
 	_bump(state, "_gradeVer")
-	_trim_back(state)
-
-
-## Keeps the last BACK_KEEP returned boxes (for the reveal), unseen ones first.
-static func _trim_back(state: Dictionary) -> void:
-	var back: Array = state.grading.boxes.filter(func(b): return b.back)
-	var extra := back.size() - BACK_KEEP
-	for b in back:
-		if extra <= 0:
-			break
-		if b.seen:
-			state.grading.boxes.erase(b)
-			extra -= 1
 
 
 static func unseen(state: Dictionary) -> Array:
 	return state.grading.boxes.filter(func(b): return b.back and not b.seen)
 
 
-static func mark_seen(state: Dictionary, box: Dictionary) -> void:
-	box.seen = true
-	_trim_back(state)
-
-
-## Opening a box that is back marks it opened; its slabs are already in
-## your slabs (3.8.0, Nicolas 2026-12-04: no longer to the slab case, which
-## stalled routines on "case full"). "To slab case" in the reveal still lists
-## them. Returns how many slabs the box held, 0 if it was opened before.
+## Opening a box that is back takes it off the list; its slabs are already in
+## your slabs (3.8.0: never to the slab case). 3.8.2 (Nicolas 2026-12-04): an
+## opened box leaves the save, "either closed or opened and gone to the slabs".
+## The reveal's "To slab case" still works on the box it shows. Returns how
+## many slabs the box held, 0 if it was not back or already opened.
 static func open_box(state: Dictionary, sets: Dictionary, box: Dictionary) -> int:
 	if not box.back or box.seen:
 		return 0
-	mark_seen(state, box)
+	box.seen = true
+	state.grading.boxes.erase(box)
+	_bump(state, "_gradeVer")
 	LogicLog.i("grading", "box #%d opened: %d slabs" % [box.id, box.items.size()])
 	return box.items.size()
 
@@ -703,7 +687,7 @@ static func recall_one(state: Dictionary, sid: String, cid: String, g: int) -> b
 static func open_all(state: Dictionary, sets: Dictionary) -> Array:
 	var n := 0
 	var k := 0
-	for b in unseen(state):
+	for b in unseen(state).duplicate():
 		k += open_box(state, sets, b)
 		n += 1
 	return [n, k]
@@ -731,10 +715,10 @@ static func sanitize(state: Dictionary, sets: Dictionary) -> void:
 			if it is Array and it.size() == 3 and it[0] is String and it[1] is String and (it[2] is int or it[2] is float) \
 					and sets.has(it[0]) and sets[it[0]].by_id.has(it[1]):
 				items.append([it[0], it[1], clampi(int(it[2]), 1, 10)])
-		if items.is_empty():
-			continue
 		var id := int(JS.num(b.get("id")))
 		top = maxi(top, id)
+		if items.is_empty() or (bool(b.get("back", false)) and bool(b.get("seen", false))):
+			continue # opened boxes leave the save (3.8.2)
 		boxes.append({"id": id, "svc": b.svc, "sent": int(JS.num(b.get("sent"))), "due": JS.num(b.get("due")),
 			"back": bool(b.get("back", false)), "seen": bool(b.get("seen", false)), "items": items})
 	gr.boxes = boxes

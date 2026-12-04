@@ -465,7 +465,7 @@ func _test_26() -> void:
 		have[secret[0].id] = 0
 		ok(BT.star_text(BT.stars(s, tr)) == "☆", "selling a secret takes the filled star away")
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
-	ok(int(Tutorial.data.revision) == 31, "tutorial rev 31")
+	ok(int(Tutorial.data.revision) == 32, "tutorial rev 32")
 	ok(Fmt.money(1.5e12) == "$1.50T" and Fmt.money(1e15) == "$1.00Qa" and Fmt.money(2e40).contains("e40"), "big money uses T, Qa and e", Fmt.money(1e15) + " " + Fmt.money(2e40))
 	# 2.8.0: bulk one card, ownership version, tutorial bonus once, warehouse upgrades.
 	var bk := Game.new_state(sets, data.order, 1795800001000)
@@ -896,6 +896,11 @@ func _test_grading() -> void:
 	ok(Grading.open_box(op, sets, ob) == 8 and ob.seen and op.slabCase.is_empty() and Grading.total_slabs(op) == 8,
 		"grading: opening a box keeps its slabs in your slabs")
 	ok(Grading.open_box(op, sets, ob) == 0, "grading: a box opens once")
+	ok(not op.grading.boxes.has(ob), "grading: an opened box leaves the list")
+	var keep_n: int = op.grading.boxes.size()
+	op.grading.boxes.append({"id": 9999, "svc": "economy", "sent": 0, "due": 1.0, "back": true, "seen": true, "items": ob.items.duplicate(true)})
+	Grading.sanitize(op, sets)
+	ok(op.grading.boxes.size() == keep_n and op.grading.nextBox > 9999, "grading: boxes saved as opened are dropped on load")
 	var went := Grading.box_to_case(op, sets, ob)
 	var low_in := 10
 	for it in op.slabCase:
@@ -1076,7 +1081,7 @@ func _test_grading() -> void:
 	Routines.assign(w.staff[1], w2)
 	_run(w, sets, int(Game.DAY_SECONDS) * 3)
 	var backs: int = w.grading.boxes.filter(func(b): return b.back).size()
-	ok(backs > 0 and Grading.unseen(w).is_empty(), "routine Open box opens the boxes that are back", "%d back" % backs)
+	ok(backs == 0 and JS.num(w.stats.cardsGraded) > 0, "routine Open box opens the boxes that are back", "%d back" % backs)
 	ok(JS.num(w.stats.slabsRegistered) > 0, "routine Upgrade registry takes slabs from the slab case", "%d" % JS.num(w.stats.slabsRegistered))
 	var better := false
 	for it in w.slabCase:

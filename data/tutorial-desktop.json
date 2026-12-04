@@ -1,5 +1,5 @@
 {
- "revision": 31,
+ "revision": 32,
  "steps": [
   {
    "id": "shop-tab",
@@ -560,12 +560,12 @@
   {
    "id": "grading-boxes",
    "title": "Boxes",
-   "text": "Boxes you send are here: where each one is, the time left, and Open when one is back. Open all opens every box that is back.",
+   "text": "Boxes you send are here: where each one is, the time left, and Open when one is back. Open all opens every box that is back. An opened box leaves the list; its slabs are with your slabs.",
    "target": "tab:boxes",
    "when": "visited:grading",
    "done": "visited:boxes",
    "tour": "grading",
-   "rev": 30
+   "rev": 32
   },
   {
    "id": "slab-case",
