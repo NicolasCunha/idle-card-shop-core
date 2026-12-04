@@ -2,13 +2,18 @@ extends TabPanel
 ## Upgrades (ui.js PANELS.upgrades).
 
 
+## Grading upgrades join the list once grading is unlocked (3.8.0).
+static func keys() -> Array:
+	return Game.UPGRADE_KEYS + (Game.GRADING_UPGRADES if Grading.is_unlocked(App.state) else [])
+
+
 func sig() -> String:
-	return str(Game.UPGRADE_KEYS.map(func(k): return App.state.upgrades[k]))
+	return str(keys().map(func(k): return App.state.upgrades[k]))
 
 
 func build() -> void:
 	var g := U.grid(4, [], 8)
-	for key in Game.UPGRADE_KEYS:
+	for key in keys():
 		var k: String = key
 		var lvl: int = App.state.upgrades[k]
 		var d: Dictionary = Game.UPGRADES[k]
@@ -18,6 +23,8 @@ func build() -> void:
 		var effect: String = txt.effect
 		if k == "storage":
 			effect += " · " + Fmt.num(Game.storage_at(lvl)) + ("" if mx else " → " + Fmt.num(Game.storage_at(lvl + 1)))
+		elif k == "gradingSlots":
+			effect += " · " + Fmt.num(Grading.slots_at(lvl)) + ("" if mx else " → " + Fmt.num(Grading.slots_at(lvl + 1)))
 		g.add_child(U.label(txt.name))
 		g.add_child(U.expand(U.label(effect, "Muted")))
 		g.add_child(U.label("Lv %d / %d" % [lvl + start, d.max + start], "Muted"))

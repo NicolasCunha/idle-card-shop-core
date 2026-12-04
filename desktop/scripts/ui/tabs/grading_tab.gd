@@ -198,9 +198,9 @@ func build() -> void:
 		App.main.redraw(true), Strings.TIPS.service), "grade-service"))
 	var svc: String = u.gradeSvc
 	var n: int = u.gradeBox.size()
-	rv.add_child(U.kv("Fee", U.label("%s per card" % Fmt.money(Grading.fee(svc))), Strings.TIPS.service))
-	rv.add_child(U.kv("Away", U.label("%d market days" % Grading.days(svc)), Strings.TIPS.service))
-	rv.add_child(U.kv("Total", U.label(Fmt.money(Grading.fee(svc) * n))))
+	rv.add_child(U.kv("Fee", U.label("%s per card" % Fmt.money(Grading.fee(svc, App.state))), Strings.TIPS.service))
+	rv.add_child(U.kv("Away", U.label(Fmt.duration(Grading.days(svc, App.state) * Game.DAY_SECONDS)), Strings.TIPS.service))
+	rv.add_child(U.kv("Total", U.label(Fmt.money(Grading.fee(svc, App.state) * n))))
 	rv.add_child(U.kv("Out", live_text(U.label(""), func(): return "%d / %d" % [Grading.out_count(App.state), Grading.slots(App.state)]), Strings.TIPS.gradeOut))
 	var send := U.btn("Send box", func():
 		var items := []
@@ -214,23 +214,23 @@ func build() -> void:
 			App.main.toast("Box #%d sent" % (int(App.state.grading.nextBox) - 1))
 		elif Grading.slots_free(App.state) <= 0:
 			App.main.toast("Grading full")
-		elif App.state.money < Grading.fee(App.ui.gradeSvc):
-			App.main.toast("Need %s" % Fmt.money(Grading.fee(App.ui.gradeSvc)))
+		elif App.state.money < Grading.fee(App.ui.gradeSvc, App.state):
+			App.main.toast("Need %s" % Fmt.money(Grading.fee(App.ui.gradeSvc, App.state)))
 		else:
 			App.ui.gradeBox = App.ui.gradeBox.filter(func(x): return App.sets.has(x[0]) and App.sets[x[0]].by_id.has(x[1]) \
 				and Game.copies(App.state, App.sets[x[0]], App.sets[x[0]].by_id[x[1]]) >= 1)
 			App.main.toast("Cards no longer in binder")
 		App.main.redraw(true), "Primary", Strings.TIPS.sendBox)
 	live_dis(send, func(): return App.ui.gradeBox.is_empty() or Grading.slots_free(App.state) <= 0 \
-		or App.state.money < Grading.fee(App.ui.gradeSvc))
+		or App.state.money < Grading.fee(App.ui.gradeSvc, App.state))
 	# Why Send box is off, next to it (3.3.2).
 	var why := live_text(U.label("", "Muted"), func():
 		if App.ui.gradeBox.is_empty():
 			return ""
 		if Grading.slots_free(App.state) <= 0:
 			return "grading full"
-		if App.state.money < Grading.fee(App.ui.gradeSvc):
-			return "need %s" % Fmt.money(Grading.fee(App.ui.gradeSvc))
+		if App.state.money < Grading.fee(App.ui.gradeSvc, App.state):
+			return "need %s" % Fmt.money(Grading.fee(App.ui.gradeSvc, App.state))
 		return "")
 	rv.add_child(U.hbox([U.grow(), why, U.tag(send, "grade-send")], 4))
 

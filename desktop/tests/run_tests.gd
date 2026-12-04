@@ -465,7 +465,7 @@ func _test_26() -> void:
 		have[secret[0].id] = 0
 		ok(BT.star_text(BT.stars(s, tr)) == "☆", "selling a secret takes the filled star away")
 	Tutorial.set_data(GameData.read_json(GameData.content_root() + "data/tutorial-desktop.json"))
-	ok(int(Tutorial.data.revision) == 30, "tutorial rev 30")
+	ok(int(Tutorial.data.revision) == 31, "tutorial rev 31")
 	ok(Fmt.money(1.5e12) == "$1.50T" and Fmt.money(1e15) == "$1.00Qa" and Fmt.money(2e40).contains("e40"), "big money uses T, Qa and e", Fmt.money(1e15) + " " + Fmt.money(2e40))
 	# 2.8.0: bulk one card, ownership version, tutorial bonus once, warehouse upgrades.
 	var bk := Game.new_state(sets, data.order, 1795800001000)
@@ -886,24 +886,25 @@ func _test_grading() -> void:
 	for it in box.items:
 		same = same and Grading.slab_count(s, it[0], it[1], int(it[2])) >= 1
 	ok(same, "grading: slabs carry the box's grades")
-	# 3.4.1: opening a box puts its slabs in the slab case, best first.
+	# 3.8.0: opening a box only marks it opened; its slabs stay in your slabs.
+	# To slab case lists them, best first, while the case has room.
 	var op := _grading_shop(sets, data.order, now)
 	Grading.send(op, holos.slice(0, 8).map(func(c): return [base, c]), "express")
 	_run(op, sets, int(Game.DAY_SECONDS) * 2)
 	var ob: Dictionary = op.grading.boxes[0]
 	var cap := Grading.case_capacity(op)
-	var went := Grading.open_box(op, sets, ob)
+	ok(Grading.open_box(op, sets, ob) == 8 and ob.seen and op.slabCase.is_empty() and Grading.total_slabs(op) == 8,
+		"grading: opening a box keeps its slabs in your slabs")
+	ok(Grading.open_box(op, sets, ob) == 0, "grading: a box opens once")
+	var went := Grading.box_to_case(op, sets, ob)
 	var low_in := 10
 	for it in op.slabCase:
 		low_in = mini(low_in, int(it.g))
 	var high_kept := 0
 	for r in Grading.slab_rows(op, sets):
 		high_kept = maxi(high_kept, r.g)
-	ok(ob.seen and went == mini(8, cap) and op.slabCase.size() == went and Grading.total_slabs(op) == 8 - went,
-		"grading: opening a box fills the slab case", "%d of 8, case %d" % [went, cap])
+	ok(went == mini(8, cap) and op.slabCase.size() == went, "grading: To slab case fills the case", "%d of 8, case %d" % [went, cap])
 	ok(low_in >= high_kept, "grading: the best slabs go to the case first", "%d >= %d" % [low_in, high_kept])
-	ok(Grading.open_box(op, sets, ob) == 0, "grading: a box fills the case only once")
-	# 3.4.4: To slab case moves what is left of a box seen before, when there is room.
 	ok(Grading.box_to_case(op, sets, ob) == 0, "grading: To slab case with a full case moves nothing")
 	op.upgrades.slabCase = 1
 	var more := Grading.box_to_case(op, sets, ob)
@@ -980,6 +981,70 @@ func _test_grading() -> void:
 	for c in base.cards:
 		kept = kept and Game.copies(u, base, c) >= mini(3, int(JS.num(u.rules.keepCopies)))
 	ok(many and kept, "routine Grade sends several copies of a card, keeping Keep")
+	# 3.8.0: Max out caps copies of a card out at once; the conveyor hands
+	# each step what the step before made.
+	var m1 := _grading_shop(sets, data.order, now)
+	var common: Dictionary = base.cards.filter(func(c): return c.rarity == "common")[0]
+	var holo: Dictionary = base.cards.filter(func(c): return c.rarity == "holo")[0]
+	var hand := [[base.id, common.id], ["nope", "x"]]
+	var po = Grading.pick_from(m1, sets, hand, 1.0, 0.0, "any", 0, 2)
+	ok(po != null and po[1].id == common.id and hand.size() == 1, "Grade on the hand picks a card from it, not the priciest in the binder")
+	Grading.send(m1, [[base, holo]], "economy")
+	var p1 = Grading.pick_card(m1, sets, base.id, 1.0, 0.0, "any", 0, 1)
+	ok(p1 != null and p1[1].id != holo.id, "Grade Max out 1 skips a card already out")
+	Game.buy_upgrade(m1, "staffRoom")
+	Game.hire(m1)
+	var cw: Dictionary = m1.staff[0]
+	var sb := Routines.new_step("buy")
+	sb.set = base.id
+	var so := Routines.new_step("open")
+	var sg := Routines.new_step("grade")
+	sg.set = "@same"
+	sg.val = 0.0
+	sg.op = "any"
+	sg.keep = 0.0
+	sg.max = 10
+	var stock0 := JS.num(m1.stock.get(base.id))
+	var ok_buy := Routines.run_step(m1, sets, cw, sb)
+	Routines._end_step(cw)
+	var packs = Routines._hand_of(cw, "packs")
+	packs = packs.duplicate() if packs != null else null
+	var ok_open := Routines.run_step(m1, sets, cw, so)
+	Routines._end_step(cw)
+	var pulled = Routines._hand_of(cw, "cards")
+	pulled = pulled.duplicate() if pulled != null else null
+	var pulled_ids := {}
+	for it in (pulled if pulled != null else []):
+		pulled_ids[it[1]] = true
+	var out0 := Grading.out_count(m1)
+	var ok_grade := Routines.run_step(m1, sets, cw, sg)
+	var left := {}
+	for it in (Routines._hand_of(cw, "cards") if Routines._hand_of(cw, "cards") != null else []):
+		left[it[1]] = int(left.get(it[1], 0)) + 1
+	var sent_id := ""
+	for it in pulled:
+		if int(left.get(it[1], 0)) > 0:
+			left[it[1]] -= 1
+		else:
+			sent_id = it[1]
+	ok(ok_buy and packs is Array and packs.size() == 1 and ok_open and JS.num(m1.stock.get(base.id)) == stock0 and pulled is Array and pulled.size() > 5
+		and ok_grade and Grading.out_count(m1) == out0 + 1 and pulled_ids.has(sent_id), "conveyor: Buy hands its pack to Open, Open hands its cards to Grade", "%s %s %s %s %s %s %s" % [ok_buy, packs, ok_open, JS.num(m1.stock.get(base.id)) - stock0, ok_grade, Grading.out_count(m1) - out0, pulled_ids.keys()])
+	# a failed Buy hands on nothing: Open does not touch storage
+	cw.erase("_hand")
+	cw["_rep"] = 0
+	var cash: float = m1.money
+	m1.money = 0.0
+	Routines.run_step(m1, sets, cw, sb)
+	Routines._end_step(cw)
+	var opened0 := JS.num(m1.stats.boostersOpened)
+	ok(not Routines.run_step(m1, sets, cw, so) and JS.num(m1.stats.boostersOpened) == opened0 and cw.status == "nothing passed", "conveyor: nothing bought, nothing opened")
+	m1.money = cash
+	# Grading upgrades
+	ok(Grading.slots_at(13) == 10000 and Grading.slots_at(0) == 20, "grading account goes to 10,000")
+	m1.upgrades.gradingFee = 10
+	m1.upgrades.gradingSpeed = 10
+	ok(is_equal_approx(Grading.fee("express", m1), 20.0) and is_equal_approx(Grading.days("economy", m1), 4.0) and is_equal_approx(Grading.days("express", m1), 0.5),
+		"grading deal halves fees, speed halves days")
 	var g10 := Routines.new_step("grade")
 	g10.op = "ge"
 	g10.gv = 11
@@ -1017,7 +1082,7 @@ func _test_grading() -> void:
 	_run(oa, sets, int(Game.DAY_SECONDS) * 2)
 	var un: int = Grading.unseen(oa).size()
 	var r_all := Grading.open_all(oa, sets)
-	ok(un > 0 and r_all[0] == un and Grading.unseen(oa).is_empty() and r_all[1] == oa.slabCase.size(), "Open all opens every box that is back", str(r_all))
+	ok(un > 0 and r_all[0] == un and Grading.unseen(oa).is_empty() and r_all[1] == 3 and oa.slabCase.is_empty(), "Open all opens every box that is back", str(r_all))
 	# Save: round trip, and a v10 save gets empty grading fields.
 	var file = JSON.parse_string(SaveData.to_json(u))
 	var back = SaveData.restore(file, sets, data.order)

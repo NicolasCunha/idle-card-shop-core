@@ -132,7 +132,9 @@ const UPGRADE_TEXT := {
 	"fame": {"name": "Fame", "effect": "Richer customers, +3% customers"},
 	"slabCase": {"name": "Bigger slab case", "effect": "+3 slab slots"},
 	"slabLights": {"name": "Case lights", "effect": "+20% collectors"},
-	"gradingSlots": {"name": "Grading account", "effect": "+20 cards out"},
+	"gradingSlots": {"name": "Grading account", "effect": "Cards out"},
+	"gradingFee": {"name": "Grading deal", "effect": "-5% grading fees"},
+	"gradingSpeed": {"name": "Grading speed", "effect": "+10% grading speed"},
 }
 
 ## Grading (3.3.0, docs/sdd/grading.md).
@@ -143,14 +145,16 @@ const OP_NAMES := {"any": "any", "none": "not in", "lt": "<", "le": "<=", "eq": 
 ## Staff routines (Routines, docs/sdd/staff-routines.md).
 ## Collection "game" ids (3.1.0, set picker). Unknown ids show capitalised.
 const GAME_NAMES := {"pokemon": "Pokémon", "magic": "Magic"}
-const STEP_NAMES := {"buy": "Buy", "open": "Open", "price": "Price", "bulk": "Bulk", "grade": "Grade", "slabopen": "Open box", "slabreg": "Upgrade registry", "slabsell": "Sell slab",
+const STEP_NAMES := {"buy": "Buy", "open": "Open", "price": "Price", "bulk": "Bulk", "grade": "Grade", "slabopen": "Open grade box", "slabreg": "Upgrade registry", "slabsell": "Sell slab", "slabbulk": "Sell slab as bulk",
 	"if": "If", "else": "Else", "end": "End"}
 ## What an employee is doing now (Staff > Now, 3.7.0).
 const DOING_NAMES := {"buy": "Buying", "open": "Opening", "price": "Pricing", "bulk": "Bulk selling", "grade": "Grading",
-	"slabopen": "Opening boxes", "slabreg": "Upgrade registry", "slabsell": "Listing slabs"}
+	"slabopen": "Opening grade boxes", "slabreg": "Upgrade registry", "slabsell": "Listing slabs", "slabbulk": "Bulk selling slabs"}
 ## Tooltips on a routine step's action (3.7.0).
 const STEP_TIPS := {
-	"slabopen": "Opens one box that is back. Its slabs go to the slab case while it has room.",
+	"slabopen": "Opens one grade box that is back. Its slabs go to your slabs and on to the next step.",
+	"slabbulk": "Sells a slab to the bulk buyer at 30% of its value.",
+	"buy": "Any buys the cheapest booster the distributor has today.",
 	"slabreg": "Puts a slab in the registry when its grade beats the one there. The lower slab comes back to you. Looks in your slabs and the slab case.",
 }
 const PICKER_NAMES := {"@same": "Same set", "@least": "Least complete", "@next": "Next incomplete", "@newest": "Newest", "@any": "Any"}
@@ -228,14 +232,14 @@ const TIPS := {
 	"stepSvc": "Grading service: slower is cheaper.",
 	"stepReg": "Tests the grade of this card's slab in the registry, not the grade it will get. No slab there counts as 0, so < 10 takes those too. not in: only cards with no slab there.",
 	"stepGrade": "Only slabs whose grade passes this test.",
+	"stepMax": "Copies of one card out for grading at the same time.",
 	"stepMin": "Only cards worth at least this much ungraded.",
 	"service": "Fee per card and market days until the box is back.",
 	"sendBox": "Cards leave the binder now and come back as slabs.",
 	"gradeOut": "Cards out for grading, out of your grading account.",
-	"openBack": "See the grades. The first time, the slabs go to the slab case while it has room.",
-	"openAll": "Open every box that is back. Their slabs go to the slab case while it has room.",
+	"openBack": "See the grades.",
+	"openAll": "Open every grade box that is back.",
 	"toCase": "Put this box's slabs you still have in the slab case, best first, while it has room.",
-	"openToCase": "Slabs put in the slab case for collectors, best first. The rest wait in Slab case > Slabs.",
 	"boxStage": "To the grader, grading, then on the way back.",
 	"boxLeft": "Time until the box is back. Market days stop while the shop is closed.",
 	"gradeAdd": "Add one copy to the box.",

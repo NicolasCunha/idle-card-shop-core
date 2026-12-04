@@ -1,5 +1,14 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.8.0
+- Routines work like a conveyor belt. Each step works on what the step before made: Open opens the boosters Buy bought, Grade, Price and Bulk take the cards Open pulled, Upgrade registry, Sell slab and Sell slab as bulk take the slabs Open grade box returned. What a step leaves goes on to the next. The first step of a pass, or a step after one that makes something else, works from storage, the binder or your slabs as before. If Buy buys nothing, Open opens nothing that pass.
+- Grade: Max out caps how many copies of one card are out for grading at once (default 2). 3.7.1 had no cap, so a routine could fill whole boxes with one card.
+- New step Sell slab as bulk: sells a slab to the bulk buyer at 30% of its value.
+- Buy can pick Any: the cheapest booster the distributor has today.
+- Open box is now Open grade box. Opening a grade box (step, Open, Open all) no longer moves its slabs to the slab case; they stay with your slabs. To slab case in the box view still lists them.
+- Grading upgrades, now in the Office with the others once grading is unlocked: Grading account goes up to 10,000 cards out; new Grading deal (fees down to half) and Grading speed (time down to half; boxes can come back mid-day). Bigger slab case and Case lights moved there too.
+- Card counts in the Binder are sharp again (the number badges were drawn with the scans' smooth filter).
+
 3.7.1
 - Routine Grade sends several copies of the same card at once, as long as the binder keeps the step's Keep. Before, a card already out for grading was skipped, so a routine on one collection sent at most one copy of each card per trip.
 

@@ -13,21 +13,33 @@ class_name Routines
 ## ends; a pass with no action means the employee waits until the next tick.
 ## The place in the routine is runtime (`_pc`, `_cur`, `_rep`, `_acted`, `_why`).
 
-const ACTIONS := ["buy", "open", "price", "bulk", "grade", "slabopen", "slabreg", "slabsell"]
-const KINDS := ["buy", "open", "price", "bulk", "grade", "slabopen", "slabreg", "slabsell", "if", "else", "end"]
+const ACTIONS := ["buy", "open", "price", "bulk", "grade", "slabopen", "slabreg", "slabsell", "slabbulk"]
+const KINDS := ["buy", "open", "price", "bulk", "grade", "slabopen", "slabreg", "slabsell", "slabbulk", "if", "else", "end"]
 ## Grading steps (3.3.0, docs/sdd/grading.md): Grade sends one binder card,
 ## Open box (3.7.0) opens one box that is back, its slabs to the slab case,
 ## Registry puts one slab in the registry, Sell slab lists one in the slab case.
-const GRADE_ACTIONS := ["grade", "slabopen", "slabreg", "slabsell"]
+## Sell slab as bulk (3.8.0) sells one to the bulk buyer at BULK_RATE.
+const GRADE_ACTIONS := ["grade", "slabopen", "slabreg", "slabsell", "slabbulk"]
 ## Actions whose collection may be Any.
-const ANY_OK := ["price", "bulk", "grade", "slabopen", "slabreg", "slabsell"]
+const ANY_OK := ["buy", "price", "bulk", "grade", "slabopen", "slabreg", "slabsell", "slabbulk"]
 const PICKERS := ["@same", "@least", "@next", "@newest", "@any"]
 const CONDS := ["incomplete", "complete", "packs", "nopacks", "room", "money", "slabs", "gradeRoom", "caseRoom"]
 const SET_CONDS := ["incomplete", "complete", "packs", "nopacks"]
 const REPEATS := [1, 5, 0]
 const REP_ALL := 50
+## Grade step: copies of one card out for grading at once (3.8.0).
+const MAX_OUT := [1, 2, 3, 5, 10]
+## Conveyor (3.8.0, Nicolas 2026-12-04): each step works on what the step
+## before it made, carried by the employee in runtime `_hand` {k, items}:
+## packs (set ids), cards ([set, card]) or slabs ([set, card, grade]).
+## MAKES: the hand a step hands on. TAKES: the hand a step works on; with no
+## hand of that kind (first step of the pass, or another kind) it works on
+## storage or the binder as before. What a step leaves goes on to the next.
+const MAKES := {"buy": "packs", "open": "cards", "slabopen": "slabs"}
+const TAKES := {"open": "packs", "price": "cards", "bulk": "cards", "grade": "cards", "slabreg": "slabs", "slabsell": "slabs", "slabbulk": "slabs"}
+const HAND_MAX := 500
 const NAME_MAX := 16
-const SKILL_OF := {"buy": "buy", "open": "open", "price": "price", "bulk": "price", "grade": "price", "slabopen": "open", "slabreg": "price", "slabsell": "price"}
+const SKILL_OF := {"buy": "buy", "open": "open", "price": "price", "bulk": "price", "grade": "price", "slabopen": "open", "slabreg": "price", "slabsell": "price", "slabbulk": "price"}
 
 
 # ---------- Editing ----------
@@ -41,13 +53,14 @@ static func new_step(kind: String) -> Dictionary:
 		"price", "bulk":
 			return {"do": kind, "set": "@same", "rep": 0, "keep": null, "val": null}
 		"grade":
-			# val: least raw value; op/gv: test on the card's registry grade
-			return {"do": kind, "set": "@any", "rep": 1, "keep": null, "val": 8.0, "svc": "economy", "op": "lt", "gv": 10}
+			# val: least raw value; op/gv: test on the card's registry grade;
+			# max: copies of one card out for grading at once (3.8.0)
+			return {"do": kind, "set": "@any", "rep": 1, "keep": null, "val": 8.0, "svc": "economy", "op": "lt", "gv": 10, "max": 2}
 		"slabopen":
 			return {"do": kind, "set": "@any", "rep": 0}
 		"slabreg":
 			return {"do": kind, "set": "@any", "rep": 0, "op": "ge", "gv": 9}
-		"slabsell":
+		"slabsell", "slabbulk":
 			return {"do": kind, "set": "@any", "rep": 0, "op": "any", "gv": 0}
 	return {"do": kind, "set": "@same", "rep": 1}
 
@@ -155,7 +168,7 @@ static func changed(state: Dictionary, r: Dictionary) -> void:
 
 
 static func _reset(emp: Dictionary) -> void:
-	for k in ["_pc", "_cur", "_rep", "_acted", "_why", "_cap", "_sid", "_lskip", "_lwait"]:
+	for k in ["_pc", "_cur", "_rep", "_acted", "_why", "_cap", "_sid", "_lskip", "_lwait", "_hand", "_out"]:
 		emp.erase(k)
 
 
@@ -292,22 +305,52 @@ static func run_step(state: Dictionary, sets: Dictionary, emp: Dictionary, st: D
 	if sid == null and (picker == "@least" or picker == "@next"):
 		emp.status = "all complete"
 		return false
+	if st.do == "buy" and picker == "@any":
+		# Any (3.8.0): the cheapest booster the distributor has today.
+		sid = cheapest_booster(state, sets)
+		if sid == null:
+			emp.status = "sold out"
+			return false
 	if sid != null:
 		emp["_cur"] = sid
+	if MAKES.has(st.do) and int(emp.get("_rep", 0)) == 0:
+		emp["_out"] = {"k": MAKES[st.do], "items": []}
+	var hand = _hand_of(emp, TAKES.get(st.do, ""))
 	match st.do:
 		"buy":
 			# All (rep 0) fills storage, past the shop's stock target (3.2.5).
-			return Game._do_task(state, sets, emp, [st.do, sid], int(JS.num(st.get("rep", 1))) == 0)
+			if Game._do_task(state, sets, emp, [st.do, sid], int(JS.num(st.get("rep", 1))) == 0):
+				_put_out(emp, sid if sid != null else state.rules.buySet)
+				return true
+			return false
 		"open":
+			if hand != null:
+				# Opens the packs the step before bought.
+				while hand.size():
+					var ps = hand.pop_front()
+					if not sets.has(ps):
+						continue
+					if JS.num(state.stock.get(ps)) < 1 and Game.take_from_warehouse(state, "b:" + ps, 1) == 1:
+						state.stock[ps] = JS.num(state.stock.get(ps)) + 1
+					if Game.open_booster(state, sets, sets[ps]) != null:
+						_out_pack(state, emp)
+						return true
+				emp.status = "nothing passed"
+				return false
 			if Game._do_task(state, sets, emp, [st.do, sid]):
+				_out_pack(state, emp)
 				return true
 			# 3.5.1 (Nicolas, 2026-12-02): with a full shop, Buy sends packs to
 			# the warehouses; Open takes them from there when the shop has none.
 			if sid != null and sets.has(sid) and Game.take_from_warehouse(state, "b:" + sid, 1) == 1:
 				state.stock[sid] = JS.num(state.stock.get(sid)) + 1
-				return Game.open_booster(state, sets, sets[sid]) != null
+				if Game.open_booster(state, sets, sets[sid]) != null:
+					_out_pack(state, emp)
+					return true
 			return false
 		"price":
+			if hand != null:
+				return _price_hand(state, sets, emp, hand, _keep(state, st))
 			var r := Game._staff_price_one(state, sets, sid, _keep(state, st))
 			if r == "full":
 				emp.status = "showcase full"
@@ -317,6 +360,24 @@ static func run_step(state: Dictionary, sets: Dictionary, emp: Dictionary, st: D
 				return false
 			return true
 		"bulk":
+			if hand != null:
+				var cap: float = JS.num(state.rules.bulkBelow) if st.get("val") == null else JS.num(st.get("val"))
+				var keep := _keep(state, st)
+				for i in hand.size():
+					var cset = sets.get(hand[i][0])
+					var card = cset.by_id.get(hand[i][1]) if cset != null else null
+					if card == null or Game.copies(state, cset, card) <= keep:
+						continue
+					var mv := Game.market_value(state, cset, card)
+					if cap > 0 and mv >= cap:
+						continue
+					hand.remove_at(i)
+					Game._take_from_binder(state, cset, card, 1)
+					Game._earn(state, mv * Game.BULK_RATE, "bulk")
+					state.stats.bulkSold += 1
+					return true
+				emp.status = "nothing to sell"
+				return false
 			if bulk_one(state, sets, sid, _keep(state, st), st.get("val")):
 				return true
 			emp.status = "nothing to sell"
@@ -326,10 +387,15 @@ static func run_step(state: Dictionary, sets: Dictionary, emp: Dictionary, st: D
 			if Grading.slots_free(state) <= 0:
 				emp.status = "grading full"
 				return false
-			if state.money - Grading.fee(svc) < JS.num(state.rules.cashReserve):
+			if state.money - Grading.fee(svc, state) < JS.num(state.rules.cashReserve):
 				emp.status = "cash reserve"
 				return false
-			var c = Grading.pick_card(state, sets, sid, _keep(state, st), JS.num(st.get("val")), str(st.get("op", "any")), JS.num(st.get("gv")))
+			var mx := int(JS.num(st.get("max", 2)))
+			var c = null
+			if hand != null:
+				c = Grading.pick_from(state, sets, hand, _keep(state, st), JS.num(st.get("val")), str(st.get("op", "any")), JS.num(st.get("gv")), mx)
+			else:
+				c = Grading.pick_card(state, sets, sid, _keep(state, st), JS.num(st.get("val")), str(st.get("op", "any")), JS.num(st.get("gv")), mx)
 			if c == null:
 				emp.status = "nothing to grade"
 				return false
@@ -339,13 +405,16 @@ static func run_step(state: Dictionary, sets: Dictionary, emp: Dictionary, st: D
 			if box == null:
 				emp.status = "no boxes"
 				return false
-			if Grading.case_free(state) <= 0:
-				emp.status = "case full"
-				return false
 			Grading.open_box(state, sets, box)
+			for it in box.items:
+				_put_out(emp, [it[0], it[1], int(it[2])])
 			return true
 		"slabreg":
-			var p = Grading.pick_slab(state, sets, sid, str(st.get("op", "any")), JS.num(st.get("gv")), true)
+			var p = null
+			if hand != null:
+				p = Grading.pick_slab_from(state, sets, hand, str(st.get("op", "any")), JS.num(st.get("gv")), true)
+			else:
+				p = Grading.pick_slab(state, sets, sid, str(st.get("op", "any")), JS.num(st.get("gv")), true)
 			if p == null:
 				emp.status = "no slabs"
 				return false
@@ -356,12 +425,98 @@ static func run_step(state: Dictionary, sets: Dictionary, emp: Dictionary, st: D
 			if Grading.case_free(state) <= 0:
 				emp.status = "case full"
 				return false
-			var p = Grading.pick_slab(state, sets, sid, str(st.get("op", "any")), JS.num(st.get("gv")), false)
+			var p = null
+			if hand != null:
+				p = Grading.pick_slab_from(state, sets, hand, str(st.get("op", "any")), JS.num(st.get("gv")), false)
+			else:
+				p = Grading.pick_slab(state, sets, sid, str(st.get("op", "any")), JS.num(st.get("gv")), false)
 			if p == null:
 				emp.status = "no slabs"
 				return false
 			var tag := Game.tag_price(Grading.slab_value(state, p[0], p[1], p[2]), JS.num(state.rules.get("priceLevel")))
 			return Grading.list_slab(state, sets, p[0].id, p[1].id, p[2], 1, tag) > 0
+		"slabbulk":
+			var p = null
+			if hand != null:
+				p = Grading.pick_slab_from(state, sets, hand, str(st.get("op", "any")), JS.num(st.get("gv")), false)
+			else:
+				p = Grading.pick_slab(state, sets, sid, str(st.get("op", "any")), JS.num(st.get("gv")), false)
+			if p == null:
+				emp.status = "no slabs"
+				return false
+			return Grading.bulk_slab(state, p[0], p[1], p[2])
+	return false
+
+
+## Released collection with the cheapest booster today, or null (all sold out).
+static func cheapest_booster(state: Dictionary, sets: Dictionary):
+	var best = null
+	var bp := INF
+	for cs in _released(state, sets):
+		if not Game.set_unlocked(state, cs) or Game.sold_out(state, cs):
+			continue
+		var p := Game.booster_price(state, cs)
+		if p < bp:
+			bp = p
+			best = cs.id
+	return best
+
+
+# ---------- Conveyor (3.8.0) ----------
+
+## The items of the employee's hand when it is of `kind`, else null.
+static func _hand_of(emp: Dictionary, kind: String):
+	var h = emp.get("_hand")
+	if kind == "" or not h is Dictionary or h.k != kind:
+		return null
+	return h.items
+
+
+static func _put_out(emp: Dictionary, item) -> void:
+	var o = emp.get("_out")
+	if o is Dictionary and o.items.size() < HAND_MAX:
+		o.items.append(item)
+
+
+## The cards the booster just opened added (the binder journal's last entry).
+static func _out_pack(state: Dictionary, emp: Dictionary) -> void:
+	var j = state.get("_bj")
+	if j == null or j.adds.is_empty():
+		return
+	var e: Array = j.adds.back()
+	for cid in e[1]:
+		_put_out(emp, [e[0], cid])
+
+
+## A step is over: what it made becomes the hand for the next one.
+static func _end_step(emp: Dictionary) -> void:
+	if emp.has("_out"):
+		emp["_hand"] = emp._out
+		emp.erase("_out")
+
+
+## Price on the hand: lists the first card with copies above keep (cards under
+## the shop's bulk rule go to the bulk buyer, like the Price job).
+static func _price_hand(state: Dictionary, sets: Dictionary, emp: Dictionary, hand: Array, keep: float) -> bool:
+	for i in hand.size():
+		var cset = sets.get(hand[i][0])
+		var card = cset.by_id.get(hand[i][1]) if cset != null else null
+		if card == null or Game.copies(state, cset, card) <= keep:
+			continue
+		var mv := Game.market_value(state, cset, card)
+		if mv < JS.num(state.rules.bulkBelow):
+			hand.remove_at(i)
+			Game._take_from_binder(state, cset, card, 1)
+			Game._earn(state, mv * Game.BULK_RATE, "bulk")
+			state.stats.bulkSold += 1
+			return true
+		if not Game.free_slots(state):
+			emp.status = "showcase full"
+			return false
+		hand.remove_at(i)
+		Game.list_card(state, cset, card, 1, Game.tag_price(mv, JS.num(state.rules.get("priceLevel"))))
+		return true
+	emp.status = "nothing to price"
 	return false
 
 
@@ -419,6 +574,8 @@ static func tick(state: Dictionary, sets: Dictionary, emp: Dictionary, r: Dictio
 			if pc >= steps.size():
 				if not emp.get("_acted", false):
 					emp["_pc"] = 0
+					emp.erase("_hand")
+					emp.erase("_out")
 					emp.status = emp.get("_why", "waiting")
 					emp.erase("_why")
 					emp.progress = minf(emp.progress, float(emp.get("_cap", emp.progress)))
@@ -429,6 +586,8 @@ static func tick(state: Dictionary, sets: Dictionary, emp: Dictionary, r: Dictio
 				pc = 0
 				emp["_acted"] = false
 				emp.erase("_why")
+				emp.erase("_hand") # a new pass starts empty-handed
+				emp.erase("_out")
 				if LogicLog.on(LogicLog.DEBUG):
 					LogicLog.d("routine", "%s: end of pass, back to the top" % _who(emp, r), "%s top" % emp.id)
 				continue
@@ -473,6 +632,7 @@ static func tick(state: Dictionary, sets: Dictionary, emp: Dictionary, r: Dictio
 			if next:
 				emp["_pc"] = pc + 1
 				rep = 0
+				_end_step(emp)
 			emp["_rep"] = rep
 			emp.status = "working"
 		else:
@@ -482,6 +642,7 @@ static func tick(state: Dictionary, sets: Dictionary, emp: Dictionary, r: Dictio
 				emp["_why"] = emp.status
 			emp["_pc"] = pc + 1
 			emp["_rep"] = 0
+			_end_step(emp)
 
 
 # ---------- Logic log (docs/sdd/logic-log.md) ----------
@@ -518,8 +679,8 @@ static func step_text(st: Dictionary) -> String:
 	if st.do == "bulk":
 		t += " below %s" % ("rule" if st.get("val") == null else LogicLog.money(st.val))
 	if st.do == "grade":
-		t += " %s min %s grade %s %s" % [st.get("svc"), LogicLog.money(st.get("val")), st.get("op"), st.get("gv")]
-	if st.do in ["slabreg", "slabsell"]:
+		t += " %s min %s grade %s %s max %s" % [st.get("svc"), LogicLog.money(st.get("val")), st.get("op"), st.get("gv"), st.get("max", 2)]
+	if st.do in ["slabreg", "slabsell", "slabbulk"]:
 		t += " grade %s %s" % [st.get("op"), st.get("gv")]
 	return t
 
@@ -572,7 +733,7 @@ static func context(state: Dictionary, sets: Dictionary, st: Dictionary, sid) ->
 				int(_keep(state, st)), LogicLog.money(rules.bulkBelow if st.do == "price" or st.get("val") == null else st.val), sid if sid != null else "all"]
 		"grade":
 			var t := "slots %d free | cash %s fee %s reserve %s" % [Grading.slots_free(state), LogicLog.money(state.money),
-				LogicLog.money(Grading.fee(str(st.get("svc", "economy")))), LogicLog.money(rules.cashReserve)]
+				LogicLog.money(Grading.fee(str(st.get("svc", "economy")), state)), LogicLog.money(rules.cashReserve)]
 			# Why nothing fits: spares past keep, worth the least value, whose
 			# registry grade passes the test.
 			var sp := Game.spares(state, sets, _keep(state, st), sid)
@@ -582,7 +743,7 @@ static func context(state: Dictionary, sets: Dictionary, st: Dictionary, sid) ->
 			var fits := worth.filter(func(x): return Grading.op_ok(op, Grading.reg_grade(state, x.set.id, x.card.id), gv))
 			return t + " | set %s: %d spares past keep %d, %d worth >= %s, %d with registry grade %s %d" % [sid if sid != null else "all",
 				sp.size(), int(_keep(state, st)), worth.size(), LogicLog.money(st.get("val")), fits.size(), op, int(gv)]
-		"slabopen", "slabreg", "slabsell":
+		"slabopen", "slabreg", "slabsell", "slabbulk":
 			return "slabs %d | case %d/%d | boxes to open %d" % [Grading.total_slabs(state), state.slabCase.size(), Grading.case_capacity(state), Grading.unseen(state).size()]
 	return ""
 
@@ -681,6 +842,8 @@ static func sanitize(state: Dictionary, sets: Dictionary) -> void:
 				n.op = st.op
 			if n.has("gv") and (st.get("gv") is int or st.get("gv") is float):
 				n.gv = clampi(int(st.gv), 0, 10)
+			if n.has("max") and (st.get("max") is int or st.get("max") is float) and MAX_OUT.has(int(st.max)):
+				n.max = int(st.max)
 			steps.append(n)
 		var name := str(r.get("name", "")).strip_edges().left(NAME_MAX)
 		out.append({"id": int(id), "name": name if name != "" else "Routine", "steps": steps})

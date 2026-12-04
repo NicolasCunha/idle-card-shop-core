@@ -28,8 +28,12 @@ const SERVICES := {
 }
 const SERVICE_KEYS := ["economy", "standard", "express"]
 const BOX_MAX := 20
-const SLOTS_BASE := 20
-const SLOTS_PER := 20
+## Grading account per level (3.8.0, Nicolas 2026-12-04: up to 10,000).
+const SLOTS_AT := [20, 40, 60, 100, 150, 250, 400, 600, 1000, 1500, 2500, 4000, 6000, 10000]
+## Grading deal and Grading speed (3.8.0): 10 levels each, down to half the
+## fee and half the time.
+const FEE_CUT := 0.05
+const SPEED_UP := 0.1
 const CASE_BASE := 6
 const CASE_PER := 3
 const COLLECTOR_INTERVAL := 40.0
@@ -56,16 +60,37 @@ static func is_unlocked(state: Dictionary) -> bool:
 	return bool(state.unlocked.get("grading", false))
 
 
-static func fee(svc: String) -> float:
-	return SERVICES.get(svc, SERVICES.economy).fee
+## Fee per card; with a state, less the Grading deal upgrade.
+static func fee(svc: String, state = null) -> float:
+	var f: float = SERVICES.get(svc, SERVICES.economy).fee
+	if state is Dictionary:
+		f *= 1.0 - FEE_CUT * JS.num(state.upgrades.get("gradingFee"))
+	return JS.round(f * 100.0) / 100.0
 
 
-static func days(svc: String) -> int:
-	return SERVICES.get(svc, SERVICES.economy).days
+## Market days away; with a state, shorter with the Grading speed upgrade
+## (can be part of a day since 3.8.0).
+static func days(svc: String, state = null) -> float:
+	var d := float(SERVICES.get(svc, SERVICES.economy).days)
+	if state is Dictionary:
+		d /= 1.0 + SPEED_UP * JS.num(state.upgrades.get("gradingSpeed"))
+	return d
+
+
+static func slots_at(lvl: int) -> int:
+	return SLOTS_AT[clampi(lvl, 0, SLOTS_AT.size() - 1)]
 
 
 static func slots(state: Dictionary) -> int:
-	return SLOTS_BASE + SLOTS_PER * int(state.upgrades.get("gradingSlots", 0))
+	return slots_at(int(JS.num(state.upgrades.get("gradingSlots", 0))))
+
+
+## The market day as a fraction: day + share of it gone (game clock).
+static func day_now(state: Dictionary, now: int) -> float:
+	var g := Game.game_now(state, now)
+	if Market.day_number(g) != int(state.day):
+		return float(state.day)
+	return float(state.day) + 1.0 - float(Market.ms_until_next_day(g)) / float(Market.DAY_MS)
 
 
 static func out_count(state: Dictionary) -> int:
@@ -136,7 +161,7 @@ static func send(state: Dictionary, items: Array, svc: String) -> int:
 	var n := mini(items.size(), mini(BOX_MAX, slots_free(state)))
 	# 3.3.3: cap in floats first; int() of a huge cash / fee (past ~9.2e18)
 	# wrapped to a negative number and nothing was sent.
-	n = int(minf(float(n), floorf(state.money / fee(svc) + 1e-9)))
+	n = int(minf(float(n), floorf(state.money / fee(svc, state) + 1e-9)))
 	if n <= 0:
 		return 0
 	var box := _new_box(state, svc)
@@ -154,7 +179,7 @@ static func send(state: Dictionary, items: Array, svc: String) -> int:
 ## One card from a staff routine: it joins today's box of that service while
 ## that box has room, else starts a new one.
 static func send_one(state: Dictionary, cset: Dictionary, card: Dictionary, svc: String) -> bool:
-	if slots_free(state) <= 0 or state.money < fee(svc):
+	if slots_free(state) <= 0 or state.money < fee(svc, state):
 		return false
 	var box = null
 	for b in state.grading.boxes:
@@ -172,22 +197,22 @@ static func send_one(state: Dictionary, cset: Dictionary, card: Dictionary, svc:
 static func _new_box(state: Dictionary, svc: String) -> Dictionary:
 	var id := int(JS.num(state.grading.get("nextBox", 1)))
 	state.grading.nextBox = id + 1
-	var box := {"id": id, "svc": svc, "sent": state.day, "due": int(state.day) + days(svc), "back": false, "seen": false, "items": []}
+	var box := {"id": id, "svc": svc, "sent": state.day, "due": float(state.day) + days(svc, state), "back": false, "seen": false, "items": []}
 	state.grading.boxes.append(box)
 	state.erase("_gradeDue")
 	return box
 
 
 static func _put(state: Dictionary, box: Dictionary, cset: Dictionary, card: Dictionary) -> bool:
-	if Game.copies(state, cset, card) < 1 or state.money < fee(box.svc):
+	if Game.copies(state, cset, card) < 1 or state.money < fee(box.svc, state):
 		return false
 	Game._take_from_binder(state, cset, card, 1)
 	_bump(state, "_binderVer")
-	Game._spend(state, fee(box.svc), "grading")
+	Game._spend(state, fee(box.svc, state), "grading")
 	var slot: int = box.items.size()
 	box.items.append([cset.id, card.id, roll(int(box.id), slot, cset.id, card.id)])
 	state.stats.cardsGraded = JS.num(state.stats.get("cardsGraded")) + 1
-	LogicLog.i("grading", "%s/%s into box #%d (%s, %s, back day %d); cash %s" % [cset.id, card.id, box.id, box.svc, LogicLog.money(fee(box.svc)), int(box.due), LogicLog.money(state.money)], "send")
+	LogicLog.i("grading", "%s/%s into box #%d (%s, %s, back day %.2f); cash %s" % [cset.id, card.id, box.id, box.svc, LogicLog.money(fee(box.svc, state)), float(box.due), LogicLog.money(state.money)], "send")
 	_bump(state, "_gradeVer")
 	return true
 
@@ -211,7 +236,8 @@ static func out_cards(state: Dictionary) -> Dictionary:
 # ---------- Coming back ----------
 
 ## Boxes whose day has come turn into slabs (called from Game.tick).
-static func tick(state: Dictionary, sets: Dictionary) -> void:
+static func tick(state: Dictionary, sets: Dictionary, now: int = -1) -> void:
+	var dn := float(state.day) if now < 0 else day_now(state, now)
 	var due = state.get("_gradeDue")
 	if due == null:
 		due = INF
@@ -219,10 +245,10 @@ static func tick(state: Dictionary, sets: Dictionary) -> void:
 			if not b.back:
 				due = minf(due, float(b.due))
 		state["_gradeDue"] = due
-	if float(state.day) < due:
+	if dn < due:
 		return
 	for b in state.grading.boxes:
-		if b.back or int(state.day) < int(b.due):
+		if b.back or dn < float(b.due):
 			continue
 		b.back = true
 		var best := 0
@@ -259,14 +285,16 @@ static func mark_seen(state: Dictionary, box: Dictionary) -> void:
 	_trim_back(state)
 
 
-## Opening a box that is back (3.4.1, Nicolas): its slabs go straight to the
-## slab case at today's tag price, best first, while the case has room; the
-## rest stay with your slabs. Only the first time. Returns how many went.
+## Opening a box that is back marks it opened; its slabs are already in
+## your slabs (3.8.0, Nicolas 2026-12-04: no longer to the slab case, which
+## stalled routines on "case full"). "To slab case" in the reveal still lists
+## them. Returns how many slabs the box held, 0 if it was opened before.
 static func open_box(state: Dictionary, sets: Dictionary, box: Dictionary) -> int:
 	if not box.back or box.seen:
 		return 0
 	mark_seen(state, box)
-	return box_to_case(state, sets, box)
+	LogicLog.i("grading", "box #%d opened: %d slabs" % [box.id, box.items.size()])
+	return box.items.size()
 
 
 ## The box's slabs you still own go to the slab case, best first, while it
@@ -526,8 +554,10 @@ static func _collector_visit(state: Dictionary, sets: Dictionary) -> void:
 static var use_journal := true
 
 
-static func pick_card(state: Dictionary, sets: Dictionary, only_set, keep: float, minv: float, op: String, gv: float):
-	# 3.7.1 (Nicolas, 2026-12-03): several copies of a card may be out at once.
+static func pick_card(state: Dictionary, sets: Dictionary, only_set, keep: float, minv: float, op: String, gv: float, max_out: int = 0):
+	# 3.7.1 (Nicolas, 2026-12-03): several copies of a card may be out at once;
+	# 3.7.2: at most max_out of them (0 = no limit).
+	var out := out_cards(state) if max_out > 0 else {}
 	var key := "%s|%s|%s|%s|%s" % [only_set if only_set != null else "*", keep, minv, op, gv]
 	if not state.has("_gradeQ"):
 		state["_gradeQ"] = {}
@@ -551,11 +581,72 @@ static func pick_card(state: Dictionary, sets: Dictionary, only_set, keep: float
 	while q.i < q.list.size():
 		var sp: Dictionary = q.list[q.i]
 		if Game.copies(state, sp.set, sp.card) <= keep \
+				or (max_out > 0 and int(out.get("%s:%s" % [sp.set.id, sp.card.id], 0)) >= max_out) \
 				or not op_ok(op, reg_grade(state, sp.set.id, sp.card.id), gv):
 			q.i += 1
 			continue
 		return [sp.set, sp.card]
 	return null
+
+
+## Grade on the routine's hand (3.8.0): the priciest card in `hand`
+## ([[set, card], ...]) that passes the step's tests; it is taken off the hand.
+## The rest stay for the next step.
+static func pick_from(state: Dictionary, sets: Dictionary, hand: Array, keep: float, minv: float, op: String, gv: float, max_out: int):
+	var out := out_cards(state) if max_out > 0 else {}
+	var best = null
+	var best_mv := -1.0
+	var best_i := -1
+	for i in hand.size():
+		var it: Array = hand[i]
+		var cset = sets.get(it[0])
+		var card = cset.by_id.get(it[1]) if cset != null else null
+		if card == null or Game.copies(state, cset, card) <= keep \
+				or (max_out > 0 and int(out.get("%s:%s" % [it[0], it[1]], 0)) >= max_out) \
+				or not op_ok(op, reg_grade(state, it[0], it[1]), gv):
+			continue
+		var mv := Game.market_value(state, cset, card)
+		if mv >= minv and mv > best_mv:
+			best_mv = mv
+			best = [cset, card]
+			best_i = i
+	if best_i >= 0:
+		hand.remove_at(best_i)
+	return best
+
+
+## A slab from the routine's hand ([[set, card, grade], ...], 3.8.0) that is
+## still yours (in your slabs, or the slab case for the registry) and passes
+## the test; best value first. Taken off the hand. Same result shape as
+## pick_slab.
+static func pick_slab_from(state: Dictionary, sets: Dictionary, hand: Array, op: String, gv: float, for_registry: bool):
+	var best = null
+	var best_i := -1
+	for i in hand.size():
+		var it: Array = hand[i]
+		var cset = sets.get(it[0])
+		var card = cset.by_id.get(it[1]) if cset != null else null
+		if card == null:
+			continue
+		var g := int(it[2])
+		if not op_ok(op, g, gv) or (for_registry and g <= reg_grade(state, it[0], it[1])):
+			continue
+		var owned := slab_count(state, it[0], it[1], g) > 0
+		var in_case := false
+		if not owned and for_registry:
+			for x in state.slabCase:
+				if x.s == it[0] and x.c == it[1] and int(x.g) == g:
+					in_case = true
+					break
+		if not owned and not in_case:
+			continue
+		var mv := slab_value(state, cset, card, g)
+		if best == null or mv > best[4]:
+			best = [cset, card, g, not owned, mv]
+			best_i = i
+	if best_i >= 0:
+		hand.remove_at(best_i)
+	return best
 
 
 ## An owned slab [cset, card, g, in_case] that passes op/gv on its grade, best
@@ -585,6 +676,17 @@ static func pick_slab(state: Dictionary, sets: Dictionary, only_set, op: String,
 	return best
 
 
+## Sells one of your slabs to the bulk buyer at Game.BULK_RATE of its value
+## (routine Sell slab as bulk, 3.8.0).
+static func bulk_slab(state: Dictionary, cset: Dictionary, card: Dictionary, g: int) -> bool:
+	if take_slab(state, cset.id, card.id, g, 1) < 1:
+		return false
+	Game._earn(state, slab_value(state, cset, card, g) * Game.BULK_RATE, "slabs")
+	state.stats.slabsSold = JS.num(state.stats.get("slabsSold")) + 1
+	_bump(state, "_slabVer")
+	return true
+
+
 ## Takes one slab of this card and grade off the slab case, back to your slabs.
 static func recall_one(state: Dictionary, sid: String, cid: String, g: int) -> bool:
 	for it in state.slabCase:
@@ -597,7 +699,7 @@ static func recall_one(state: Dictionary, sid: String, cid: String, g: int) -> b
 
 
 ## Opens every box that is back and not opened yet, oldest first (3.7.0,
-## Boxes > Open all). Returns [boxes opened, slabs sent to the case].
+## Boxes > Open all). Returns [boxes opened, slabs in them].
 static func open_all(state: Dictionary, sets: Dictionary) -> Array:
 	var n := 0
 	var k := 0
@@ -633,7 +735,7 @@ static func sanitize(state: Dictionary, sets: Dictionary) -> void:
 			continue
 		var id := int(JS.num(b.get("id")))
 		top = maxi(top, id)
-		boxes.append({"id": id, "svc": b.svc, "sent": int(JS.num(b.get("sent"))), "due": int(JS.num(b.get("due"))),
+		boxes.append({"id": id, "svc": b.svc, "sent": int(JS.num(b.get("sent"))), "due": JS.num(b.get("due")),
 			"back": bool(b.get("back", false)), "seen": bool(b.get("seen", false)), "items": items})
 	gr.boxes = boxes
 	gr.nextBox = maxi(int(JS.num(gr.get("nextBox"))), top + 1)

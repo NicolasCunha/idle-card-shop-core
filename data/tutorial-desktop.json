@@ -1,5 +1,5 @@
 {
- "revision": 30,
+ "revision": 31,
  "steps": [
   {
    "id": "shop-tab",
@@ -396,6 +396,16 @@
    "tab": "staff"
   },
   {
+   "id": "routine-conveyor",
+   "title": "Routines",
+   "text": "A routine works like a conveyor belt. Each step works on what the step before made: Open opens the boosters Buy bought, Grade and Price take the cards Open pulled, and what one step leaves goes on to the next. The first step works from storage or the binder.",
+   "tour": "staff",
+   "target": "tab:staff",
+   "when": "hasRoutine",
+   "next": true,
+   "rev": 31
+  },
+  {
    "id": "market-go",
    "title": "Market",
    "text": "Something new is waiting at the Phone: Market. Let's look.",
@@ -560,13 +570,13 @@
   {
    "id": "slab-case",
    "title": "Slab case",
-   "text": "Collectors buy slabs from this case, not from the showcase. Opening a box that is back puts its slabs here, best first, while there is room. The case has its own upgrades below.",
+   "text": "Collectors buy slabs from this case, not from the showcase. Slabs from a box stay with you until you put them here. Case and grading upgrades are in the Office with the others.",
    "tour": "grading",
    "target": "slab-case",
    "tab": "slabs",
    "when": "visited:slabs",
    "next": true,
-   "rev": 28
+   "rev": 31
   },
   {
    "id": "registry",
@@ -582,12 +592,12 @@
   {
    "id": "grading-routines",
    "title": "Routines",
-   "text": "Your staff can grade too. Routines have Grade, Open box, Upgrade registry and Sell slab steps. Upgrade registry swaps in a better slab, from your slabs or the slab case, and gives you back the lower one.",
+   "text": "Your staff can grade too. Routines have Grade, Open grade box, Upgrade registry, Sell slab and Sell slab as bulk steps. Upgrade registry swaps in a better slab and gives you back the lower one. Max out on Grade caps the copies of one card out at once.",
    "tour": "grading",
    "target": "tab:staff",
    "when": "visited:registry",
    "next": true,
-   "rev": 30
+   "rev": 31
   },
   {
    "id": "news",

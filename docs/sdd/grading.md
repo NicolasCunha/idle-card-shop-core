@@ -45,14 +45,17 @@ New actions (Price skill time and XP), shown once grading is unlocked; their set
 
 | Step | Settings | Does |
 | --- | --- | --- |
-| Grade | collection (Any allowed), repeat, service, Registry test, Min $ (raw), Keep | Sends the priciest binder card that passes: copies above Keep, value at least Min, registry grade passes the test. Several copies of a card may be out at once (3.7.1, Nicolas; before, a card already out was skipped when the test was not any). Waits on `grading full`, `cash reserve`, `nothing to grade`. |
-| Open box (3.7.0) | repeat | Opens the oldest box that is back and not opened (Open skill time and XP), like the Boxes tab's Open: its slabs go to the slab case, best first, while there is room. Waits on `no boxes`, `case full`. |
+| Grade | collection (Any allowed), repeat, service, Registry test, Min $ (raw), Keep | Sends the priciest binder card that passes: copies above Keep, value at least Min, registry grade passes the test. Several copies of a card may be out at once (3.7.1, Nicolas; before, a card already out was skipped when the test was not any), at most **Max out** (1, 2, 3, 5, 10; default 2, 3.8.0; old steps load with 2). Since 3.8.0 a Grade after an Open works on the cards that Open pulled (conveyor, docs/sdd/staff-routines.md). Waits on `grading full`, `cash reserve`, `nothing to grade`. |
+| Open grade box (3.7.0; renamed 3.8.0) | repeat | Opens the oldest box that is back and not opened (Open skill time and XP). Since 3.8.0 opening (step, Open, Open all) only marks the box opened: slabs stay in your slabs (they were already there when the box came back); the reveal's To slab case lists them. Hands its slabs on. Waits on `no boxes`. |
+| Sell slab as bulk (3.8.0) | collection, repeat, Grade test | Sells one of your slabs to the bulk buyer at `Game.BULK_RATE` (30%) of its slab value. |
 | Upgrade registry | collection, repeat, Grade test | Puts the best slab that passes and beats the registry in; the lower one comes back to your slabs. Since 3.7.0 it also looks at slabs listed in the slab case and takes the winner off the case, so Open box → Upgrade registry works. Named "Registry" before 3.7.0 (id `slabreg` unchanged). |
 | Sell slab | collection, repeat, Grade test | Lists the best owned slab that passes in the slab case at today's slab value and the shop price level. Waits on `case full`, `no slabs`. |
 
 Tests: any, none (not in the registry), <, <=, =, >=, > against 1-10 (registry grade 0 when missing). New If conditions: Has slabs, Grading room, Slab case room.
 
 Boxes tab: **Open all N** (3.7.0) opens every box that is back, oldest first, same as Open on each.
+
+Upgrades (3.8.0, Nicolas 2026-12-04), in the Office with the rest once grading is unlocked: Grading account (`gradingSlots`, levels index `Grading.SLOTS_AT`, 20 up to 10,000 cards out), Grading deal (`gradingFee`, -5% fee per level, 10 levels = half), Grading speed (`gradingSpeed`, days / (1 + 0.1 x level), 10 levels = half), Bigger slab case, Case lights. New upgrade keys start at 0 in old saves (Nicolas). Box `due` is a fractional market day since 3.8.0; a box comes back when the game clock passes it (`Grading.day_now`).
 
 Example from Nicolas: "grade a card when its registry grade is under 10, Economy" = Grade · Any · Registry < 10; then a second routine: Registry · Grade >= 9, Sell slab · Grade any.
 
