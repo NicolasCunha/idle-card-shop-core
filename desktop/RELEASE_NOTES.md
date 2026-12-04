@@ -1,5 +1,8 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.9.1
+- Slab view: the whole slab turns with the mouse as one object, case, label and card together. Clear grey case, dark label with the grade big on the right and its word below, the card set in its well a little deeper than the case.
+
 3.9.0
 - Slab view: click a slab in Slabs, the slab case or the registry to see the card in its case, with parallax as the mouse moves (still with Reduce motion). The registry's Take out moved into this view.
 - New routine collection choice, Registry incomplete: the first released collection whose registry is not all grade 10. Shown once the registry is unlocked.
