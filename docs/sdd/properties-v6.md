@@ -22,7 +22,7 @@ All rules and numbers below were proposed on 2026-11-28 and approved by Nicolas 
 - Fill: buy straight into the warehouses at distributor price (boosters in lots of 100, boxes one by one, so the price follows supply), or move everything from the shop (Store all).
 - Overflow (Nicolas, 2026-11-28, game 1.9.4): every purchase (distributor and Market boosters, boxes, accessories) goes to the shop while it has room and to the warehouses once it is full (`roomFor`). The Shop's Sealed line shows `to warehouse` then.
 - Staff buyers (Nicolas, 2026-11-28, game 1.9.6, option B): buy into the shop while it holds fewer boosters of that collection than the stock target and has room. With a warehouse, the rest goes there (distributor price) until the warehouses are full or the cash reserve is reached; the stock target limits only the shop. Statuses: `stock target` / `storage full` without a warehouse, `warehouse full`, `cash reserve`.
-- Ship to the shop by hand (Ship 100) or by a per-good target (Keep in shop), checked every 5 s. Arrival by shipment size in space: up to 1K in 1 market day, up to 10K in 2, more in 3. Shop space is reserved for goods on the way.
+- Ship to the shop by hand (Ship 100) or by a per-good target (Keep in shop), checked every 5 s. Arrival by shipment size in space: up to 1K in 1 market day, up to 10K in 2, more in 3. Shop space is reserved for goods on the way when shipping; buying can still fill it, so a shipment that arrives to a full shop waits at the door until it fits (3.9.0, storage once showed 10,001 / 10,000).
 
 ## Marketing tab: campaigns
 

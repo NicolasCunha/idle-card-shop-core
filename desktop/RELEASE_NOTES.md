@@ -1,5 +1,10 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.9.0
+- Slab view: click a slab in Slabs, the slab case or the registry to see the card in its case, with parallax as the mouse moves (still with Reduce motion). The registry's Take out moved into this view.
+- New routine collection choice, Registry incomplete: the first released collection whose registry is not all grade 10. Shown once the registry is unlocked.
+- Fixed storage going over its limit. A warehouse shipment now waits at the door while the shop is full, and Recall puts back on storage only what fits; the rest stays on the shelf.
+
 3.8.3
 - Fixed grade boxes coming back in seconds. A box counted its trip from the start of the market day, so one sent late in the day was already due. Boxes now leave when they are sent, and staff add cards to a box only early in its trip.
 - Grading speed cuts the trip 5% a level, up to half at level 10. The Office shows the total: Grading speed +50%, Grading deal -50% at max.

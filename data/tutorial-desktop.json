@@ -1,5 +1,5 @@
 {
- "revision": 32,
+ "revision": 33,
  "steps": [
   {
    "id": "shop-tab",
@@ -592,12 +592,12 @@
   {
    "id": "grading-routines",
    "title": "Routines",
-   "text": "Your staff can grade too. Routines have Grade, Open grade box, Upgrade registry, Sell slab and Sell slab as bulk steps. Upgrade registry swaps in a better slab and gives you back the lower one. Max out on Grade caps the copies of one card out at once.",
+   "text": "Your staff can grade too. Routines have Grade, Open grade box, Upgrade registry, Sell slab and Sell slab as bulk steps. Upgrade registry swaps in a better slab and gives you back the lower one. Max out on Grade caps the copies of one card out at once. Registry incomplete picks the first set whose registry is not all 10s.",
    "tour": "grading",
    "target": "tab:staff",
    "when": "visited:registry",
    "next": true,
-   "rev": 31
+   "rev": 33
   },
   {
    "id": "news",

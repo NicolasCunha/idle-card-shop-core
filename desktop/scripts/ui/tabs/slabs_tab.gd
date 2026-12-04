@@ -19,6 +19,20 @@ func sig() -> String:
 		Game.GRADING_UPGRADES.map(func(k): return s.upgrades[k]), App.lock_sig()]
 
 
+## Makes `c` open the slab view on click (3.9.0).
+static func viewable(c: Control, st: Dictionary, card: Dictionary, g: int) -> Control:
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	c.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	c.tooltip_text = Strings.TIPS.viewSlab
+	for ch in c.get_children():
+		if ch is Control:
+			ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			App.main.show_slab(st, card, g))
+	return c
+
+
 ## The grade on the accent colour, with its number (never colour alone).
 static func grade_tag(g: int) -> PanelContainer:
 	var p := PanelContainer.new()
@@ -79,7 +93,7 @@ func build() -> void:
 				App.main.sfx("coin")
 			App.main.redraw(true), Strings.TIPS.slabReg)
 		reg.disabled = not Grading.can_register(App.state, st.id, card.id, g)
-		lv.add_child(U.hbox([grade_tag(g), GradingTab.card_cell(st, card),
+		lv.add_child(U.hbox([viewable(grade_tag(g), st, card, g), viewable(GradingTab.card_cell(st, card), st, card, g),
 			U.fixed(U.right(U.label(Fmt.money(r.mv), "", Strings.TIPS.slabValue)), 50),
 			U.fixed(U.right(U.label("x%d" % r.n, "Muted")), 26), sell, reg], 3))
 	if rows.size() > MAX_ROWS:
@@ -119,7 +133,7 @@ func build() -> void:
 				if x.s == it.s and x.c == it.c and x.g == it.g and x.p == it.p:
 					n += 1
 			return "x%d" % n)
-		rv.add_child(U.hbox([grade_tag(int(it.g)), GradingTab.name_label(card.name), U.label(Fmt.money(it.p)), U.fixed(U.right(n_l), 26),
+		rv.add_child(U.hbox([viewable(grade_tag(int(it.g)), st, card, int(it.g)), viewable(GradingTab.name_label(card.name), st, card, int(it.g)), U.label(Fmt.money(it.p)), U.fixed(U.right(n_l), 26),
 			U.small("x", func():
 				Grading.recall_group(App.state, it.s, it.c, int(it.g), it.p)
 				App.main.redraw(true), Strings.TIPS.recallCase)], 3))

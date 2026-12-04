@@ -14,6 +14,7 @@ var card_view: CardView
 var scan: CardView
 var face: TextureRect
 var tilt := Vector2.ZERO
+var driven := false # tilt set by a parent each frame (SlabView, 3.9.0)
 var _vp: SubViewport
 var _mat: ShaderMaterial
 var _foil: ShaderMaterial
@@ -64,13 +65,14 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var want := Vector2.ZERO
 	var calm: bool = App.prefs.get("reduceMotion", false)
-	if not calm:
-		var m := get_local_mouse_position()
-		if Rect2(Vector2.ZERO, size).grow(24).has_point(m):
-			want = ((m / size) * 2.0 - Vector2.ONE).clamp(-Vector2.ONE, Vector2.ONE)
-	tilt = tilt.lerp(want, 1.0 - exp(-FOLLOW * delta))
+	if not driven:
+		var want := Vector2.ZERO
+		if not calm:
+			var m := get_local_mouse_position()
+			if Rect2(Vector2.ZERO, size).grow(24).has_point(m):
+				want = ((m / size) * 2.0 - Vector2.ONE).clamp(-Vector2.ONE, Vector2.ONE)
+		tilt = tilt.lerp(want, 1.0 - exp(-FOLLOW * delta))
 	_mat.set_shader_parameter("tilt", tilt)
 	if _foil:
 		# no foil on a generic card (scan missing or still loading)

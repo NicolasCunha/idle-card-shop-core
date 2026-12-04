@@ -74,6 +74,7 @@ Collection pickers (evaluated when the step runs, over released collections only
 
 - **Least complete**: lowest share of distinct cards in the binder (seen cards / set size). Ties: release order. Complete sets are skipped. Uses share, not raw count, so a 130-card set is not always "behind" a 60-card set.
 - **Next incomplete**: first collection in release order that is not complete. This is the "if complete, go to the next one" rule.
+- **Registry incomplete** (`@reg`, 3.9.0): first collection in release order whose registry is not all grade 10. Listed once the registry is unlocked.
 - **Newest**: latest released collection.
 - **Same as above**: the collection the previous step in this loop used. So Buy picks a set, and Open and Price follow it.
 

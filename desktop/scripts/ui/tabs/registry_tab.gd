@@ -99,7 +99,7 @@ func build() -> void:
 			var b := Button.new()
 			b.flat = true
 			b.focus_mode = Control.FOCUS_NONE
-			b.tooltip_text = tip + " · " + Strings.TIPS.regOut
+			b.tooltip_text = tip + " · " + Strings.TIPS.viewSlab
 			b.add_theme_stylebox_override("normal", Palette.empty())
 			b.add_theme_stylebox_override("hover", Palette.box(Color(0, 0, 0, 0), Palette.c.accent, 1, Vector4()))
 			b.add_theme_stylebox_override("pressed", Palette.empty())
@@ -109,9 +109,10 @@ func build() -> void:
 			for ch in cell.get_children():
 				ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_child(cell)
-			b.pressed.connect(func(): App.main.confirm_box("Take %s out of the registry?" % card.name, "Take out", func():
+			b.pressed.connect(func(): App.main.show_slab(st, card, grade, [U.btn("Take out", func():
 				Grading.unregister(App.state, App.sets, st.id, card.id)
-				App.main.redraw(true)))
+				App.main.close_overlay()
+				App.main.redraw(true), "", Strings.TIPS.regOut)]))
 			g.add_child(b)
 		else:
 			cell.tooltip_text = tip

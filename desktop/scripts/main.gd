@@ -2537,6 +2537,17 @@ func _show_card_body(st: Dictionary, c: Dictionary) -> void:
 	_modal([U.hbox([cv, info], 8)])
 
 
+## A graded card in its slab with parallax (3.9.0): from Slabs, the slab case
+## and the registry. `foot` adds buttons next to Done.
+func show_slab(st: Dictionary, c: Dictionary, g: int, foot: Array = []) -> void:
+	var zoom := clampf(floorf((size.y - 110.0) / 190.0 * 10.0) / 10.0, 1.0, 2.0)
+	var sv: Control = preload("res://scripts/ui/slab_view.gd").new().setup(st, c, g, zoom)
+	sv.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var worth := Grading.slab_value(state, st, c, g)
+	var row := U.hbox([U.label(Fmt.money(worth), "Up", Strings.TIPS.slabValue), U.grow()] + foot + [U.btn("Done", close_overlay)], 6)
+	_modal([U.tag(sv, "slab-big"), row])
+
+
 ## The card alone, as big as the window allows, with tilt and foil (2.6.0).
 ## A click anywhere goes back to the card detail.
 func show_card_full(st: Dictionary, c: Dictionary) -> void:
