@@ -1,5 +1,7 @@
 #include "ics_core.h"
 #include "market.h"
+#include "sim.h"
+#include "routines.h"
 
 #include <godot_cpp/classes/random_number_generator.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -19,6 +21,22 @@ void IcsCore::_bind_methods() {
 	ClassDB::bind_static_method("IcsCore", D_METHOD("hash53", "s"), &IcsCore::hash53);
 	ClassDB::bind_static_method("IcsCore", D_METHOD("goods_space", "goods", "box_space"), &IcsCore::goods_space);
 	ClassDB::bind_static_method("IcsCore", D_METHOD("roll_booster", "plan", "by_rarity", "rarities", "rng"), &IcsCore::roll_booster);
+	ClassDB::bind_static_method("IcsCore", D_METHOD("open_booster", "state", "cset", "plan", "rng"), &IcsCore::open_booster);
+	ClassDB::bind_static_method("IcsCore", D_METHOD("routine_setup", "env"), &IcsCore::routine_setup);
+	ClassDB::bind_static_method("IcsCore", D_METHOD("routine_tick", "state", "sets", "emp", "r", "dt", "flags", "rng"), &IcsCore::routine_tick);
+	ClassDB::bind_static_method("IcsCore", D_METHOD("tick_employee", "state", "sets", "emp", "dt", "flags", "rng"), &IcsCore::tick_employee);
+}
+
+void IcsCore::routine_setup(const Dictionary &env) {
+	ics_rt::setup(env);
+}
+
+void IcsCore::routine_tick(const Dictionary &state, const Dictionary &sets, const Dictionary &emp, const Dictionary &r, double dt, int64_t flags, const Variant &rng) {
+	ics_rt::tick(state, sets, emp, r, dt, flags, rng);
+}
+
+void IcsCore::tick_employee(const Dictionary &state, const Dictionary &sets, const Dictionary &emp, double dt, int64_t flags, const Variant &rng) {
+	ics_rt::tick_employee(state, sets, emp, dt, flags, rng);
 }
 
 static inline double weight_at(const double *b, const double *p, const uint8_t *s, int64_t j, double budget) {
@@ -165,4 +183,53 @@ double IcsCore::market_multiplier(const String &set_id, const String &card_id, c
 
 int64_t IcsCore::hash53(const String &s) {
 	return int64_t(ics_market::hash53(u8(s)));
+}
+
+// Game.open_booster without the milestone part: [result, discovered], or null
+// when there is no stock. GDScript refreshes the bonus when discovered.
+Variant IcsCore::open_booster(const Dictionary &state, const Dictionary &cset, const Array &plan, Object *rng) {
+	const String sid = cset["id"];
+	Dictionary stock = state["stock"];
+	const Variant sv = stock.get(sid, Variant());
+	if (!(ics_sim::num(sv) > 0)) {
+		return Variant();
+	}
+	stock[sid] = ics_sim::add(sv, -1);
+	Dictionary stats = state["stats"];
+	stats["boostersOpened"] = ics_sim::add(stats["boostersOpened"], 1);
+	Dictionary seen_all = state["seen"];
+	Dictionary binder_all = state["binder"];
+	if (!seen_all.has(sid)) {
+		seen_all[sid] = Dictionary();
+	}
+	if (!binder_all.has(sid)) {
+		binder_all[sid] = Dictionary();
+	}
+	Dictionary seen = seen_all[sid];
+	Dictionary binder = binder_all[sid];
+	Array result;
+	Array ids;
+	bool discovered = false;
+	const Array cards = roll_booster(plan, cset["by_rarity"], cset["rarities"], rng);
+	const StringName k_id("id"), k_card("card"), k_new("isNew");
+	for (int64_t i = 0; i < cards.size(); i++) {
+		const Dictionary card = cards[i];
+		const String cid = card[k_id];
+		const bool is_new = !ics_sim::truthy(seen.get(cid, false));
+		if (is_new) {
+			seen[cid] = true;
+			discovered = true;
+		}
+		binder[cid] = double(binder.get(cid, 0.0)) + 1.0;
+		Dictionary r;
+		r[k_card] = card;
+		r[k_new] = is_new;
+		result.append(r);
+		ids.append(cid);
+	}
+	ics_sim::journal_adds(state, sid, ids);
+	Array out;
+	out.append(result);
+	out.append(discovered);
+	return out;
 }

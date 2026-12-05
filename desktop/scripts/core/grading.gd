@@ -231,8 +231,7 @@ static func _put(state: Dictionary, box: Dictionary, cset: Dictionary, card: Dic
 	var slot: int = box.items.size()
 	box.items.append([cset.id, card.id, roll(int(box.id), slot, cset.id, card.id)])
 	state.stats.cardsGraded = JS.num(state.stats.get("cardsGraded")) + 1
-	if not LogicLog.skip(LogicLog.INFO, "grading", "send"):
-		LogicLog.i("grading", "%s/%s into box #%d (%s, %s, back day %.2f); cash %s" % [cset.id, card.id, box.id, box.svc, LogicLog.money(fee(box.svc, state)), float(box.due), LogicLog.money(state.money)], "send")
+	_log_send(state, box, cset, card)
 	# 3.9.2: out_cards counts this card in place instead of walking every box
 	# again on the next Grade step.
 	var memo = state.get("_outMemo")
@@ -243,6 +242,11 @@ static func _put(state: Dictionary, box: Dictionary, cset: Dictionary, card: Dic
 		memo.m[k] = int(memo.m.get(k, 0)) + 1
 		memo.v = int(state._gradeVer)
 	return true
+
+
+static func _log_send(state: Dictionary, box: Dictionary, cset: Dictionary, card: Dictionary) -> void:
+	if not LogicLog.skip(LogicLog.INFO, "grading", "send"):
+		LogicLog.i("grading", "%s/%s into box #%d (%s, %s, back day %.2f); cash %s" % [cset.id, card.id, box.id, box.svc, LogicLog.money(fee(box.svc, state)), float(box.due), LogicLog.money(state.money)], "send")
 
 
 ## Cards out for grading now, as "set:card" -> count (for routine filters).

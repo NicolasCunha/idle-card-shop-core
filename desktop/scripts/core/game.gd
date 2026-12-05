@@ -666,10 +666,10 @@ static func _pick_weighted(weights: Dictionary) -> String:
 	return keys.back()
 
 
-static func roll_booster(cset: Dictionary) -> Array:
-	# 3.9.3: the slots' weights, pools and ranks are read once per collection
-	# (`_roll`, runtime) instead of sorting the weight keys and sorting the
-	# pack with a lambda on every booster; same draws, same order.
+## 3.9.3: the slots' weights, pools and ranks are read once per collection
+## (`_roll`, runtime) instead of sorting the weight keys and sorting the pack
+## with a lambda on every booster; same draws, same order.
+static func _roll_plan(cset: Dictionary) -> Array:
 	var plan = cset.get("_roll")
 	if plan == null:
 		plan = []
@@ -686,6 +686,11 @@ static func roll_booster(cset: Dictionary) -> Array:
 				e.rarity = str(slot.rarity)
 			plan.append(e)
 		cset["_roll"] = plan
+	return plan
+
+
+static func roll_booster(cset: Dictionary) -> Array:
+	var plan := _roll_plan(cset)
 	if native != null:
 		return native.roll_booster(plan, cset.by_rarity, cset.rarities, rng)
 	var out := []
@@ -719,6 +724,13 @@ static func roll_booster(cset: Dictionary) -> Array:
 ## Opens one booster. Every card goes to the binder at once. Returns
 ## [{card, isNew}] or null.
 static func open_booster(state: Dictionary, sets: Dictionary, cset: Dictionary):
+	if native != null:
+		var r = native.open_booster(state, cset, _roll_plan(cset), rng)
+		if r == null:
+			return null
+		if r[1]:
+			_milestone(state, sets, cset)
+		return r[0]
 	if not (JS.num(state.stock.get(cset.id)) > 0):
 		return null
 	state.stock[cset.id] -= 1
@@ -743,12 +755,16 @@ static func open_booster(state: Dictionary, sets: Dictionary, cset: Dictionary):
 		ids.append(cid)
 	_journal_adds(state, cset.id, ids)
 	if discovered:
-		var before := JS.num(state.get("_bonus", {}).get(cset.id))
-		_refresh_bonus(state, sets, cset.id)
-		var after: float = state._bonus[cset.id]
-		if after > before:
-			_log(state, "milestone", "%s: %d%% discovered" % [cset.name, int(JS.round(collection_progress(state, cset).frac * 100.0))])
+		_milestone(state, sets, cset)
 	return result
+
+
+static func _milestone(state: Dictionary, sets: Dictionary, cset: Dictionary) -> void:
+	var before := JS.num(state.get("_bonus", {}).get(cset.id))
+	_refresh_bonus(state, sets, cset.id)
+	var after: float = state._bonus[cset.id]
+	if after > before:
+		_log(state, "milestone", "%s: %d%% discovered" % [cset.name, int(JS.round(collection_progress(state, cset).frac * 100.0))])
 
 
 ## Bumps _binderVer for cards added to the binder and keeps a short journal
@@ -1208,6 +1224,10 @@ static func fire(state: Dictionary, emp: Dictionary) -> bool:
 
 
 static func _tick_employee(state: Dictionary, sets: Dictionary, emp: Dictionary, dt: float) -> void:
+	if native != null:
+		# 3.10.0: the same in C++ (native/src/routines.cpp), jobs excepted.
+		native.tick_employee(state, sets, emp, dt, Routines._nflags(), rng)
+		return
 	if emp.hiredDay == null:
 		emp.hiredDay = state.day
 	var due := salary_per_day(state, emp) * dt / DAY_SECONDS
@@ -1215,11 +1235,11 @@ static func _tick_employee(state: Dictionary, sets: Dictionary, emp: Dictionary,
 		emp.status = "unpaid"
 		if not emp.get("_lunpaid", false):
 			emp["_lunpaid"] = true
-			LogicLog.w("staff", "%s: unpaid (cash %s, due %s), waits" % [emp.name, LogicLog.money(state.money), LogicLog.money(due)], "unpaid")
+			_staff_log(0, state, emp, due)
 		return
 	if emp.get("_lunpaid", false):
 		emp.erase("_lunpaid")
-		LogicLog.w("staff", "%s: paid again (%s/day)" % [emp.name, LogicLog.money(salary_per_day(state, emp))], "unpaid")
+		_staff_log(1, state, emp, due)
 	_spend(state, due, "salaries")
 	state.stats.salariesPaid += due
 	if emp.training != null:
@@ -1236,6 +1256,18 @@ static func _tick_employee(state: Dictionary, sets: Dictionary, emp: Dictionary,
 			Routines.tick(state, sets, emp, r, dt)
 			return
 		emp.routine = null
+	_tick_jobs(state, sets, emp, dt)
+
+
+static func _staff_log(what: int, state: Dictionary, emp: Dictionary, due: float) -> void:
+	if what == 0:
+		LogicLog.w("staff", "%s: unpaid (cash %s, due %s), waits" % [emp.name, LogicLog.money(state.money), LogicLog.money(due)], "unpaid")
+	else:
+		LogicLog.w("staff", "%s: paid again (%s/day)" % [emp.name, LogicLog.money(salary_per_day(state, emp))], "unpaid")
+
+
+## Jobs (no routine): primary job first, backups when it can't run.
+static func _tick_jobs(state: Dictionary, sets: Dictionary, emp: Dictionary, dt: float) -> void:
 	var jobs := jobs_of(emp)
 	if jobs.is_empty():
 		emp.status = "idle"

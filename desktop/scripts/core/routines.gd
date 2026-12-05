@@ -598,6 +598,10 @@ static func bulk_one(state: Dictionary, sets: Dictionary, only_set, keep: float,
 
 ## Runs `emp` on routine `r` for dt seconds (called from Game._tick_employee).
 static func tick(state: Dictionary, sets: Dictionary, emp: Dictionary, r: Dictionary, dt: float) -> void:
+	if Game.native != null:
+		# 3.10.0: the same tick in C++ (native/src/routines.cpp).
+		Game.native.routine_tick(state, sets, emp, r, dt, _nflags(), Game.rng)
+		return
 	var steps: Array = r.steps
 	if not steps.any(func(st): return ACTIONS.has(st.do)):
 		emp.status = "no steps"
@@ -722,7 +726,55 @@ static func tick(state: Dictionary, sets: Dictionary, emp: Dictionary, r: Dictio
 			_end_step(emp)
 
 
+static var _native_ready := false
+
+
+## Flags for the native tick (native/src/routines.h); sets it up the first time.
+static func _nflags() -> int:
+	if not _native_ready:
+		_native_setup()
+	return (1 if Game.pause_releases else 0) | (2 if naps else 0) | (4 if LogicLog.on(LogicLog.INFO) else 0) \
+		| (8 if LogicLog.on(LogicLog.DEBUG) else 0) | (16 if Game.prof != null else 0) | (32 if LogicLog.on(LogicLog.WARN) else 0)
+
+
+## Hands the native tick the scripts it calls back and the rules' constants.
+static func _native_setup() -> void:
+	Game.native.routine_setup({"game": Game, "routines": Routines, "grading": Grading, "supply": Supply,
+		"SPEED_PER_LEVEL": Game.SPEED_PER_LEVEL, "MAX_SKILL": Game.MAX_SKILL, "BULK_RATE": Game.BULK_RATE,
+		"BOX_SPACE": Game.BOX_SPACE, "WAREHOUSE_SPACE": float(Game.WAREHOUSE.space), "REP_ALL": REP_ALL,
+		"NAP_MIN": NAP_MIN, "NAP_MAX": NAP_MAX, "HAND_MAX": HAND_MAX, "FEE_CUT": Grading.FEE_CUT,
+		"DISTRIBUTOR_EXPONENT": Supply.DISTRIBUTOR_EXPONENT, "MIN_LEFT_FRAC": Supply.MIN_LEFT_FRAC,
+		"RELEASE_EVERY_DAYS": float(Supply.RELEASE_EVERY_DAYS), "SKILLS": Game.SKILLS, "SERVICES": Grading.SERVICES,
+		"SLOTS_AT": Grading.SLOTS_AT, "SKILL_OF": SKILL_OF, "MAKES": MAKES, "TAKES": TAKES, "ACTIONS": ACTIONS,
+		"BOX_MAX": Grading.BOX_MAX, "TIME_CUT": Grading.TIME_CUT, "DAY_MS": Market.DAY_MS, "GRADES": Grading.GRADES,
+		"SALARY_PER_LEVEL": Game.SALARY_PER_LEVEL, "TENURE_BONUS": Game.TENURE_BONUS, "TENURE_MAX": Game.TENURE_MAX,
+		"DAY_SECONDS": float(Game.DAY_SECONDS), "SKILL_KEYS": Game.SKILL_KEYS})
+	_native_ready = true
+
+
 # ---------- Logic log (docs/sdd/logic-log.md) ----------
+
+## The logic log lines of the native tick (only called while the log is on);
+## the same lines as tick() writes.
+static func _nlog(what: int, state: Dictionary, sets: Dictionary, emp: Dictionary, r: Dictionary, pc: int, st, a = null, b = null) -> void:
+	match what:
+		0:
+			LogicLog.once(LogicLog.INFO, "routine", "wait %s" % emp.id, "no steps", "%s: routine has no action steps" % _who(emp, r))
+		1:
+			if emp.get("_lwait") != emp.status:
+				emp["_lwait"] = emp.status
+				LogicLog.i("routine", "%s: pass with no action, waits (%s); tries again next tick" % [_who(emp, r), emp.status], "wait")
+		2:
+			LogicLog.d("routine", "%s: end of pass, back to the top" % _who(emp, r), "%s top" % emp.id)
+		3:
+			var j := jumps(r)
+			LogicLog.d("routine", "%s #%d If %s: %s" % [_who(emp, r), pc + 1, _cond_text(state, sets, emp, st), "yes" if a else "no, jump to #%d" % ((j.jump[pc] if j.jump[pc] >= 0 else pc + 1) + 1)],
+				"%s #%d if" % [emp.id, pc + 1])
+		4:
+			var want: int = b[1]
+			_log_step(state, sets, emp, r, pc, st, true, a, "%d/%s%s" % [b[0], str(want) if want > 0 else "all", ", next step" if b[2] else ""])
+		5:
+			_log_step(state, sets, emp, r, pc, st, false, a, "after %d done" % b if b else "")
 
 static func _who(emp: Dictionary, r: Dictionary) -> String:
 	return "%s [%s]" % [emp.get("name", "?"), r.get("name", "?")]
