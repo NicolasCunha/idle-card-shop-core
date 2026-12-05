@@ -105,6 +105,9 @@ static var quiet := false # true during offline catch-up: no sounds or floating 
 ## Catch-up profile (3.9.2): when a Dictionary, tick parts add their time in
 ## usec under a key ("customers", "staff", "step:buy ok"...). Runtime only.
 static var prof = null
+## Native core (desktop 3.10.0, native/): the IcsCore GDExtension when its
+## library loaded, else null and the GDScript twins run (same results).
+static var native = ClassDB.instantiate("IcsCore") if ClassDB.class_exists("IcsCore") else null
 static var pause_releases := false # true while catching up time the game was closed: releases wait
 static var _accessories := {}
 
@@ -683,6 +686,8 @@ static func roll_booster(cset: Dictionary) -> Array:
 				e.rarity = str(slot.rarity)
 			plan.append(e)
 		cset["_roll"] = plan
+	if native != null:
+		return native.roll_booster(plan, cset.by_rarity, cset.rarities, rng)
 	var out := []
 	var ranks := []
 	for e in plan:
@@ -1369,23 +1374,29 @@ static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 		i += 1
 		var total := 0.0
 		n = base.size()
-		weights.resize(n)
-		for j in n:
-			var w := 0.0
-			if base[j] >= 0.0 and price[j] <= budget and seen[j] == 0:
-				w = base[j]
-			weights[j] = w
-			total += w
-		if total <= 0:
-			break
-		var r := _r() * total
 		var pick := 0
-		while pick < n - 1:
-			r -= weights[pick]
-			if r > 0:
-				pick += 1
-			else:
+		if native != null:
+			total = native.weight_total(base, price, seen, budget)
+			if total <= 0:
 				break
+			pick = native.weight_pick(base, price, seen, budget, _r() * total)
+		else:
+			weights.resize(n)
+			for j in n:
+				var w := 0.0
+				if base[j] >= 0.0 and price[j] <= budget and seen[j] == 0:
+					w = base[j]
+				weights[j] = w
+				total += w
+			if total <= 0:
+				break
+			var r := _r() * total
+			while pick < n - 1:
+				r -= weights[pick]
+				if r > 0:
+					pick += 1
+				else:
+					break
 		var it: Dictionary = state.showcase[pick]
 		seen[pick] = 1
 		var cset: Dictionary = sets[it.s]
@@ -1680,6 +1691,8 @@ static func warehouse_capacity(s: Dictionary) -> int:
 
 
 static func warehouse_used(s: Dictionary) -> float:
+	if native != null:
+		return native.goods_space(s.properties.goods, BOX_SPACE)
 	var n := 0.0
 	for g in s.properties.goods.keys():
 		n += good_space(g) * s.properties.goods[g]

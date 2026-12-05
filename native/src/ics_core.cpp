@@ -1,0 +1,148 @@
+#include "ics_core.h"
+
+#include <godot_cpp/classes/random_number_generator.hpp>
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
+
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+using namespace godot;
+
+void IcsCore::_bind_methods() {
+	ClassDB::bind_static_method("IcsCore", D_METHOD("weight_total", "base", "price", "seen", "budget"), &IcsCore::weight_total);
+	ClassDB::bind_static_method("IcsCore", D_METHOD("weight_pick", "base", "price", "seen", "budget", "r"), &IcsCore::weight_pick);
+	ClassDB::bind_static_method("IcsCore", D_METHOD("goods_space", "goods", "box_space"), &IcsCore::goods_space);
+	ClassDB::bind_static_method("IcsCore", D_METHOD("roll_booster", "plan", "by_rarity", "rarities", "rng"), &IcsCore::roll_booster);
+}
+
+static inline double weight_at(const double *b, const double *p, const uint8_t *s, int64_t j, double budget) {
+	return (b[j] >= 0.0 && p[j] <= budget && s[j] == 0) ? b[j] : 0.0;
+}
+
+// Game._customer_visit: sum of the weights, in index order.
+double IcsCore::weight_total(const PackedFloat64Array &base, const PackedFloat64Array &price, const PackedByteArray &seen, double budget) {
+	const int64_t n = base.size();
+	const double *b = base.ptr();
+	const double *p = price.ptr();
+	const uint8_t *s = seen.ptr();
+	double total = 0.0;
+	for (int64_t j = 0; j < n; j++) {
+		total += weight_at(b, p, s, j, budget);
+	}
+	return total;
+}
+
+// Game._customer_visit: walks the weights subtracting from r, like the
+// GDScript loop (stops at n - 1).
+int64_t IcsCore::weight_pick(const PackedFloat64Array &base, const PackedFloat64Array &price, const PackedByteArray &seen, double budget, double r) {
+	const int64_t n = base.size();
+	const double *b = base.ptr();
+	const double *p = price.ptr();
+	const uint8_t *s = seen.ptr();
+	int64_t pick = 0;
+	while (pick < n - 1) {
+		r -= weight_at(b, p, s, pick, budget);
+		if (r > 0) {
+			pick++;
+		} else {
+			break;
+		}
+	}
+	return pick;
+}
+
+// Rng.next(): Godot's RNG, or mulberry32 when seeded (tests).
+struct Draw {
+	Object *rng = nullptr;
+	bool seeded = false;
+	uint32_t a = 0;
+	RandomNumberGenerator *gen = nullptr;
+
+	explicit Draw(Object *p_rng) : rng(p_rng) {
+		seeded = bool(rng->get("_seeded"));
+		if (seeded) {
+			a = uint32_t(int64_t(rng->get("_a")) & 0xFFFFFFFF);
+		} else {
+			gen = Object::cast_to<RandomNumberGenerator>(rng->get("_rng"));
+		}
+	}
+	double next() {
+		if (!seeded) {
+			return gen->randf();
+		}
+		a = a + 0x6d2b79f5u;
+		uint32_t t = a;
+		t = (t ^ (t >> 15)) * (t | 1u);
+		t ^= t + (t ^ (t >> 7)) * (t | 61u);
+		return double(t ^ (t >> 14)) / 4294967296.0;
+	}
+	void done() {
+		if (seeded) {
+			rng->set("_a", int64_t(a));
+		}
+	}
+};
+
+// Game.roll_booster with its cached plan: [{n, rarity, keys, w, total}].
+Array IcsCore::roll_booster(const Array &plan, const Dictionary &by_rarity, const Dictionary &rarities, Object *rng) {
+	Draw d(rng);
+	Array out;
+	std::vector<int64_t> ranks;
+	const StringName k_n("n"), k_rarity("rarity"), k_keys("keys"), k_w("w"), k_total("total"), k_rank("rank");
+	for (int64_t e_i = 0; e_i < plan.size(); e_i++) {
+		const Dictionary e = plan[e_i];
+		const int64_t n = int64_t(e[k_n]);
+		const Array keys = e[k_keys];
+		const PackedFloat64Array w = e[k_w];
+		const double total = double(e[k_total]);
+		const String fixed = e[k_rarity];
+		for (int64_t i = 0; i < n; i++) {
+			String rarity = fixed;
+			if (keys.size()) {
+				double r = d.next() * total;
+				rarity = keys[keys.size() - 1];
+				for (int64_t j = 0; j < w.size(); j++) {
+					r -= w[j];
+					if (r <= 0) {
+						rarity = keys[j];
+						break;
+					}
+				}
+			}
+			const Variant pv = by_rarity.get(rarity, Variant());
+			if (pv.get_type() != Variant::ARRAY) {
+				continue;
+			}
+			const Array pool = pv;
+			if (pool.is_empty()) {
+				continue;
+			}
+			const Dictionary card = pool[int64_t(std::floor(d.next() * pool.size()))];
+			const Dictionary rd = rarities[card["rarity"]];
+			const int64_t rank = int64_t(rd[k_rank]);
+			int64_t at = out.size();
+			while (at > 0 && ranks[at - 1] > rank) {
+				at--;
+			}
+			out.insert(at, card);
+			ranks.insert(ranks.begin() + at, rank);
+		}
+	}
+	d.done();
+	return out;
+}
+
+// Game.storage_used / warehouse_used: space of a goods dictionary, in key
+// order ("x:" boxes take box_space each).
+double IcsCore::goods_space(const Dictionary &goods, int64_t box_space) {
+	double n = 0.0;
+	const Array keys = goods.keys();
+	for (int64_t i = 0; i < keys.size(); i++) {
+		const String g = keys[i];
+		const int64_t sp = g.begins_with("x:") ? box_space : 1;
+		n += double(sp) * double(goods[keys[i]]);
+	}
+	return n;
+}

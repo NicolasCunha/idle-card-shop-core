@@ -1,0 +1,11 @@
+#!/usr/bin/env python
+# Builds the IdleCardShop native core (GDExtension) into desktop/bin/.
+# godot-cpp is not vendored: clone it next to this file (see README.md).
+import os
+
+env = SConscript("godot-cpp/SConstruct")
+env.Append(CPPPATH=["src/"])
+sources = Glob("src/*.cpp")
+name = "desktop/bin/libicscore{}{}".format(env["suffix"], env["SHLIBSUFFIX"])
+lib = env.SharedLibrary("#../" + name, source=sources)
+Default(lib)

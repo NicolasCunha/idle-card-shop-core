@@ -690,6 +690,22 @@ static func tick(state: Dictionary, sets: Dictionary, emp: Dictionary, r: Dictio
 			if LogicLog.on(LogicLog.INFO):
 				_log_step(state, sets, emp, r, pc, step, true, m0,
 					"%d/%s%s" % [rep, str(want) if want > 0 else "all", ", next step" if next else ""])
+			# 3.10.0: Bulk from the binder (no hand) repeats here while time and
+			# the repeat allow and the skill level holds, instead of walking the
+			# whole loop per card. Same sales in the same order; a failed sale
+			# is left for the loop, which runs the step again and stops there.
+			if not next and step.do == "bulk" and _hand_of(emp, "cards") == null:
+				var lvl := int(emp.skills[skill].lvl)
+				var keep := _keep(state, step)
+				var sid = emp.get("_sid")
+				var lim := mini(want, REP_ALL) if want > 0 else REP_ALL
+				while emp.progress >= dur and rep < lim and int(emp.skills[skill].lvl) == lvl:
+					if not bulk_one(state, sets, sid, keep, step.get("val")):
+						break
+					emp.progress -= dur
+					Game._gain_xp(state, emp, skill)
+					rep += 1
+				next = rep >= lim
 			if next:
 				emp["_pc"] = pc + 1
 				rep = 0

@@ -1,6 +1,13 @@
 {
  "items": [
   {
+   "id": "2026-12-05-native-core",
+   "date": "2026-12-05",
+   "version": "3.10.0",
+   "title": "Faster catch-up",
+   "text": "Coming back after a long time away is faster: the busiest parts of the shop now run in native code, with the same results."
+  },
+  {
    "id": "2026-12-04-slab-view",
    "date": "2026-12-04",
    "version": "3.9.0",
