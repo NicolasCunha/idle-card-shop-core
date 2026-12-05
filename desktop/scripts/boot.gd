@@ -278,6 +278,11 @@ func _launch(file: String) -> bool:
 			return false
 		_installed.run_exe = stamp
 		_save_installed()
+	# 3.10.0: the native core library sits beside the executable; the copy
+	# in run/ needs it too (without it the game runs its GDScript twins).
+	for f in DirAccess.get_files_at(exe.get_base_dir()):
+		if f.begins_with("libicscore") and FileAccess.get_size(exe.get_base_dir().path_join(f)) != FileAccess.get_size(run.path_join(f)):
+			DirAccess.copy_absolute(exe.get_base_dir().path_join(f), run.path_join(f))
 	if _installed.get("run_pck") != file or not FileAccess.file_exists(game_pck):
 		if DirAccess.copy_absolute(ProjectSettings.globalize_path(DIR + file), game_pck) != OK:
 			return false

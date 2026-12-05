@@ -25,6 +25,7 @@ permissions:
 env:
   GODOT_VERSION: 4.7.2
   GODOT_URL: https://github.com/godotengine/godot/releases/download/4.7.2-stable
+  GODOT_CPP: godot-4.5-stable
 
 jobs:
   build:
@@ -32,6 +33,27 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+
+      - name: Cache godot-cpp
+        uses: actions/cache@v4
+        with:
+          path: native/godot-cpp
+          key: godot-cpp-${{ env.GODOT_CPP }}-mingw-v1
+
+      - name: Build the native core (GDExtension, native/)
+        # Linux debug for the tests, Linux and Windows release for the exports.
+        # Without the library the game runs the same rules in GDScript.
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq g++-mingw-w64-x86-64 > /dev/null
+          pip install -q scons
+          if [ ! -d native/godot-cpp ]; then
+            git clone -q --depth 1 -b "$GODOT_CPP" https://github.com/godotengine/godot-cpp native/godot-cpp
+          fi
+          cd native
+          scons -j4 platform=linux target=template_debug
+          scons -j4 platform=linux target=template_release
+          scons -j4 platform=windows use_mingw=yes target=template_release
+          ls -la ../desktop/bin
 
       - name: Install Godot and export templates
         run: |
@@ -58,6 +80,8 @@ jobs:
           godot --headless --path desktop --export-release Linux build/linux/IdleCardShop.x86_64
           godot --headless --path desktop --export-pack Windows build/game.pck
           test -f desktop/build/windows/IdleCardShop.exe && test -f desktop/build/linux/IdleCardShop.x86_64 && test -f desktop/build/game.pck
+          ls -la desktop/build/windows desktop/build/linux
+          ls desktop/build/windows | grep -q '^libicscore.*\.dll$' && ls desktop/build/linux | grep -q '^libicscore.*\.so$'
 
       - name: Update manifest
         # The launcher (desktop/scripts/boot.gd) reads manifest.json from the

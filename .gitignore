@@ -6,3 +6,13 @@ Thumbs.db
 .env
 .claude/settings.local.json
 tools/pkmn-crawler/work/
+
+# Native core: godot-cpp is cloned at build time; libraries are built by CI
+native/godot-cpp
+native/**/*.os
+native/**/*.o
+.sconsign.dblite
+desktop/bin/*.so
+desktop/bin/*.dll
+desktop/bin/*.exp
+desktop/bin/*.lib

@@ -761,6 +761,25 @@ func _test_grade_journal() -> void:
 		if runs[1][i] <= 0 or absf(runs[0][i] - runs[1][i]) > 0.05 * runs[1][i]:
 			close = false
 	ok(close, "offline naps within 5% of a catch-up without them, 3 x 4 hours", str(runs))
+	# 3.10.0: the native core gives the same shop as the GDScript twins.
+	if Game.native != null:
+		var keep = Game.native
+		var outs := []
+		var text := SaveData.to_json(shop)
+		for k in 2:
+			Game.native = keep if k == 0 else null
+			# A fresh copy each run: restore shares the parsed save's arrays.
+			var st = SaveData.restore(JSON.parse_string(text), sets, data.order)
+			Game.prepare(st, sets)
+			for cs in sets.values():
+				cs.erase("_roll")
+			Game.set_random(Rng.seeded(11))
+			Game.catch_up_slice(st, sets, int(st.lastTick), 3600, 0, Time.get_ticks_usec() + 120_000_000, true)
+			outs.append(JSON.stringify(JSON.parse_string(SaveData.to_json(st)).state))
+		Game.native = keep
+		ok(outs[0] == outs[1], "native core: same save as GDScript after an hour")
+	else:
+		print("skip  native core not loaded")
 
 
 ## Grading (3.3.0, save v11, docs/sdd/grading.md).

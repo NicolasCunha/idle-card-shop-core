@@ -105,6 +105,9 @@ static var quiet := false # true during offline catch-up: no sounds or floating 
 ## Catch-up profile (3.9.2): when a Dictionary, tick parts add their time in
 ## usec under a key ("customers", "staff", "step:buy ok"...). Runtime only.
 static var prof = null
+## Native core (desktop 3.10.0, native/): the IcsCore GDExtension when its
+## library loaded, else null and the GDScript twins run (same results).
+static var native = ClassDB.instantiate("IcsCore") if ClassDB.class_exists("IcsCore") else null
 static var pause_releases := false # true while catching up time the game was closed: releases wait
 static var _accessories := {}
 
@@ -664,23 +667,53 @@ static func _pick_weighted(weights: Dictionary) -> String:
 
 
 static func roll_booster(cset: Dictionary) -> Array:
+	# 3.9.3: the slots' weights, pools and ranks are read once per collection
+	# (`_roll`, runtime) instead of sorting the weight keys and sorting the
+	# pack with a lambda on every booster; same draws, same order.
+	var plan = cset.get("_roll")
+	if plan == null:
+		plan = []
+		for slot in cset.booster.slots:
+			var e := {"n": int(slot.count), "rarity": "", "keys": [], "w": PackedFloat64Array(), "total": 0.0}
+			if slot.weights != null:
+				e.keys = JS.keys(slot.weights)
+				var total := 0.0
+				for k in e.keys:
+					e.w.append(float(slot.weights[k]))
+					total += slot.weights[k]
+				e.total = total
+			else:
+				e.rarity = str(slot.rarity)
+			plan.append(e)
+		cset["_roll"] = plan
+	if native != null:
+		return native.roll_booster(plan, cset.by_rarity, cset.rarities, rng)
 	var out := []
-	for slot in cset.booster.slots:
-		for i in int(slot.count):
-			var rarity: String = _pick_weighted(slot.weights) if slot.weights != null else str(slot.rarity)
+	var ranks := []
+	for e in plan:
+		for i in int(e.n):
+			var rarity: String = e.rarity
+			if e.keys.size():
+				var r := _r() * float(e.total)
+				var w: PackedFloat64Array = e.w
+				rarity = e.keys.back()
+				for j in w.size():
+					r -= w[j]
+					if r <= 0:
+						rarity = e.keys[j]
+						break
 			var pool = cset.by_rarity.get(rarity)
 			if pool == null or pool.is_empty():
 				continue
-			out.append(pool[floori(_r() * pool.size())])
-	# Reveal order: most common first, rarest last (stable, like JS sort).
-	var idx := []
-	for i in out.size():
-		idx.append([cset.rarities[out[i].rarity].rank, i])
-	idx.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
-	var sorted := []
-	for p in idx:
-		sorted.append(out[p[1]])
-	return sorted
+			var card = pool[floori(_r() * pool.size())]
+			# Reveal order: most common first, rarest last (stable, like JS sort).
+			var rank = cset.rarities[card.rarity].rank
+			var at := out.size()
+			while at > 0 and ranks[at - 1] > rank:
+				at -= 1
+			out.insert(at, card)
+			ranks.insert(at, rank)
+	return out
 
 
 ## Opens one booster. Every card goes to the binder at once. Returns
@@ -699,14 +732,15 @@ static func open_booster(state: Dictionary, sets: Dictionary, cset: Dictionary):
 	var result := []
 	var discovered := false
 	var ids := []
-	for card in roll_booster(cset):
-		var is_new := not JS.truthy(seen.get(card.id))
+	for card: Dictionary in roll_booster(cset):
+		var cid: String = card.id
+		var is_new: bool = not seen.get(cid, false)
 		if is_new:
-			seen[card.id] = true
+			seen[cid] = true
 			discovered = true
-		binder[card.id] = JS.num(binder.get(card.id)) + 1
+		binder[cid] = float(binder.get(cid, 0.0)) + 1.0
 		result.append({"card": card, "isNew": is_new})
-		ids.append(card.id)
+		ids.append(cid)
 	_journal_adds(state, cset.id, ids)
 	if discovered:
 		var before := JS.num(state.get("_bonus", {}).get(cset.id))
@@ -1340,23 +1374,29 @@ static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
 		i += 1
 		var total := 0.0
 		n = base.size()
-		weights.resize(n)
-		for j in n:
-			var w := 0.0
-			if base[j] >= 0.0 and price[j] <= budget and seen[j] == 0:
-				w = base[j]
-			weights[j] = w
-			total += w
-		if total <= 0:
-			break
-		var r := _r() * total
 		var pick := 0
-		while pick < n - 1:
-			r -= weights[pick]
-			if r > 0:
-				pick += 1
-			else:
+		if native != null:
+			total = native.weight_total(base, price, seen, budget)
+			if total <= 0:
 				break
+			pick = native.weight_pick(base, price, seen, budget, _r() * total)
+		else:
+			weights.resize(n)
+			for j in n:
+				var w := 0.0
+				if base[j] >= 0.0 and price[j] <= budget and seen[j] == 0:
+					w = base[j]
+				weights[j] = w
+				total += w
+			if total <= 0:
+				break
+			var r := _r() * total
+			while pick < n - 1:
+				r -= weights[pick]
+				if r > 0:
+					pick += 1
+				else:
+					break
 		var it: Dictionary = state.showcase[pick]
 		seen[pick] = 1
 		var cset: Dictionary = sets[it.s]
@@ -1651,6 +1691,8 @@ static func warehouse_capacity(s: Dictionary) -> int:
 
 
 static func warehouse_used(s: Dictionary) -> float:
+	if native != null:
+		return native.goods_space(s.properties.goods, BOX_SPACE)
 	var n := 0.0
 	for g in s.properties.goods.keys():
 		n += good_space(g) * s.properties.goods[g]

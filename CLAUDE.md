@@ -46,6 +46,7 @@ Nicolas answered all of them on 2026-11-27/28 (GDD section 12). Code still built
 
 - Godot 4.7 + GDScript, project in `desktop/` (open `desktop/project.godot`, F5). See [desktop/README.md](desktop/README.md).
 - Tests: `godot --headless --path desktop --script res://tests/run_tests.gd` (all checks must pass).
+- Native core (desktop 3.10.0): C++ GDExtension in `native/` (godot-cpp cloned at build time, libraries in `desktop/bin/`), class `IcsCore` via `Game.native`; every native function has a GDScript twin with the same results, used when the library is missing. Change both together; the test "native core: same save as GDScript" checks it. [docs/sdd/native-core.md](docs/sdd/native-core.md).
 - Rules live in `desktop/scripts/core/game.gd` (no nodes; the same tick runs live and offline). Market in `market.gd`, supply and releases in `supply.gd`, saves in `save.gd`, player-facing copy in `strings.gd` and `data/tutorial-desktop.json`, UI in `desktop/scripts/ui/`.
 - Builds and releases: `.github/workflows/desktop.yml` (push to `main`; manual run with a version publishes `desktop-v<version>`).
 - Launcher update address: `desktop/scripts/boot.gd` (`API`, `RELEASES`), the latest release of `idle-card-shop-core`. It is built into the executable, so a repo rename strands installed copies.
