@@ -3,16 +3,15 @@ extends Control
 ## whole slab turns as one object, like a slab held in the hand). The slab
 ## (clear grey plastic, a dark label with the grade, the card in its well) is
 ## drawn once into a SubViewport and shown through card_tilt.gdshader, so case,
-## label and card tilt together toward the mouse. Inside, the card sits a
-## little deeper than the plastic: it shifts against the case (parallax) and a
-## shine slides over the front. Reduce motion: still.
+## label and card tilt together toward the mouse. The card is held fast in
+## its well (3.9.2, Nicolas: it slid inside the slab); only a shine slides
+## over the front. Reduce motion: still.
 
 const RS := 4 # render scale of the viewport
 const FOLLOW := 8.0
 const M := 8 # plastic around the card
 const LABEL_H := 30
 const GAP := 6
-const DEPTH := 2.0 # card shift against the case at full tilt, base px
 const SHINE := 40.0
 
 var _tilt := Vector2.ZERO
@@ -161,9 +160,6 @@ func _process(delta: float) -> void:
 			want = ((m / size) * 2.0 - Vector2.ONE).clamp(-Vector2.ONE, Vector2.ONE)
 	_tilt = _tilt.lerp(want, 1.0 - exp(-FOLLOW * delta))
 	_mat.set_shader_parameter("tilt", _tilt)
-	var p := _card_at - _tilt * DEPTH
-	_scan.position = p
-	_over.position = p
 	_shine.position = _shine_at - _tilt * SHINE
 	if _foil:
 		var has_scan := CardImages.inst != null and CardImages.inst.get_tex(_scan.card.image, true) != null
