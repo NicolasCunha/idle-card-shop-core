@@ -1369,5 +1369,18 @@ func _test_collection_packs() -> void:
 	ok(ids.find("zz-test") >= 0 and ids.find("zz-test") < ids.find("aa-test"), "packs load in rank order", str(ids))
 	var pk := CollectionPicker.new()
 	ok(pk is VBoxContainer, "collections screen script loads")
+	# 3.9.2: once the list is in, Download is enabled (it stayed off since 3.2.0).
+	pk._st = CollectionPacks.load_state()
+	pk._list = VBoxContainer.new()
+	pk._status = Label.new()
+	pk._go = Button.new()
+	pk._go.disabled = true
+	pk._catalogs = [{"repo": "x/y", "name": "Test", "items": [{"id": "zz-new", "name": "New", "file": "zz-new.zip", "size": 10, "sha256": "a", "url": "", "source": "x/y", "rank": 0}]}]
+	pk._want = {"zz-new": true}
+	pk._render()
+	ok(not pk._go.disabled and pk._go.text.begins_with("Download 1"), "collections: Download is on after the list loads", pk._go.text)
+	pk._list.free()
+	pk._status.free()
+	pk._go.free()
 	pk.free()
 	CollectionPacks.dir_override = ""

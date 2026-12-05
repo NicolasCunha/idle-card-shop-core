@@ -215,6 +215,9 @@ func _update_go() -> void:
 		_go.text = "Remove %d" % p.drop.size()
 	else:
 		_go.text = "Play" if not can_cancel else "Done"
+	# 3.9.2: the list is in, so the button works again. 3.2.0 dropped the line
+	# that enabled it after "Loading list", so a new player could not download.
+	_go.disabled = _busy
 	# 3.2.0: none is allowed; the game then has only the test set.
 	if kept == 0:
 		_status.text = "test set only" if _catalogs.size() else "offline"
