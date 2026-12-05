@@ -3,6 +3,9 @@ IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 3.9.2
 - Slab view: the card stays put in its slab while the slab turns; it no longer slides inside the case.
 - Fixed the Download button in the collection picker staying off after the list loaded (since 3.2.0), so a new player could not download any collection.
+- Offline catch-up simulates every second again (the estimate from 3.6.0 is gone) and runs about twice as fast as 3.9.1 on a big shop. Staff with nothing to do wait a little longer between tries while catching up.
+- perf.log lists where the catch-up spent its time.
+- The launcher downloads the game again when its file is missing, instead of quietly running the older built-in version.
 
 3.9.1
 - Slab view: the whole slab turns with the mouse as one object, case, label and card together. Clear grey case, dark label with the grade big on the right and its word below, the card set in its well a little deeper than the case.

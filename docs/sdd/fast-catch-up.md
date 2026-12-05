@@ -1,6 +1,6 @@
 # Faster offline catch-up (desktop 3.2.1)
 
-Since 3.6.0 long absences are partly estimated: [estimated-catch-up.md](estimated-catch-up.md).
+3.6.0 to 3.9.1 estimated long absences ([estimated-catch-up.md](estimated-catch-up.md)); 3.9.2 removed the estimate, see the last section.
 
 Decided by Nicolas on 2026-11-30 (options A + B of the design). No save change,
 no tutorial impact.
@@ -89,3 +89,39 @@ simulated second in that shop).
 `spares` against the old algorithm, the showcase cache against the showcase
 after sales, listings and a recall, and 5 s against 1 s ticks within 10% over
 3 hours (3 seeds). Benchmark: `desktop/tools/bench_catchup.gd`.
+
+## 3.9.2: full simulation again, made faster (Nicolas, 2026-12-05)
+
+Nicolas saw about 60 simulated seconds per real second and asked for the real
+simulation, optimized, instead of the estimate. (His copy was running the
+bundled 3.5.1: the launcher's `installed.json` named a `game-3.9.1.pck` that
+was not on disk. `boot.gd` now downloads the game again when that file is
+missing.) No save change, no tutorial impact (nothing the player sees changes).
+
+Profile of his save (30 staff, routines Buy Registry incomplete / Open / Grade,
+Open grade box, Upgrade registry, Sell slab as bulk, Bulk Any), 24 hours,
+`tools/bench_catchup.gd`: 303 s before, 171 s after, identical results
+(same RNG seed: earned, sold, opened, graded, slabs sold and registered match).
+
+- **Offline naps** (`Routines.NAP_MIN/NAP_MAX`): only during catch-up, an
+  employee whose whole pass did nothing waits 5 s, then 10, 20, 30 before
+  trying again; the wait counts as work time, so on waking they catch up on
+  what piled up. Live play is unchanged. Test: within 5% of no naps over
+  3 x 4 hours.
+- **Bulk spares queue**: rebuilt on a new day, or when it runs out and the
+  binder changed, not after every booster opened.
+- **Slab picks** (`Grading._slab_order`): built once per market day; a new card
+  and grade is slotted into place (`_row_before`, a full order); each filter
+  keeps a cursor past rows that failed, reset when a slab comes in.
+- **Registry incomplete** pick cached until the registry or the released sets
+  change.
+- **Cards out for grading** (`out_cards`) counted in place when a card is sent,
+  not rebuilt from every box on the next Grade step.
+- **Quiet logic log**: `LogicLog.skip` lets routine steps and grading sends skip
+  building a line that would only be counted (this alone was ~25% of staff
+  time).
+- **Catch-up profile in perf.log**: catch-ups over a minute set `Game.prof`;
+  at the end `main._log_catch_up_profile` writes one `catch-up part` line per
+  part (customers, grading, staff, each routine step ok/skip, rebuilds),
+  slowest first.
+

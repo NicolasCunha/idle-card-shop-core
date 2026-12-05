@@ -2145,6 +2145,8 @@ func run_catch_up(now: int, show_overlay: bool, after: Callable = Callable()) ->
 	LogicLog.i("offline", "catch-up start: %s (%s)" % [Fmt.duration(total), "time away" if offline else "debug skip"])
 	if total > Game.CATCH_UP_FINE:
 		LogicLog.begin_quiet()
+		# 3.9.2: where the catch-up spends its time, written to perf.log at the end.
+		Game.prof = {}
 	_cu_t0 = PerfLog.now()
 	_cu_before = {"money": state.money, "earned": state.stats.earned, "sold": state.stats.cardsSold,
 		"opened": state.stats.boostersOpened, "bought": state.stats.boostersBought, "levels": state.stats.levelsGained}
@@ -2193,11 +2195,25 @@ func _finish_thread() -> void:
 		App.catching_up = false
 		_cu_thread.wait_to_finish()
 		_cu_thread = null
-		CatchUp.finish(state)
+		Game.prof = null
+
+
+## The catch-up profile (Game.prof) in perf.log, slowest part first:
+## customers, grading, staff and each routine step, done (ok) or not (skip).
+func _log_catch_up_profile() -> void:
+	var p = Game.prof
+	Game.prof = null
+	if p == null or p.is_empty():
+		return
+	var keys: Array = p.keys()
+	keys.sort_custom(func(a, b): return p[a][0] > p[b][0])
+	for k in keys:
+		PerfLog.line("offline", p[k][0] / 1000.0, "catch-up part %s, %d calls" % [k, p[k][1]])
 
 
 func _finish_catch_up() -> void:
 	PerfLog.done("offline", "catch-up %ds" % _cu_total, _cu_t0)
+	_log_catch_up_profile()
 	if LogicLog.quiet:
 		LogicLog.end_quiet("catch-up %s" % Fmt.duration(_cu_total))
 	var r := {
