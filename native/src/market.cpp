@@ -89,7 +89,7 @@ double rand_body(const std::string &body) {
 	return rnd(body);
 }
 
-static double smooth_noise(const std::string &key, int64_t day, int64_t period, double amp) {
+double smooth_noise(const std::string &key, int64_t day, int64_t period, double amp) {
 	double q = double(day) / double(period);
 	int64_t i = int64_t(std::floor(q));
 	double t = q - double(i);
