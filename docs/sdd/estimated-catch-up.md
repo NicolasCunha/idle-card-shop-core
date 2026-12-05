@@ -1,5 +1,7 @@
 # Estimated offline catch-up (desktop 3.6.0)
 
+**Removed in 3.9.2** (Nicolas, 2026-12-05: "Esquece a parada que te falei de simular só 1 minuto e multiplicar. Vamos fazer a simulação real, e tentar otimizar ela."). Part A (Grade queue journal) stays; part B (`catch_up.gd`, the estimate) is gone. See [fast-catch-up.md](fast-catch-up.md), section 3.9.2.
+
 Asked by Nicolas on 2026-12-03: a 10-hour absence took over a minute to catch
 up ("2h 48m / 10h 3m" after about a minute). His idea: simulate a stretch in
 full, take the average per minute and multiply by the time left; approximate,

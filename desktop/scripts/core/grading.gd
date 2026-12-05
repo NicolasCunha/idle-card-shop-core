@@ -231,8 +231,17 @@ static func _put(state: Dictionary, box: Dictionary, cset: Dictionary, card: Dic
 	var slot: int = box.items.size()
 	box.items.append([cset.id, card.id, roll(int(box.id), slot, cset.id, card.id)])
 	state.stats.cardsGraded = JS.num(state.stats.get("cardsGraded")) + 1
-	LogicLog.i("grading", "%s/%s into box #%d (%s, %s, back day %.2f); cash %s" % [cset.id, card.id, box.id, box.svc, LogicLog.money(fee(box.svc, state)), float(box.due), LogicLog.money(state.money)], "send")
+	if not LogicLog.skip(LogicLog.INFO, "grading", "send"):
+		LogicLog.i("grading", "%s/%s into box #%d (%s, %s, back day %.2f); cash %s" % [cset.id, card.id, box.id, box.svc, LogicLog.money(fee(box.svc, state)), float(box.due), LogicLog.money(state.money)], "send")
+	# 3.9.2: out_cards counts this card in place instead of walking every box
+	# again on the next Grade step.
+	var memo = state.get("_outMemo")
+	var live: bool = memo != null and memo.v == int(state.get("_gradeVer", 0))
 	_bump(state, "_gradeVer")
+	if live:
+		var k := "%s:%s" % [cset.id, card.id]
+		memo.m[k] = int(memo.m.get(k, 0)) + 1
+		memo.v = int(state._gradeVer)
 	return true
 
 
@@ -337,8 +346,16 @@ static func add_slab(state: Dictionary, sid: String, cid: String, g: int, n: int
 	if not state.slabs[sid].has(cid):
 		state.slabs[sid][cid] = {}
 	var m: Dictionary = state.slabs[sid][cid]
+	var c = state.get("_slabOrder")
+	if c is Dictionary:
+		var k := "%s|%s|%d" % [sid, cid, g]
+		if not c.seen.has(k):
+			# A new card and grade: _slab_order slots it in on the next pick.
+			c.seen[k] = true
+			c.new.append([sid, cid, g])
 	m[str(g)] = int(JS.num(m.get(str(g)))) + n
 	_bump(state, "_slabVer")
+	_bump(state, "_slabAdds") # rows skipped by pick_slab may pass again
 
 
 static func take_slab(state: Dictionary, sid: String, cid: String, g: int, n: int) -> int:
@@ -382,8 +399,60 @@ static func slab_rows(state: Dictionary, sets: Dictionary, only_set = null) -> A
 			for gk in state.slabs[sid][cid]:
 				var g := int(gk)
 				out.append({"set": cset, "card": card, "g": g, "n": int(state.slabs[sid][cid][gk]), "mv": slab_value(state, cset, card, g)})
-	out.sort_custom(func(a, b): return a.mv > b.mv if a.mv != b.mv else a.g > b.g)
+	out.sort_custom(_row_before)
 	return out
+
+
+## slab_rows order: priciest, then best grade, then by set and card id (3.9.2:
+## a full order, so new rows can be slotted in where a sort would put them).
+static func _row_before(a: Dictionary, b: Dictionary) -> bool:
+	if a.mv != b.mv:
+		return a.mv > b.mv
+	if a.g != b.g:
+		return a.g > b.g
+	if a.set.id != b.set.id:
+		return a.set.id < b.set.id
+	return a.card.id < b.card.id
+
+
+## Every card and grade you have held as a slab, priciest first: [[set id,
+## card id, grade, set, card, value]]. Built once per market day (3.9.2:
+## routines rebuilt and sorted the whole list on every pick); a new card and
+## grade is slotted in where the sort would put it, counts and the registry
+## are read live, so sold-out rows are skipped.
+static func _slab_order(state: Dictionary, sets: Dictionary) -> Array:
+	var key := str(state.day)
+	var c = state.get("_slabOrder")
+	if c is Dictionary and c.key == key:
+		for it in c.new:
+			var cset = sets.get(it[0])
+			var card = cset.by_id.get(it[1]) if cset != null else null
+			if card == null:
+				continue
+			var r := {"set": cset, "card": card, "g": it[2], "mv": slab_value(state, cset, card, it[2])}
+			var lo := 0
+			var hi: int = c.rows.size()
+			while lo < hi:
+				var mid := (lo + hi) >> 1
+				var m: Array = c.rows[mid]
+				if _row_before({"set": m[3], "card": m[4], "g": m[2], "mv": m[5]}, r):
+					lo = mid + 1
+				else:
+					hi = mid
+			c.rows.insert(lo, [cset.id, card.id, it[2], cset, card, r.mv])
+			c.at.clear()
+		c.new.clear()
+		return c.rows
+	var tq := Time.get_ticks_usec()
+	var rows := []
+	var seen := {}
+	for r in slab_rows(state, sets):
+		rows.append([r.set.id, r.card.id, r.g, r.set, r.card, r.mv])
+		seen["%s|%s|%d" % [r.set.id, r.card.id, r.g]] = true
+	state["_slabOrder"] = {"key": key, "rows": rows, "seen": seen, "at": {}, "new": []}
+	if Game.prof != null:
+		Game._prof("slabs: order rebuild", Time.get_ticks_usec() - tq)
+	return rows
 
 
 # ---------- Registry ----------
@@ -659,13 +728,29 @@ static func pick_slab_from(state: Dictionary, sets: Dictionary, hand: Array, op:
 ## to the case and then pick for the registry).
 static func pick_slab(state: Dictionary, sets: Dictionary, only_set, op: String, gv: float, for_registry: bool):
 	var best = null
-	for row in slab_rows(state, sets, only_set):
-		if not op_ok(op, row.g, gv):
+	var rows := _slab_order(state, sets)
+	# 3.9.2: each filter keeps a cursor past the rows that failed it; a
+	# failed row only passes again after a slab comes in (_slabAdds) or the
+	# registry changes (that rebuilds the order).
+	var at: Dictionary = state._slabOrder.at
+	var ck := "%s|%s|%s|%s" % [only_set, op, gv, for_registry]
+	var adds: int = state.get("_slabAdds", 0)
+	var cur = at.get(ck)
+	var i := 0
+	if cur != null and cur[1] == adds:
+		i = cur[0]
+	while i < rows.size():
+		var row: Array = rows[i]
+		var g: int = row[2]
+		if (only_set != null and row[0] != only_set) or not op_ok(op, g, gv) \
+				or (for_registry and g <= reg_grade(state, row[0], row[1])) \
+				or slab_count(state, row[0], row[1], g) < 1:
+			i += 1
 			continue
-		if for_registry and row.g <= reg_grade(state, row.set.id, row.card.id):
-			continue
-		best = [row.set, row.card, row.g, false, row.mv]
+		best = [row[3], row[4], g, false, row[5]]
 		break
+	at[ck] = [i, adds]
+	var tc := Time.get_ticks_usec()
 	if for_registry:
 		for it in state.slabCase:
 			var cset = sets.get(it.s)
@@ -677,6 +762,8 @@ static func pick_slab(state: Dictionary, sets: Dictionary, only_set, op: String,
 			var mv := slab_value(state, cset, cset.by_id[it.c], g)
 			if best == null or mv > best[4] or (mv == best[4] and g > best[2]):
 				best = [cset, cset.by_id[it.c], g, true, mv]
+		if Game.prof != null:
+			Game._prof("slabs: case scan", Time.get_ticks_usec() - tc)
 	return best
 
 

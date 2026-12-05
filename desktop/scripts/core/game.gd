@@ -102,9 +102,9 @@ static var customer_listener: Callable = Callable()
 static var achievement_listener: Callable = Callable()
 static var achievement_check: Callable = Callable()
 static var quiet := false # true during offline catch-up: no sounds or floating text
-## Estimated catch-up sample (CatchUp, 3.6.0): money booked by category and
-## distributor supply moved by world events, or null when not sampling.
-static var probe = null
+## Catch-up profile (3.9.2): when a Dictionary, tick parts add their time in
+## usec under a key ("customers", "staff", "step:buy ok"...). Runtime only.
+static var prof = null
 static var pause_releases := false # true while catching up time the game was closed: releases wait
 static var _accessories := {}
 
@@ -462,8 +462,6 @@ static func _spend(state: Dictionary, v: float, cat: String) -> void:
 static func _book(state: Dictionary, side: String, cat: String, v: float) -> void:
 	if not v:
 		return
-	if probe != null:
-		probe[side][cat] = JS.num(probe[side].get(cat)) + v
 	var L: Array = state.ledger
 	var e = L.back() if L.size() > 0 else null
 	if e == null or e.day != state.day:
@@ -1923,10 +1921,7 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 			state.firstDay = day
 		if not first:
 			_log(state, "day", "New market day: %s" % Market.day_label(day, int(state.firstDay)))
-		if probe != null:
-			_probe_world(state, sets)
-		else:
-			advance_supply(state, sets)
+		advance_supply(state, sets)
 	if closed:
 		# Closed: the market clock stands still (the day only changes on the
 		# first tick), no customers, campaigns or shipments. Staff keep working
@@ -1954,9 +1949,13 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 		else:
 			_customer_visit(state, sets)
 			state.customerTimer += customer_interval(state) * (0.5 + _r())
+	var tg := Time.get_ticks_usec()
 	Grading.tick(state, sets, now)
 	Grading.tick_collectors(state, sets, dt)
 	var t1 := Time.get_ticks_usec()
+	if prof != null:
+		_prof("customers", tg - t0)
+		_prof("grading", t1 - tg)
 	for emp in state.staff.duplicate():
 		var te := Time.get_ticks_usec()
 		_tick_employee(state, sets, emp, dt)
@@ -1971,6 +1970,9 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 	_tick_properties(state, sets, dt)
 	_check_unlocks(state, sets)
 	var t3 := Time.get_ticks_usec()
+	if prof != null:
+		_prof("staff", t2 - t1)
+		_prof("properties+unlocks", t3 - t2)
 	if t3 - t0 >= 4000 and not quiet:
 		PerfLog.line("tickpart", (t3 - t0) / 1000.0, "customers %d (%.1fms) staff %.1fms properties+unlocks %.1fms" % [guard, (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (t3 - t2) / 1000.0])
 	state["_achT"] = JS.num(state.get("_achT")) + dt
@@ -1978,9 +1980,20 @@ static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> vo
 		state._achT = 0.0
 		var ta := Time.get_ticks_usec()
 		achievement_check.call(state, sets, false)
+		if prof != null:
+			_prof("achievements", Time.get_ticks_usec() - ta)
 		var ams := (Time.get_ticks_usec() - ta) / 1000.0
 		if ams >= 2.0 and not quiet:
 			PerfLog.line("awards", ams, "achievement check")
+
+
+static func _prof(k: String, us: int, n := 1) -> void:
+	var e = prof.get(k)
+	if e == null:
+		prof[k] = [us, n]
+	else:
+		e[0] += us
+		e[1] += n
 
 
 # ---------- Logic log (docs/sdd/logic-log.md) ----------
@@ -2038,23 +2051,6 @@ static func tutorial_bonus(state: Dictionary) -> bool:
 	_book(state, "in", "bonus", TUTORIAL_BONUS)
 	_log(state, "bonus", "Tutorial bonus: $100")
 	return true
-
-
-## advance_supply, noting how far world events moved each distributor
-## (left, held) so the catch-up estimate leaves them out of the player's rate.
-static func _probe_world(state: Dictionary, sets: Dictionary) -> void:
-	var before := {}
-	for sid in state.market:
-		before[sid] = [float(state.market[sid].left), float(state.market[sid].held)]
-	advance_supply(state, sets)
-	var w: Dictionary = probe.world
-	for sid in state.market:
-		var m: Dictionary = state.market[sid]
-		var b: Array = before.get(sid, [float(m.left), float(m.held)])
-		var acc: Array = w.get(sid, [0.0, 0.0])
-		acc[0] += float(m.left) - b[0]
-		acc[1] += float(m.held) - b[1]
-		w[sid] = acc
 
 
 static func advance_supply(state: Dictionary, sets: Dictionary) -> void:
@@ -2157,16 +2153,9 @@ static func catch_up_slice(state: Dictionary, sets: Dictionary, from_ms: int, to
 	quiet = true
 	pause_releases = offline
 	while done < total and Time.get_ticks_usec() < until_usec:
-		if step == CATCH_UP_STEP:
-			# 3.6.0: long absences are estimated after each simulated hour.
-			done = CatchUp.before_tick(state, sets, from_ms, total, done)
-			if done >= total:
-				break
 		var dt := mini(step, total - done)
 		done += dt
 		tick(state, sets, dt, from_ms + done * 1000)
-	if done >= total:
-		CatchUp.finish(state)
 	quiet = false
 	pause_releases = false
 	return done

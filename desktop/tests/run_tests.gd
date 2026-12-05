@@ -34,7 +34,7 @@ func _initialize() -> void:
 	_test_grading()
 	_test_bulk_buy()
 	_test_logic_log()
-	_test_estimated_catch_up()
+	_test_grade_journal()
 	_test_collection_packs() # last: mounts test packs over res://
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
@@ -714,9 +714,9 @@ func _test_325() -> void:
 				"%d boosters, %d free" % [stock, Game.storage_free(b)])
 
 
-## Estimated catch-up (3.6.0, docs/sdd/estimated-catch-up.md) and the
-## Grade queue journal (3.5.2 fix in the same release).
-func _test_estimated_catch_up() -> void:
+## Grade queue journal (3.5.2 fix, shipped in 3.6.0). The estimated catch-up
+## it shipped with was removed in 3.9.2 (Nicolas: simulate it all).
+func _test_grade_journal() -> void:
 	var data := GameData.load_collections()
 	var sets: Dictionary = data.sets
 	var now := 1795900001000
@@ -740,67 +740,27 @@ func _test_estimated_catch_up() -> void:
 		res.append([g.money, g.stats.cardsGraded, g.stats.boostersOpened, JSON.stringify(g.binder), g.grading.boxes.size()])
 	Grading.use_journal = true
 	ok(res[0] == res[1] and res[0][1] > 0, "grade queue journal: same picks as a full rebuild", "graded %s / %s" % [res[0][1], res[1][1]])
-	# Estimate against a full simulation of 4 hours, 3 seeds.
+	# 3.9.2: offline naps of idle staff give the same shop as no naps.
 	var shop := _busy_shop(sets, data.order, 1795800001000)
 	var copy: Dictionary = JSON.parse_string(SaveData.to_json(shop))
 	var runs := [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
-	var sane := true
-	var jumped := 0
-	var total := 4 * 3600
 	for seed in [6, 7, 8]:
 		for k in 2:
-			CatchUp.enabled = k == 1
+			Routines.naps = k == 0
 			var st = SaveData.restore(copy, sets, data.order)
 			Game.prepare(st, sets)
 			Game.set_random(Rng.seeded(seed))
-			var before := [st.stats.earned, st.stats.cardsSold, st.stats.boostersOpened]
-			Game.catch_up_slice(st, sets, int(st.lastTick), total, 0, Time.get_ticks_usec() + 120_000_000, true)
-			runs[k][0] += st.stats.earned - before[0]
-			runs[k][1] += st.stats.cardsSold - before[1]
-			runs[k][2] += st.stats.boostersOpened - before[2]
-			if k == 1:
-				jumped += CatchUp.jumped
-				sane = sane and st.money >= 0 and not st.has("_cu") and Game.probe == null
-				for sid in st.stock:
-					sane = sane and st.stock[sid] >= 0
-				for sid in st.binder:
-					for cid in st.binder[sid]:
-						sane = sane and st.binder[sid][cid] >= 0
-				sane = sane and int(st.lastTick) == int(copy.state.lastTick) + total * 1000
-	CatchUp.enabled = true
-	ok(jumped > total, "estimate: a long absence is mostly estimated", "%d of %d s" % [jumped, 3 * total])
-	ok(sane, "estimate: no negative cash, stock or cards; clock at the end")
+			var b := [st.stats.earned, st.stats.cardsSold, st.stats.boostersOpened]
+			Game.catch_up_slice(st, sets, int(st.lastTick), 4 * 3600, 0, Time.get_ticks_usec() + 120_000_000, true)
+			runs[k][0] += st.stats.earned - b[0]
+			runs[k][1] += st.stats.cardsSold - b[1]
+			runs[k][2] += st.stats.boostersOpened - b[2]
+	Routines.naps = true
 	var close := true
-	for k in 3:
-		if runs[0][k] <= 0 or absf(runs[1][k] - runs[0][k]) > 0.15 * runs[0][k]:
+	for i in 3:
+		if runs[1][i] <= 0 or absf(runs[0][i] - runs[1][i]) > 0.05 * runs[1][i]:
 			close = false
-	ok(close, "estimate within 15% of the full simulation over 4 hours", str(runs))
-	# Short absences are simulated in full.
-	var short = SaveData.restore(copy, sets, data.order)
-	Game.prepare(short, sets)
-	Game.catch_up_slice(short, sets, int(short.lastTick), CatchUp.SAMPLE + CatchUp.MIN_JUMP, 0, Time.get_ticks_usec() + 60_000_000, true)
-	ok(CatchUp.jumped == 0, "estimate: short absences are simulated in full")
-	# Jumps stop before a falling level runs out.
-	var p: Dictionary = SaveData.restore(copy, sets, data.order)
-	Game.prepare(p, sets)
-	var s0 := CatchUp.snapshot(p)
-	var s1 := CatchUp.snapshot(p)
-	var span := float(CatchUp.SAMPLE)
-	var probe := {"in": {}, "out": {}, "world": {}}
-	s1.money = s0.money - 0.9 * (s0.money - JS.num(p.rules.cashReserve))
-	p.money = s1.money
-	ok(CatchUp.plan(p, s0, s1, probe, span, 36000) == 0, "estimate: no jump while cash runs out")
-	s1.money = s0.money - 1.0
-	p.money = s1.money
-	ok(CatchUp.plan(p, s0, s1, probe, span, 36000) == 36000, "estimate: jumps to the end when nothing runs out")
-	s1.stock = s0.stock.duplicate()
-	s0.stock[base.id] = 100.0
-	s1.stock[base.id] = 90.0
-	var j := CatchUp.plan(p, s0, s1, probe, span, 36000)
-	ok(j > 0 and j <= CatchUp.SAFETY * 90.0 / (10.0 / span), "estimate: stops at half the time until stock runs out", str(j))
-	p.stock[base.id] = 90.0
-	CatchUp.apply(p, sets, s0, s1, probe, span, j, int(p.lastTick))
-	ok(p.stock[base.id] >= 0 and p.stock[base.id] < 90.0, "estimate: stock falls, never below zero", str(p.stock[base.id]))
+	ok(close, "offline naps within 5% of a catch-up without them, 3 x 4 hours", str(runs))
 
 
 ## Grading (3.3.0, save v11, docs/sdd/grading.md).
@@ -880,6 +840,7 @@ func _test_grading() -> void:
 	rp.registry[base.id] = {}
 	for c in base.cards:
 		rp.registry[base.id][c.id] = 10
+	Grading._bump(rp, "_regVer") # the game writes the registry through Grading
 	var nxt = Routines.pick(rp, sets, {}, "@reg")
 	ok(nxt != base.id, "picker Registry incomplete skips a set with every card at 10", str(nxt))
 	# 3.9.0: storage never goes over its cap (shipments wait, recall fits).
@@ -1369,5 +1330,18 @@ func _test_collection_packs() -> void:
 	ok(ids.find("zz-test") >= 0 and ids.find("zz-test") < ids.find("aa-test"), "packs load in rank order", str(ids))
 	var pk := CollectionPicker.new()
 	ok(pk is VBoxContainer, "collections screen script loads")
+	# 3.9.2: once the list is in, Download is enabled (it stayed off since 3.2.0).
+	pk._st = CollectionPacks.load_state()
+	pk._list = VBoxContainer.new()
+	pk._status = Label.new()
+	pk._go = Button.new()
+	pk._go.disabled = true
+	pk._catalogs = [{"repo": "x/y", "name": "Test", "items": [{"id": "zz-new", "name": "New", "file": "zz-new.zip", "size": 10, "sha256": "a", "url": "", "source": "x/y", "rank": 0}]}]
+	pk._want = {"zz-new": true}
+	pk._render()
+	ok(not pk._go.disabled and pk._go.text.begins_with("Download 1"), "collections: Download is on after the list loads", pk._go.text)
+	pk._list.free()
+	pk._status.free()
+	pk._go.free()
 	pk.free()
 	CollectionPacks.dir_override = ""

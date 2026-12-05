@@ -38,6 +38,10 @@ const MAX_OUT := [1, 2, 3, 5, 10]
 const MAKES := {"buy": "packs", "open": "cards", "slabopen": "slabs"}
 const TAKES := {"open": "packs", "price": "cards", "bulk": "cards", "grade": "cards", "slabreg": "slabs", "slabsell": "slabs", "slabbulk": "slabs"}
 const HAND_MAX := 500
+## Offline naps of an employee whose pass did nothing (3.9.2), in seconds.
+const NAP_MIN := 5.0
+const NAP_MAX := 30.0
+static var naps := true # tests compare against a run without naps
 const NAME_MAX := 16
 const SKILL_OF := {"buy": "buy", "open": "open", "price": "price", "bulk": "price", "grade": "price", "slabopen": "open", "slabreg": "price", "slabsell": "price", "slabbulk": "price"}
 
@@ -181,7 +185,7 @@ static func changed(state: Dictionary, r: Dictionary) -> void:
 
 
 static func _reset(emp: Dictionary) -> void:
-	for k in ["_pc", "_cur", "_rep", "_acted", "_why", "_cap", "_sid", "_lskip", "_lwait", "_hand", "_out"]:
+	for k in ["_pc", "_cur", "_rep", "_acted", "_why", "_cap", "_sid", "_lskip", "_lwait", "_hand", "_out", "_nap", "_napLeft"]:
 		emp.erase(k)
 
 
@@ -282,11 +286,20 @@ static func pick(state: Dictionary, sets: Dictionary, emp: Dictionary, picker):
 		"@reg":
 			# 3.9.0 (Nicolas 2026-12-04): the first released collection whose
 			# registry is not all grade 10 yet.
-			for s in _released(state, sets):
+			# Cached until the registry or the released sets change (3.9.2).
+			var rel := _released(state, sets)
+			var key := "%s|%d" % [state.get("_regVer", 0), rel.size()]
+			var c = state.get("_regPick")
+			if c is Dictionary and c.key == key:
+				return c.id
+			var found = null
+			for s in rel:
 				var sc := Grading.registry_score(state, s)
 				if sc.points < sc.max:
-					return s.id
-			return null
+					found = s.id
+					break
+			state["_regPick"] = {"key": key, "id": found}
+			return found
 		"@newest":
 			var rel := _released(state, sets)
 			return rel.back().id if rel.size() else null
@@ -555,22 +568,31 @@ static func bulk_one(state: Dictionary, sets: Dictionary, only_set, keep: float,
 	var key := "%s|%s|%s" % [only_set if only_set != null else "*", keep, cap]
 	var ver: int = state.get("_binderVer", 0)
 	var q = state._bulkQ.get(key)
-	if q == null or q.day != state.day or q.ver != ver:
-		var list := Game.spares(state, sets, keep, only_set)
-		if cap > 0:
-			list = list.filter(func(sp): return sp.mv < cap)
-		list.reverse() # cheapest first
-		q = {"day": state.day, "ver": ver, "i": 0, "list": list}
-		state._bulkQ[key] = q
-	while q.i < q.list.size():
-		var sp: Dictionary = q.list[q.i]
-		if Game.copies(state, sp.set, sp.card) <= keep:
-			q.i += 1
-			continue
-		Game._take_from_binder(state, sp.set, sp.card, 1)
-		Game._earn(state, sp.mv * Game.BULK_RATE, "bulk")
-		state.stats.bulkSold += 1
-		return true
+	for pass_i in 2:
+		# 3.9.2: the list is rebuilt when the day changes or when it runs out
+		# and the binder changed since, not after every booster opened (that
+		# rebuilt it every tick). Copies are checked live as it goes.
+		if q == null or q.day != state.day or (q.i >= q.list.size() and q.ver != ver):
+			var tq := Time.get_ticks_usec()
+			var list := Game.spares(state, sets, keep, only_set)
+			if Game.prof != null:
+				Game._prof("bulk: spares rebuild", Time.get_ticks_usec() - tq)
+			if cap > 0:
+				list = list.filter(func(sp): return sp.mv < cap)
+			list.reverse() # cheapest first
+			q = {"day": state.day, "ver": ver, "i": 0, "list": list}
+			state._bulkQ[key] = q
+		while q.i < q.list.size():
+			var sp: Dictionary = q.list[q.i]
+			if Game.copies(state, sp.set, sp.card) <= keep:
+				q.i += 1
+				continue
+			Game._take_from_binder(state, sp.set, sp.card, 1)
+			Game._earn(state, sp.mv * Game.BULK_RATE, "bulk")
+			state.stats.bulkSold += 1
+			return true
+		if q.ver == ver:
+			break
 	return false
 
 
@@ -581,6 +603,15 @@ static func tick(state: Dictionary, sets: Dictionary, emp: Dictionary, r: Dictio
 		emp.status = "no steps"
 		emp.progress = 0
 		LogicLog.once(LogicLog.INFO, "routine", "wait %s" % emp.id, "no steps", "%s: routine has no action steps" % _who(emp, r))
+		return
+	# 3.9.2 (Nicolas 2026-12-05): offline, an employee whose whole pass did
+	# nothing naps before trying again: 5 s, then 10, 20, then 30 (NAP_MAX),
+	# instead of rerunning every failing step every tick.
+	# The nap counts as work time, so a waking employee catches up on what
+	# piled up meanwhile.
+	if Game.pause_releases and float(emp.get("_napLeft", 0.0)) > 0.0:
+		emp._napLeft -= dt
+		emp.progress += dt
 		return
 	var j := jumps(r)
 	emp.progress += dt
@@ -600,6 +631,10 @@ static func tick(state: Dictionary, sets: Dictionary, emp: Dictionary, r: Dictio
 					emp.status = emp.get("_why", "waiting")
 					emp.erase("_why")
 					emp.progress = minf(emp.progress, float(emp.get("_cap", emp.progress)))
+					if Game.pause_releases and naps:
+						var nap := clampf(float(emp.get("_nap", 0.0)) * 2.0, NAP_MIN, NAP_MAX)
+						emp["_nap"] = nap
+						emp["_napLeft"] = nap
 					if LogicLog.on(LogicLog.INFO) and emp.get("_lwait") != emp.status:
 						emp["_lwait"] = emp.status
 						LogicLog.i("routine", "%s: pass with no action, waits (%s); tries again next tick" % [_who(emp, r), emp.status], "wait")
@@ -640,7 +675,12 @@ static func tick(state: Dictionary, sets: Dictionary, emp: Dictionary, r: Dictio
 			return
 		var rep := int(emp.get("_rep", 0))
 		var m0: float = state.money
-		if run_step(state, sets, emp, step):
+		var tp := Time.get_ticks_usec()
+		var did := run_step(state, sets, emp, step)
+		if Game.prof != null:
+			Game._prof("step:%s %s" % [step.do, "ok" if did else "skip"], Time.get_ticks_usec() - tp)
+		if did:
+			emp.erase("_nap")
 			emp.progress -= dur
 			Game._gain_xp(state, emp, skill)
 			emp["_acted"] = true
@@ -796,10 +836,19 @@ static func _log_step(state: Dictionary, sets: Dictionary, emp: Dictionary, r: D
 	var last = memo.get(pc)
 	if not ok and note == "" and last is Array and last[0] == emp.status and last[1] == sid:
 		return
+	var key := "%s #%d %s" % [emp.id, pc + 1, "ok" if ok else str(emp.status)]
+	var lvl := LogicLog.DEBUG if not ok and note != "" else LogicLog.INFO
+	if LogicLog.skip(lvl, "routine", key):
+		if ok or note != "":
+			memo.erase(pc)
+		else:
+			memo[pc] = [emp.status, sid]
+		if ok:
+			emp.erase("_lwait")
+		return
 	var dm: float = state.money - m0
 	var head := "%s #%d %s %s" % [_who(emp, r), pc + 1, Strings.STEP_NAMES.get(st.do, st.do), picker_text(state, sets, emp, st.get("set"), sid)]
 	var res := ("ok%s" % (" %s%s" % ["+" if dm >= 0 else "-", LogicLog.money(absf(dm))] if absf(dm) > 1e-9 else "")) if ok else "skip: %s" % emp.status
-	var key := "%s #%d %s" % [emp.id, pc + 1, "ok" if ok else str(emp.status)]
 	var line := "%s: %s%s" % [head, res, " (%s)" % note if note != "" else ""]
 	if not ok or LogicLog.on(LogicLog.DEBUG):
 		line += " | " + context(state, sets, st, sid)

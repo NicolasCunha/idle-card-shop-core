@@ -112,6 +112,25 @@ static func write(lvl: int, cat: String, text: String, key := "") -> void:
 	_append("%s d%d %-5s %-8s| %s" % [t, day, NAMES[lvl], cat, text])
 
 
+## True when a line for `key` would not be written: its level is off, or
+## while quiet the key is past its budget (then it is counted here). Lets hot
+## code skip building the text (3.9.2: routine steps formatted every line
+## during catch-up only to have it counted).
+static func skip(lvl: int, cat: String, key := "") -> bool:
+	if not on(lvl):
+		return true
+	if not quiet or lvl >= WARN:
+		return false
+	var k := cat + " " + key if key != "" else cat
+	_mutex.lock()
+	var n: int = _quiet_n.get(k, 0)
+	var over := n >= QUIET_LINES
+	if over:
+		_quiet_n[k] = n + 1
+	_mutex.unlock()
+	return over
+
+
 ## Writes `text` only when `value` changed for `key` (status changes).
 static func once(lvl: int, cat: String, key: String, value, text: String) -> void:
 	if not on(lvl):

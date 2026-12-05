@@ -120,7 +120,10 @@ func _on_manifest(result: int, code: int, body: PackedByteArray, assets: Diction
 	if str(m.get("engine", engine)) != engine:
 		_new_engine(str(m.version))
 		return
-	if _newer(str(m.version), _local_version()) and _installed.get("game") != m.game.sha256 and assets.has(m.game.file):
+	# 3.9.2: a game pack the install lists but that is gone from disk is
+	# downloaded again (it was skipped, so the bundled 3.5.1 game ran).
+	var have_game: bool = _installed.get("game") == m.game.sha256 and FileAccess.file_exists(DIR + str(_installed.get("game_file", "-")))
+	if _newer(str(m.version), _local_version()) and not have_game and assets.has(m.game.file):
 		_queue.append([assets[m.game.file], DIR + "game-%s.pck" % m.version, m.game.sha256, int(m.game.size), "Game " + str(m.version)])
 	var packs: Dictionary = _installed.get("packs", {})
 	var bundled := OS.get_executable_path().get_base_dir().path_join("packs")
