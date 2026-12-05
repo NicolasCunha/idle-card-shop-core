@@ -1985,6 +1985,55 @@ static func _check_unlocks(state: Dictionary, sets: Dictionary) -> void:
 # ---------- Loop ----------
 
 static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> void:
+	if native != null and use_world:
+		# 3.10.0: the whole tick in C++ (native/src/world*.cpp).
+		_world_after(state, sets, native.world_tick(state, sets, dt, now, _world_flags(), rng))
+		LogicLog.clock(now, JS.num(state.day) - JS.num(state.firstDay) + 1)
+		return
+	_gd_tick(state, sets, dt, now)
+
+
+## The GDScript simulation, kept while the native one is checked against it
+## (tools/native_parity.gd).
+static var use_world := true
+
+
+static func _world_flags() -> int:
+	native.world_setup({"game": Game, "grading": Grading, "supply": Supply, "market": Market, "routines": Routines,
+		"log": LogicLog, "accessories": _accessories, "RIVAL_NAMES": Strings.RIVAL_NAMES})
+	return Routines._nflags() | (64 if quiet else 0) | (0 if Grading.use_journal else 128) | (256 if LogicLog.quiet else 0)
+
+
+## What the native tick hands back: log lines, scene events, sales, and
+## whether achievements are due.
+static func _world_after(state: Dictionary, sets: Dictionary, res: Dictionary) -> void:
+	for l in res.lines:
+		match int(l[0]):
+			0:
+				LogicLog.line_at(l[1], l[2], l[4], l[6], l[7])
+			1:
+				if not quiet:
+					PerfLog.line("game", 0.0, "%s: %s" % [l[2], l[4]])
+				LogicLog.clock(l[6], l[7])
+				LogicLog.write(LogicLog.INFO, l[2], l[4], l[2])
+			2:
+				if not quiet:
+					PerfLog.line("notice", 0.0, "%s: %s" % [l[2], l[4]])
+			3:
+				LogicLog.clock(l[6], l[7])
+				LogicLog.once(l[1], l[2], l[3], l[5], l[4])
+	LogicLog.add_counts(res.qdelta)
+	if not quiet:
+		for ev in res.events:
+			_tell_scene(ev)
+		if sale_listener.is_valid():
+			for p in res.sales:
+				sale_listener.call(p)
+	if res.ach and achievement_check.is_valid():
+		achievement_check.call(state, sets, false)
+
+
+static func _gd_tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> void:
 	var closed := not is_open(state)
 	if closed:
 		state.closedMs = int(JS.num(state.get("closedMs"))) + int(round(dt * 1000.0))
@@ -2235,6 +2284,14 @@ static func catch_up_slice(state: Dictionary, sets: Dictionary, from_ms: int, to
 	var step := catch_up_step(total)
 	quiet = true
 	pause_releases = offline
+	if native != null and use_world:
+		var res: Dictionary = native.world_catch_up(state, sets, from_ms, total, done, until_usec, step, _world_flags(), rng)
+		_world_after(state, sets, res)
+		done = res.done
+		LogicLog.clock(from_ms + done * 1000, JS.num(state.day) - JS.num(state.firstDay) + 1)
+		quiet = false
+		pause_releases = false
+		return done
 	while done < total and Time.get_ticks_usec() < until_usec:
 		var dt := mini(step, total - done)
 		done += dt

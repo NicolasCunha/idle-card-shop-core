@@ -6,6 +6,19 @@ var _passed := 0
 var _failed := 0
 
 
+## Native: achievements are checked once per catch-up slice, so their day
+## (and their notices' place in the inbox) can be later than every 5 s.
+static func strip_achievements(saved: Dictionary) -> void:
+	saved.erase("achievements")
+	saved.erase("nextId")
+	var inbox := []
+	for n in saved.get("inbox", []):
+		if n.get("kind") != "achievement":
+			n.erase("id")
+			inbox.append(n)
+	saved["inbox"] = inbox
+
+
 func ok(cond: bool, name: String, detail: String = "") -> void:
 	if cond:
 		_passed += 1
@@ -775,9 +788,17 @@ func _test_grade_journal() -> void:
 				cs.erase("_roll")
 			Game.set_random(Rng.seeded(11))
 			Game.catch_up_slice(st, sets, int(st.lastTick), 3600, 0, Time.get_ticks_usec() + 120_000_000, true)
-			outs.append(JSON.stringify(JSON.parse_string(SaveData.to_json(st)).state))
+			var saved: Dictionary = JSON.parse_string(SaveData.to_json(st)).state
+			# Native: achievements are checked once per catch-up slice, so
+			# their day can be later than every 5 s (docs/sdd/native-core.md).
+			strip_achievements(saved)
+			outs.append(JSON.stringify(saved))
 		Game.native = keep
-		ok(outs[0] == outs[1], "native core: same save as GDScript after an hour")
+		var at := 0
+		while at < mini(outs[0].length(), outs[1].length()) and outs[0][at] == outs[1][at]:
+			at += 1
+		ok(outs[0] == outs[1], "native core: same save as GDScript after an hour",
+			"first difference: %s | %s" % [outs[0].substr(maxi(0, at - 150), 300), outs[1].substr(maxi(0, at - 150), 300)])
 	else:
 		print("skip  native core not loaded")
 

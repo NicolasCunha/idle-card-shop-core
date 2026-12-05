@@ -10,7 +10,9 @@
 namespace ics_world {
 
 using ics_sim::num;
-using ics_sim::S;
+static inline const StringName &KS(const char *k) {
+	return ics_sim::S(k);
+}
 using ics_sim::SV;
 using ics_sim::truthy;
 
@@ -35,12 +37,14 @@ static double market_rand(const std::string &body) {
 }
 
 void World::setup(const Dictionary &env) {
-	g_game = env[S("game")];
-	g_grading = env[S("grading")];
-	g_supply = env[S("supply")];
-	g_market = env[S("market")];
-	accessories = env[S("accessories")];
-	rival_names = env[S("RIVAL_NAMES")];
+	g_game = env[KS("game")];
+	g_grading = env[KS("grading")];
+	g_supply = env[KS("supply")];
+	g_market = env[KS("market")];
+	g_routines = env[KS("routines")];
+	g_log = env[KS("log")];
+	accessories = env[KS("accessories")];
+	rival_names = env[KS("RIVAL_NAMES")];
 }
 
 bool World::js_int(const String &s, int64_t &v) {
@@ -71,14 +75,14 @@ double World::release_day(int s) {
 		return INFINITY;
 	}
 	double d = num(firstDay) + sets[s].release_index * 12.0;
-	const Variant rd = get(S, S("releaseDelay"));
+	const Variant rd = get(S, KS("releaseDelay"));
 	if (rd.get_type() == Variant::DICTIONARY) {
 		const Variant delay = Dictionary(rd).get(sets[s].gid, 0);
 		if (delay.get_type() == Variant::INT || delay.get_type() == Variant::FLOAT) {
 			d += double(delay);
 		}
 	}
-	const Variant all = get(S, S("_releaseAll"));
+	const Variant all = get(S, KS("_releaseAll"));
 	if (all.get_type() != Variant::NIL) {
 		return std::fmin(d, std::fmax(num(firstDay), num(all)));
 	}
@@ -92,18 +96,18 @@ bool World::set_unlocked(int s) {
 Supply &World::supply(int s) {
 	Supply &m = sets[s].sup;
 	if (!m.present) {
-		const Dictionary md = g_supply->call(S("supply_of"), S, sets[s].dict);
+		const Dictionary md = g_supply->call(KS("supply_of"), S, sets[s].dict);
 		m.present = true;
 		m.dict = md;
-		m.run = num(md[S("run")]);
-		m.printed = num(md[S("printed")]);
-		m.left = num(md[S("left")]);
-		m.held = num(md[S("held")]);
-		m.reprints = num(md[S("reprints")]);
-		m.age = num(md[S("age")]);
-		m.out = truthy(md[S("out")]);
+		m.run = num(md[KS("run")]);
+		m.printed = num(md[KS("printed")]);
+		m.left = num(md[KS("left")]);
+		m.held = num(md[KS("held")]);
+		m.reprints = num(md[KS("reprints")]);
+		m.age = num(md[KS("age")]);
+		m.out = truthy(md[KS("out")]);
 		m.hist.clear();
-		const Array h = md[S("hist")];
+		const Array h = md[KS("hist")];
 		for (int64_t i = 0; i < h.size(); i++) {
 			m.hist.push_back(num(h[i]));
 		}
@@ -223,8 +227,10 @@ void World::advance_supply() {
 			const bool latest = rd + m.age + 1 < next;
 			step_day(s, latest, bought, reprinted, names);
 		}
-		if (log_on(0)) {
-			logic(0, "supply", cs.gid + " day " + String::num_int64(int64_t(age)) + ": distributor " + String::num_int64(int64_t(m.left)) + " left, market held " + String::num_int64(int64_t(m.held)), "day " + cs.gid);
+		if (!log_skip(0, "supply", "day " + cs.gid)) {
+			const int64_t d = int64_t(m.left - left0);
+			logic(0, "supply", cs.gid + " day " + String::num_int64(int64_t(age)) + ": distributor " + String::num_int64(int64_t(m.left)) + " left (" + (d >= 0 ? "+" : "") + String::num_int64(d) +
+				": rivals -" + String::num_int64(int64_t(bought)) + ", reprint +" + String::num_int64(int64_t(reprinted)) + "), market held " + String::num_int64(int64_t(m.held)) + ", price " + money_text(booster_price(s)), "day " + cs.gid);
 		}
 		if (bought != 0 && bought >= 0.03 * left0) {
 			String who;
@@ -235,17 +241,25 @@ void World::advance_supply() {
 					who += (i ? " and " : "") + names[i];
 				}
 			}
-			const String cnt = g_game->call(S("_fmt_count"), bought);
-			const String pct = g_game->call(S("_pct_change"), -bought, left0);
+			const String cnt = g_game->call(KS("_fmt_count"), bought);
+			const String pct = g_game->call(KS("_pct_change"), -bought, left0);
 			notify("rival", cs.name + ": rival shops stock up", who + " bought " + cnt + " boosters. Distributor supply " + pct + ". Booster prices may rise.");
 		}
 		if (reprinted != 0) {
 			game_log("reprint", cs.name + ": reprint hits the market");
-			const String cnt = g_game->call(S("_fmt_count"), reprinted);
-			const String pct = g_game->call(S("_pct_change"), reprinted, std::fmax(1.0, m.left - reprinted));
-			notify("reprint", cs.name + ": reprint hits the market", cnt + " new boosters. Distributor supply " + pct + ". Booster prices may drop.");
+			const String cnt = g_game->call(KS("_fmt_count"), reprinted);
+			const String pct = g_game->call(KS("_pct_change"), reprinted, std::fmax(1.0, m.left - reprinted));
+			notify("reprint", cs.name + ": reprint hits the market", String(cnt) + " new boosters. Distributor supply " + pct + ". Booster prices may drop.");
 		}
 	}
+	// Game._refresh_open
+	Dictionary open;
+	for (int s = 0; s < int(sets.size()); s++) {
+		if (sets[s].release_index > 0) {
+			open[sets[s].gid] = set_unlocked(s);
+		}
+	}
+	S[KS("_open")] = open;
 }
 
 // ---------- Collection ----------
@@ -266,7 +280,7 @@ double World::milestone_bonus(int s) {
 }
 
 double World::registry_score(int s, int64_t &pts, int64_t &mx) {
-	const Variant rv = get(Dictionary(S[S("registry")]), sets[s].gid);
+	const Variant rv = get(Dictionary(S[KS("registry")]), sets[s].gid);
 	pts = 0;
 	if (rv.get_type() == Variant::DICTIONARY) {
 		const Dictionary reg = rv;
@@ -282,7 +296,7 @@ double World::registry_score(int s, int64_t &pts, int64_t &mx) {
 }
 
 double World::registry_bonus(int s) {
-	const Dictionary reg = S[S("registry")];
+	const Dictionary reg = S[KS("registry")];
 	if (reg.is_empty() || !reg.has(sets[s].gid)) {
 		return 0.0;
 	}
@@ -424,6 +438,7 @@ bool World::open_booster(int s, std::vector<int> *ids_out) {
 	for (int c : got) {
 		if (!cs.seen[c]) {
 			cs.seen[c] = 1;
+			cs.sdirty = true;
 			cs.seen_n++;
 			cs.sorder.push_back(c);
 			discovered = true;
@@ -452,6 +467,7 @@ int64_t World::list_card(int s, int c, double n, double price) {
 		it.c = c;
 		it.p = p;
 		showcase.push_back(it);
+		showcase_dirty = true;
 	}
 	stats.set("cardsPriced", stats.get("cardsPriced") + double(k));
 	stats.set("cardsListed", stats.get("cardsListed") + double(k));
@@ -465,7 +481,7 @@ void World::sell_bulk(int s, int c, double v) {
 }
 
 // Game.spares: [(set << 16 | card, mv)], priciest first, ties in JS key order.
-std::vector<std::pair<int, double>> World::spares(double keep, int only_set, const std::unordered_map<int, std::vector<char>> *only) {
+std::vector<std::pair<int, double>> World::spares(double keep, int only_set, const std::unordered_map<int, std::vector<int>> *only) {
 	struct Row {
 		int k;
 		double mv;
@@ -489,18 +505,9 @@ std::vector<std::pair<int, double>> World::spares(double keep, int only_set, con
 			}
 		};
 		if (only) {
-			const std::vector<char> &want = only->at(s);
-			// only[sid] keeps the order cards first appeared in the journal
-			for (auto &e : bj.adds) {
-				if (e.first != s) {
-					continue;
-				}
-				for (int c : e.second) {
-					if (c >= 0 && want[c] == 1) {
-						const_cast<std::vector<char> &>(want)[c] = 2;
-						add(c);
-					}
-				}
+			// only[sid]: the cards in the order they first came in the journal
+			for (int c : only->at(s)) {
+				add(c);
 			}
 		} else {
 			for (int c : cs.border) {
@@ -587,7 +594,7 @@ double World::customer_budget() {
 	return boost * 2.0 * std::pow(cap / 2.0, r());
 }
 
-static double buy_chance(double tag, double mv, double lenience) {
+double buy_chance(double tag, double mv, double lenience) {
 	static const double C[9][2] = { { 0.8, 1.0 }, { 0.9, 0.95 }, { 1.0, 0.9 }, { 1.1, 0.75 }, { 1.2, 0.6 }, { 1.3, 0.45 }, { 1.4, 0.15 }, { 1.5, 0.05 }, { 1.6, 0.01 } };
 	const double r = (mv > 0 ? tag / mv : INFINITY) - lenience;
 	if (r <= C[0][0]) {
@@ -602,7 +609,7 @@ static double buy_chance(double tag, double mv, double lenience) {
 	return 0.0;
 }
 
-static const char *feeling(double tag, double mv) {
+const char *feeling(double tag, double mv) {
 	const double r = tag / mv;
 	if (r <= 0.995) {
 		return "cheap";
@@ -617,17 +624,23 @@ static const char *feeling(double tag, double mv) {
 }
 
 static void push_feedback(World &w, const Dictionary &fb) {
-	w.feedback.push_back(fb);
-	if (w.feedback.size() > 200) {
-		w.feedback.erase(w.feedback.begin(), w.feedback.end() - 200);
+	Variant av = w.S.get(KS("_feedback"), Variant());
+	if (av.get_type() != Variant::ARRAY) {
+		av = Array();
+		w.S[KS("_feedback")] = av;
 	}
-	w.feedback_dirty = true;
-	w.feedbackVer += 1;
+	Array a = av;
+	a.append(fb);
+	while (a.size() > 200) {
+		a.pop_front();
+	}
+	w.feedbackVer = double(int64_t(w.feedbackVer) + 1);
+	w.has_feedbackVer = true;
 }
 
 void World::customer_visit() {
 	stats.set("customers", stats.get("customers") + 1);
-	const Array shelf = S[S("shelf")];
+	const Array shelf = S[KS("shelf")];
 	if (!guided && shelf.size() && r() < 0.25) {
 		sealed_visit();
 		return;
@@ -635,8 +648,8 @@ void World::customer_visit() {
 	if (showcase.empty()) {
 		if (!quiet) {
 			Dictionary ev;
-			ev[S("looks")] = Array();
-			ev[S("empty")] = true;
+			ev[KS("looks")] = Array();
+			ev[KS("empty")] = true;
 			looks_events.append(ev);
 		}
 		logic(0, "customer", "left: showcase empty", "empty");
@@ -672,15 +685,15 @@ void World::customer_visit() {
 		}
 		if (!any) {
 			Dictionary fb;
-			fb[S("s")] = sets[only].gid;
-			fb[S("miss")] = true;
-			fb[S("day")] = day;
+			fb[KS("s")] = sets[only].gid;
+			fb[KS("miss")] = true;
+			fb[KS("day")] = day;
 			push_feedback(*this, fb);
 			stats.set("missedCustomers", stats.get("missedCustomers") + 1);
 			if (!quiet) {
 				Dictionary ev;
-				ev[S("looks")] = Array();
-				ev[S("miss")] = sets[only].gid;
+				ev[KS("looks")] = Array();
+				ev[KS("miss")] = sets[only].gid;
 				looks_events.append(ev);
 			}
 			logic(0, "customer", "left: wanted " + sets[only].gid + ", none in the showcase", "miss");
@@ -733,34 +746,35 @@ void World::customer_visit() {
 		const bool bought = r() < buy_chance(it.p, v, lenience) || guided;
 		const char *f = feeling(it.p, v);
 		Dictionary fb;
-		fb[S("s")] = sets[it.s].gid;
-		fb[S("c")] = sets[it.s].cards[it.c].gid;
-		fb[S("p")] = it.p;
-		fb[S("f")] = f;
-		fb[S("b")] = bought;
-		fb[S("day")] = day;
+		fb[KS("s")] = sets[it.s].gid;
+		fb[KS("c")] = sets[it.s].cards[it.c].gid;
+		fb[KS("p")] = it.p;
+		fb[KS("f")] = f;
+		fb[KS("b")] = bought;
+		fb[KS("day")] = day;
 		push_feedback(*this, fb);
 		Dictionary look;
-		if (!quiet || log_on(0)) {
-			look[S("s")] = sets[it.s].gid;
-			look[S("c")] = sets[it.s].cards[it.c].gid;
-			look[S("p")] = it.p;
-			look[S("f")] = f;
-			look[S("b")] = bought;
-			look[S("paid")] = 0.0;
+		if (!quiet || log_on(0)) { // looks for the scene or the log
+			look[KS("s")] = sets[it.s].gid;
+			look[KS("c")] = sets[it.s].cards[it.c].gid;
+			look[KS("p")] = it.p;
+			look[KS("f")] = f;
+			look[KS("b")] = bought;
+			look[KS("paid")] = 0.0;
 			looks.append(look);
 		}
 		if (!bought) {
 			continue;
 		}
 		showcase.erase(showcase.begin() + pick);
+		showcase_dirty = true;
 		base.erase(base.begin() + pick);
 		price.erase(price.begin() + pick);
 		seen.erase(seen.begin() + pick);
 		budget -= it.p;
 		const double paid = it.p * sale_multiplier(it.s);
 		if (!look.is_empty()) {
-			look[S("paid")] = paid;
+			look[KS("paid")] = paid;
 		}
 		earn(paid, "cards");
 		stats.set("cardsSold", stats.get("cardsSold") + 1);
@@ -773,17 +787,17 @@ void World::customer_visit() {
 	}
 	if (!quiet) {
 		Dictionary ev;
-		ev[S("looks")] = looks;
-		ev[S("guided")] = guided;
+		ev[KS("looks")] = looks;
+		ev[KS("guided")] = guided;
 		looks_events.append(ev);
 	}
-	if (log_on(0)) {
-		logic(0, "customer", String("budget ") + (budget < INFINITY ? String::num(budget, 2) : String("any")) + (rich ? " rich" : "") + (only >= 0 ? " wants " + sets[only].gid : String()) + ": " + String(g_game->call(S("_looks_text"), looks)), "visit");
+	if (!log_skip(0, "customer", "visit")) {
+		logic(0, "customer", String("budget ") + (budget < INFINITY ? String::num(budget, 2) : String("any")) + (rich ? " rich" : "") + (only >= 0 ? " wants " + sets[only].gid : String()) + ": " + String(g_game->call(KS("_looks_text"), looks)), "visit");
 	}
 }
 
 void World::sealed_visit() {
-	Array shelf = S[S("shelf")];
+	Array shelf = S[KS("shelf")];
 	double budget = customer_budget();
 	const bool rich = budget > budget_cap() * (1.0 + campaign_budget());
 	const double lenience = rich ? 0.1 : 0.0;
@@ -798,8 +812,8 @@ void World::sealed_visit() {
 				return 0.0;
 			}
 			const Dictionary ad = acc;
-			const double rv = market_rand("acc|" + u8(String(ad[S("id")])) + "|" + inum(int64_t(dayn)));
-			return num(ad[S("value")]) * (1.0 + 0.05 * (rv * 2.0 - 1.0));
+			const double rv = market_rand("acc|" + u8(String(ad[KS("id")])) + "|" + inum(int64_t(dayn)));
+			return num(ad[KS("value")]) * (1.0 + 0.05 * (rv * 2.0 - 1.0));
 		}
 		auto f = set_ix.find(u8(id));
 		if (f == set_ix.end() || (kind != "b" && kind != "x")) {
@@ -818,8 +832,8 @@ void World::sealed_visit() {
 		for (int64_t j = 0; j < shelf.size(); j++) {
 			const Dictionary it = shelf[j];
 			double x = 0;
-			if (num(it[S("p")]) <= budget && std::find(looked.begin(), looked.end(), it.id()) == looked.end()) {
-				const double v = std::fmax(0.01, good_value(it[S("g")]));
+			if (num(it[KS("p")]) <= budget && std::find(looked.begin(), looked.end(), dict_id(it)) == looked.end()) {
+				const double v = std::fmax(0.01, good_value(it[KS("g")]));
 				x = rich ? v : std::sqrt(v);
 			}
 			w.push_back(x);
@@ -839,27 +853,27 @@ void World::sealed_visit() {
 			}
 		}
 		Dictionary it = shelf[pick];
-		looked.push_back(it.id());
-		const double v = good_value(it[S("g")]);
-		const double p = num(it[S("p")]);
+		looked.push_back(dict_id(it));
+		const double v = good_value(it[KS("g")]);
+		const double p = num(it[KS("p")]);
 		const bool bought = r() < buy_chance(p, v, lenience);
 		Dictionary look;
-		look[S("g")] = it[S("g")];
-		look[S("p")] = it[S("p")];
-		look[S("f")] = feeling(p, v);
-		look[S("b")] = bought;
-		look[S("paid")] = 0.0;
+		look[KS("g")] = it[KS("g")];
+		look[KS("p")] = it[KS("p")];
+		look[KS("f")] = feeling(p, v);
+		look[KS("b")] = bought;
+		look[KS("paid")] = 0.0;
 		looks.append(look);
 		if (!bought) {
 			continue;
 		}
-		it[S("n")] = num(it[S("n")]) - 1;
-		if (num(it[S("n")]) <= 0) {
+		it[KS("n")] = num(it[KS("n")]) - 1;
+		if (num(it[KS("n")]) <= 0) {
 			shelf.remove_at(pick);
 		}
 		budget -= p;
 		const double paid = p * reputation_bonus();
-		look[S("paid")] = paid;
+		look[KS("paid")] = paid;
 		earn(paid, "sealed");
 		stats.set("sealedSold", stats.get("sealedSold") + 1);
 		if (!quiet) {
@@ -868,11 +882,11 @@ void World::sealed_visit() {
 	}
 	if (!quiet) {
 		Dictionary ev;
-		ev[S("looks")] = looks;
+		ev[KS("looks")] = looks;
 		looks_events.append(ev);
 	}
-	if (log_on(0)) {
-		logic(0, "customer", String("sealed, budget ") + String::num(budget, 2) + (rich ? " rich" : "") + ": " + String(g_game->call(S("_looks_text"), looks)), "sealed");
+	if (!log_skip(0, "customer", "sealed")) {
+		logic(0, "customer", String("sealed, budget ") + String::num(budget, 2) + (rich ? " rich" : "") + ": " + String(g_game->call(KS("_looks_text"), looks)), "sealed");
 	}
 }
 
@@ -898,15 +912,15 @@ static bool good_known(World &w, const String &g) {
 }
 
 static void tick_properties(World &w, double dt) {
-	Dictionary p = w.S[S("properties")];
-	Array ships = p[S("ships")];
-	const Array whs = p[S("warehouses")];
+	Dictionary p = w.S[KS("properties")];
+	Array ships = p[KS("ships")];
+	const Array whs = p[KS("warehouses")];
 	if (whs.is_empty() && ships.is_empty()) {
 		return;
 	}
 	double levels = 0;
 	for (int64_t i = 0; i < whs.size(); i++) {
-		levels += double(int64_t(num(Dictionary(whs[i])[S("level")])));
+		levels += double(int64_t(num(Dictionary(whs[i])[KS("level")])));
 	}
 	const double due = 250.0 * levels * dt / 600.0;
 	const bool paid = w.money >= due;
@@ -914,19 +928,21 @@ static void tick_properties(World &w, double dt) {
 		w.spend(due, "properties");
 		w.stats.set("feesPaid", w.stats.get("feesPaid") + due);
 	}
-	if (w.log_on(2) && w.fees_unpaid != !paid) {
-		w.logic(2, "property", String("warehouse fees ") + (!paid ? "unpaid" : "paid again") + ": shipments " + (!paid ? "paused" : "resume"), "fees");
+	if (w.log_on(2) && (!paid || w.once_last["fees"] == "true")) {
+		w.log_once(2, "property", "fees", !paid ? "true" : "false", String("warehouse fees ") + (!paid ? "unpaid" : "paid again") + " (cash " + w.money_text(w.money) +
+			", " + w.money_text(250.0 * levels) + "/day): shipments " + (!paid ? "paused" : "resume"));
 	}
 	w.fees_unpaid = !paid;
+	w.has_fees = true;
 	if (ships.size()) {
 		Array keep;
 		for (int64_t i = 0; i < ships.size(); i++) {
 			const Dictionary sh = ships[i];
-			const String g = sh[S("g")];
-			const double n = num(sh[S("n")]);
+			const String g = sh[KS("g")];
+			const double n = num(sh[KS("n")]);
 			const bool known = good_known(w, g);
 			const double space = g.begins_with("x:") ? 10.0 : 1.0;
-			if (num(sh[S("arrive")]) <= w.dayn && known && w.storage_free() + 0.0 >= 0 && (w.stock_cap - w.storage_used()) >= space * n) {
+			if (num(sh[KS("arrive")]) <= w.dayn && known && w.storage_free() + 0.0 >= 0 && (w.stock_cap - w.storage_used()) >= space * n) {
 				if (g.begins_with("b:")) {
 					const std::string id = u8(g.substr(2));
 					w.stock.set(id, w.stock.get(id) + n);
@@ -939,16 +955,17 @@ static void tick_properties(World &w, double dt) {
 			}
 		}
 		if (keep.size() != ships.size()) {
-			p[S("ships")] = keep;
+			p[KS("ships")] = keep;
 			ships = keep;
 		}
 	}
 	w.shipT += dt;
+	w.has_shipT = true;
 	if (!paid || w.shipT < 5) {
 		return;
 	}
 	w.shipT = 0.0;
-	const Dictionary targets = p[S("targets")];
+	const Dictionary targets = p[KS("targets")];
 	const Array tk = targets.keys();
 	// JS.keys order
 	std::vector<std::pair<int64_t, int>> ints;
@@ -977,11 +994,11 @@ static void tick_properties(World &w, double dt) {
 		double transit = 0, tspace = 0;
 		for (int64_t k = 0; k < ships.size(); k++) {
 			const Dictionary sh = ships[k];
-			const String sg = sh[S("g")];
+			const String sg = sh[KS("g")];
 			if (sg == g) {
-				transit += num(sh[S("n")]);
+				transit += num(sh[KS("n")]);
 			}
-			tspace += (sg.begins_with("x:") ? 10.0 : 1.0) * num(sh[S("n")]);
+			tspace += (sg.begins_with("x:") ? 10.0 : 1.0) * num(sh[KS("n")]);
 		}
 		const double need = num(targets[tk[i]]) - owned - transit;
 		if (need > 0) {
@@ -997,9 +1014,9 @@ static void tick_properties(World &w, double dt) {
 				w.wgoods.erase(gk);
 			}
 			Dictionary sh;
-			sh[S("g")] = g;
-			sh[S("n")] = k;
-			sh[S("arrive")] = w.dayn + double(ship_days(double(k) * space));
+			sh[KS("g")] = g;
+			sh[KS("n")] = k;
+			sh[KS("arrive")] = w.dayn + double(ship_days(double(k) * space));
 			ships.append(sh);
 			w.stats.set("shipments", w.stats.get("shipments") + 1);
 		}
@@ -1010,36 +1027,36 @@ static void tick_properties(World &w, double dt) {
 
 static void check_unlocks(World &w) {
 	Dictionary u = w.unlocked;
-	auto on = [&](const char *k) { return truthy(u.get(S(k), false)); };
+	auto on = [&](const char *k) { return truthy(u.get(KS(k), false)); };
 	if (!on("priceList") && w.stats.get("boostersOpened") > 0) {
-		u[S("priceList")] = true;
-		u[S("binder")] = true;
+		u[KS("priceList")] = true;
+		u[KS("binder")] = true;
 	}
 	if (!on("showcase") && (w.stats.get("cardsSold") > 0 || w.stats.get("cardsPriced") > 0 || w.stats.get("cardsListed") > 0)) {
-		u[S("showcase")] = true;
+		u[KS("showcase")] = true;
 	}
 	if (!on("finances") && w.stats.get("cardsSold") > 0) {
-		u[S("finances")] = true;
+		u[KS("finances")] = true;
 	}
 	if (!on("storage") && on("market")) {
-		u[S("storage")] = true;
+		u[KS("storage")] = true;
 	}
 	if (!on("marketing") && on("upgrades") && w.stats.get("earned") >= 1000) {
-		u[S("marketing")] = true;
+		u[KS("marketing")] = true;
 	}
 	if (!on("properties") && w.stats.get("earned") >= 25000) {
-		u[S("properties")] = true;
+		u[KS("properties")] = true;
 	}
 	if (!on("grading") && w.stats.get("earned") >= 2500.0) {
-		u[S("grading")] = true;
-		u[S("slabs")] = true;
-		u[S("registry")] = true;
+		u[KS("grading")] = true;
+		u[KS("slabs")] = true;
+		u[KS("registry")] = true;
 	}
 	if (!on("upgrades") && w.money >= 40) {
-		u[S("upgrades")] = true;
+		u[KS("upgrades")] = true;
 	}
 	if (!on("staff") && w.money >= 50) {
-		u[S("staff")] = true;
+		u[KS("staff")] = true;
 	}
 	if (!on("market")) {
 		const bool new_day = w.firstDay.get_type() != Variant::NIL && !(w.day == w.firstDay);
@@ -1066,7 +1083,7 @@ static void check_unlocks(World &w) {
 			}
 		}
 		if (new_day || pricey) {
-			u[S("market")] = true;
+			u[KS("market")] = true;
 		}
 	}
 }
@@ -1074,24 +1091,33 @@ static void check_unlocks(World &w) {
 // ---------- Tick ----------
 
 void World::tick(double dt, int64_t now) {
-	const bool closed = !truthy(S.get(S("shopOpen"), true));
+	const bool closed = !truthy(S.get(KS("shopOpen"), true));
+	stock_cap = -1;
 	if (closed) {
 		closedMs = double(int64_t(closedMs) + int64_t(std::round(dt * 1000.0)));
 	}
 	lastTick = double(now);
+	S[KS("lastTick")] = now; // GDScript rules called back read the clock
+	if (closed) {
+		S[KS("closedMs")] = int64_t(closedMs);
+	}
 	stats.set("playTime", stats.get("playTime") + dt);
 	const int64_t g = now - int64_t(closedMs);
 	const int64_t dnum = int64_t(std::floor(double(g) / 600000.0));
-	if (!(Variant(dnum) == day)) {
+	log_t = now;
+	log_d = int64_t(dayn - (firstDay.get_type() != Variant::NIL ? num(firstDay) : dayn) + 1);
+	if (day.get_type() == Variant::NIL || double(dnum) != dayn) {
 		const bool first = !truthy(day);
 		if (!first && log_on(1)) {
-			g_game->call(S("_native_log_day"), S); // reads the stored state: approximate
+			store(); // Game._log_day reads the state
+			g_game->call(KS("_log_day"), S, SETS);
 		}
+		log_d = dnum - (firstDay.get_type() != Variant::NIL ? int64_t(num(firstDay)) : dnum) + 1;
 		if (pause && !first && firstDay.get_type() != Variant::NIL && double(dnum) > dayn) {
-			Variant rdv = get(S, S("releaseDelay"));
+			Variant rdv = get(S, KS("releaseDelay"));
 			if (rdv.get_type() != Variant::DICTIONARY) {
 				rdv = Dictionary();
-				S[S("releaseDelay")] = rdv;
+				S[KS("releaseDelay")] = rdv;
 			}
 			Dictionary rd = rdv;
 			const int64_t days = dnum - int64_t(dayn);
@@ -1106,8 +1132,10 @@ void World::tick(double dt, int64_t now) {
 		if (firstDay.get_type() == Variant::NIL) {
 			firstDay = dnum;
 		}
+		S[KS("day")] = day;
+		S[KS("firstDay")] = firstDay;
 		if (!first) {
-			game_log("day", "New market day: " + String(g_market->call(S("day_label"), dnum, firstDay)));
+			game_log("day", "New market day: " + String(g_market->call(KS("day_label"), dnum, firstDay)));
 		}
 		advance_supply();
 	}
@@ -1143,8 +1171,10 @@ void World::tick(double dt, int64_t now) {
 	}
 	if (has_campaign) {
 		campaign_left -= dt;
+		campaign[KS("left")] = campaign_left;
 		if (campaign_left <= 0) {
 			has_campaign = false;
+			S[KS("campaign")] = Variant();
 		}
 	}
 	tick_properties(*this, dt);

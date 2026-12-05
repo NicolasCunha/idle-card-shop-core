@@ -112,6 +112,27 @@ static func write(lvl: int, cat: String, text: String, key := "") -> void:
 	_append("%s d%d %-5s %-8s| %s" % [t, day, NAMES[lvl], cat, text])
 
 
+## A line from the native tick at its own game time; it already kept the
+## quiet budget (counts come in add_counts).
+static func line_at(lvl: int, cat: String, text: String, ms: int, d: int) -> void:
+	if not on(lvl):
+		return
+	game_ms = ms
+	day = d
+	var t := Time.get_datetime_string_from_unix_time(int(ms / 1000), true)
+	_append("%s d%d %-5s %-8s| %s" % [t, d, NAMES[lvl], cat, text])
+
+
+## Line counts of the native tick while quiet ({key: n}).
+static func add_counts(d: Dictionary) -> void:
+	if d.is_empty():
+		return
+	_mutex.lock()
+	for k in d:
+		_quiet_n[k] = int(_quiet_n.get(k, 0)) + int(d[k])
+	_mutex.unlock()
+
+
 ## True when a line for `key` would not be written: its level is off, or
 ## while quiet the key is past its budget (then it is counted here). Lets hot
 ## code skip building the text (3.9.2: routine steps formatted every line

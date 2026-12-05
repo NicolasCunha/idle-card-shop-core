@@ -36,7 +36,9 @@ func _initialize() -> void:
 		while done < total:
 			done = Game.catch_up_slice(state, sets, from, total, done, Time.get_ticks_usec() + 40_000, true)
 		times.append((Time.get_ticks_usec() - t0) / 1000.0)
-		outs.append(JSON.parse_string(SaveData.to_json(state)).state)
+		var saved: Dictionary = JSON.parse_string(SaveData.to_json(state)).state
+		strip_achievements(saved)
+		outs.append(saved)
 	Game.native = keep
 	print("native %.0f ms, GDScript %.0f ms" % times)
 	var diffs := []
@@ -48,6 +50,19 @@ func _initialize() -> void:
 		for d in diffs.slice(0, 30):
 			print("  " + d)
 	quit(0 if diffs.is_empty() else 1)
+
+
+## Native: achievements are checked once per catch-up slice, so their day
+## (and their notices' place in the inbox) can be later than every 5 s.
+static func strip_achievements(saved: Dictionary) -> void:
+	saved.erase("achievements")
+	saved.erase("nextId")
+	var inbox := []
+	for n in saved.get("inbox", []):
+		if n.get("kind") != "achievement":
+			n.erase("id")
+			inbox.append(n)
+	saved["inbox"] = inbox
 
 
 func _diff(a, b, path: String, out: Array) -> void:

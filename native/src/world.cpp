@@ -11,7 +11,9 @@
 namespace ics_world {
 
 using ics_sim::num;
-using ics_sim::S;
+static inline const StringName &KS(const char *k) {
+	return ics_sim::S(k);
+}
 using ics_sim::SV;
 using ics_sim::truthy;
 
@@ -124,9 +126,9 @@ static void load_hand(World &w, const Variant &hv, int &k, std::vector<HandItem>
 		return;
 	}
 	const Dictionary h = hv;
-	const String kind = get(h, S("k"));
+	const String kind = get(h, KS("k"));
 	k = kind == "packs" ? 1 : kind == "cards" ? 2 : kind == "slabs" ? 3 : 0;
-	const Array arr = get(h, S("items"));
+	const Array arr = get(h, KS("items"));
 	for (int64_t i = 0; i < arr.size(); i++) {
 		HandItem it;
 		if (k == 1) {
@@ -153,7 +155,7 @@ static void load_hand(World &w, const Variant &hv, int &k, std::vector<HandItem>
 
 static Variant store_hand(World &w, int k, const std::vector<HandItem> &items) {
 	Dictionary h;
-	h[S("k")] = k == 1 ? SV("packs") : k == 2 ? SV("cards") : SV("slabs");
+	h[KS("k")] = k == 1 ? SV("packs") : k == 2 ? SV("cards") : SV("slabs");
 	Array arr;
 	for (const HandItem &it : items) {
 		if (k == 1) {
@@ -168,21 +170,29 @@ static Variant store_hand(World &w, int k, const std::vector<HandItem> &items) {
 			arr.append(a);
 		}
 	}
-	h[S("items")] = arr;
+	h[KS("items")] = arr;
 	return h;
 }
 
 void World::load(const Dictionary &state, const Dictionary &sets_dict, Object *rng_obj) {
-	const uint64_t sid = uint64_t(state.id()), tid = uint64_t(sets_dict.id());
+	const uint64_t sid = uint64_t(dict_id(state)), tid = uint64_t(dict_id(sets_dict));
 	const bool same_sets = loaded && tid == sets_id;
-	if (!loaded || sid != state_id || tid != sets_id) {
+	const String seed = String(state.get(KS("seed"), ""));
+	if (!loaded || sid != state_id || tid != sets_id || seed != state_seed) {
+		state_seed = seed;
 		// Another save or other collections: caches start over.
 		spares_q.clear();
 		bulk_q.clear();
 		grade_q.clear();
-		grade_q_rv.clear();
-		grade_q_gv.clear();
 		bj = Journal();
+		reg_key.clear();
+		rel_day = -1;
+		lskip.clear();
+		for (Set &st : sets) {
+			for (Card &k : st.cards) {
+				k.mv_day = INT64_MIN; // another save: another market seed
+			}
+		}
 	}
 	state_id = sid;
 	sets_id = tid;
@@ -204,34 +214,37 @@ void World::load(const Dictionary &state, const Dictionary &sets_dict, Object *r
 			const Dictionary cs = sets_dict[keys[i]];
 			Set st;
 			st.dict = cs;
-			st.gid = cs[S("id")];
+			st.gid = cs[KS("id")];
 			st.id = u8(st.gid);
-			st.name = cs.get(S("name"), st.gid);
-			st.release_index = num(cs.get(S("release_index"), 0));
-			const Dictionary rar = cs[S("rarities")];
+			st.name = cs.get(KS("name"), st.gid);
+			st.release_index = num(cs.get(KS("release_index"), 0));
+			const Dictionary rar = cs[KS("rarities")];
 			const Array rkeys = rar.keys();
 			std::unordered_map<std::string, int> rix;
 			std::vector<int> rank;
 			for (int64_t k = 0; k < rkeys.size(); k++) {
 				rix[u8(String(rkeys[k]))] = int(k);
-				rank.push_back(int(num(Dictionary(rar[rkeys[k]])[S("rank")])));
+				rank.push_back(int(num(Dictionary(rar[rkeys[k]])[KS("rank")])));
 			}
-			const Array cards = cs[S("cards")];
+			const Array cards = cs[KS("cards")];
 			st.by_rarity.resize(rkeys.size());
 			// by_rarity pools in the collection's own order (cset.by_rarity).
-			const Dictionary br = cs[S("by_rarity")];
+			const Dictionary br = cs[KS("by_rarity")];
 			for (int64_t c = 0; c < cards.size(); c++) {
 				const Dictionary cd = cards[c];
 				Card k;
 				k.dict = cd;
-				k.gid = cd[S("id")];
+				k.gid = cd[KS("id")];
 				k.id = u8(k.gid);
-				k.value = num(cd[S("value")]);
-				const Variant ro = get(cd, S("reprint_of"));
+				k.value = num(cd[KS("value")]);
+				if (!js_int(k.gid, k.jsint)) {
+					k.jsint = -1;
+				}
+				const Variant ro = get(cd, KS("reprint_of"));
 				if (ro.get_type() == Variant::STRING) {
 					k.reprint = u8(String(ro));
 				}
-				auto ri = rix.find(u8(String(cd[S("rarity")])));
+				auto ri = rix.find(u8(String(cd[KS("rarity")])));
 				k.rarity = ri != rix.end() ? ri->second : 0;
 				k.rank = rank.empty() ? 0 : rank[k.rarity];
 				st.by_id[k.id] = int(c);
@@ -245,20 +258,20 @@ void World::load(const Dictionary &state, const Dictionary &sets_dict, Object *r
 				}
 				const Array pool = br[bk[q]];
 				for (int64_t j = 0; j < pool.size(); j++) {
-					auto f = st.by_id.find(u8(String(Dictionary(pool[j])[S("id")])));
+					auto f = st.by_id.find(u8(String(Dictionary(pool[j])[KS("id")])));
 					if (f != st.by_id.end()) {
 						st.by_rarity[ri->second].push_back(f->second);
 					}
 				}
 			}
-			const Dictionary booster = cs[S("booster")];
-			st.wholesale = num(booster[S("wholesale_price")]);
-			const Array slots = booster[S("slots")];
+			const Dictionary booster = cs[KS("booster")];
+			st.wholesale = num(booster[KS("wholesale_price")]);
+			const Array slots = booster[KS("slots")];
 			for (int64_t k = 0; k < slots.size(); k++) {
 				const Dictionary sl = slots[k];
 				Slot s;
-				s.n = int(num(sl[S("count")]));
-				const Variant ws = get(sl, S("weights"));
+				s.n = int(num(sl[KS("count")]));
+				const Variant ws = get(sl, KS("weights"));
 				if (ws.get_type() == Variant::DICTIONARY) {
 					// JS key order, like JS.keys(slot.weights)
 					const Dictionary wd = ws;
@@ -286,7 +299,7 @@ void World::load(const Dictionary &state, const Dictionary &sets_dict, Object *r
 						s.total += num(wd[wk[q]]);
 					}
 				} else {
-					auto ri = rix.find(u8(String(sl.get(S("rarity"), ""))));
+					auto ri = rix.find(u8(String(sl.get(KS("rarity"), ""))));
 					s.fixed = ri != rix.end() ? ri->second : -1;
 				}
 				st.slots.push_back(s);
@@ -295,70 +308,114 @@ void World::load(const Dictionary &state, const Dictionary &sets_dict, Object *r
 			sets.push_back(std::move(st));
 		}
 	}
-	for (Set &st : sets) {
-		for (Card &k : st.cards) {
-			// Game.market_value's per-card cache (prepare() clears it).
-			const Variant md = get(k.dict, S("_mvDay"));
-			if (md.get_type() == Variant::NIL) {
-				k.mv_day = INT64_MIN;
-			}
-		}
-	}
 	// Scalars
-	money = num(state[S("money")]);
-	day = state[S("day")];
+	money = num(state[KS("money")]);
+	day = state[KS("day")];
 	dayn = num(day);
-	firstDay = get(state, S("firstDay"));
-	lastTick = num(state[S("lastTick")]);
-	closedMs = num(get(state, S("closedMs")));
-	customerTimer = num(state[S("customerTimer")]);
-	stats.load(state[S("stats")]);
-	upgrades = state[S("upgrades")];
-	rules = state[S("rules")];
-	unlocked = state[S("unlocked")];
-	up_storage = num(get(upgrades, S("storage")));
-	up_showcase = num(get(upgrades, S("showcase")));
-	up_marketing = num(get(upgrades, S("marketing")));
-	up_reputation = num(get(upgrades, S("reputation")));
-	up_fame = num(get(upgrades, S("fame")));
-	up_slabCase = num(get(upgrades, S("slabCase")));
-	up_slabLights = num(get(upgrades, S("slabLights")));
-	r_stockTarget = num(rules[S("stockTarget")]);
-	r_cashReserve = num(rules[S("cashReserve")]);
-	r_bulkBelow = num(rules[S("bulkBelow")]);
-	r_keepCopies = num(rules[S("keepCopies")]);
-	r_priceLevel = num(get(rules, S("priceLevel")));
-	r_buySet = get(rules, S("buySet"));
-	r_openSet = get(rules, S("openSet"));
+	firstDay = get(state, KS("firstDay"));
+	lastTick = num(state[KS("lastTick")]);
+	closedMs = num(get(state, KS("closedMs")));
+	customerTimer = num(state[KS("customerTimer")]);
+	stats.load(state[KS("stats")]);
+	upgrades = state[KS("upgrades")];
+	rules = state[KS("rules")];
+	unlocked = state[KS("unlocked")];
+	up_storage = num(get(upgrades, KS("storage")));
+	up_showcase = num(get(upgrades, KS("showcase")));
+	up_marketing = num(get(upgrades, KS("marketing")));
+	up_reputation = num(get(upgrades, KS("reputation")));
+	up_fame = num(get(upgrades, KS("fame")));
+	up_slabCase = num(get(upgrades, KS("slabCase")));
+	up_slabLights = num(get(upgrades, KS("slabLights")));
+	r_stockTarget = num(rules[KS("stockTarget")]);
+	r_cashReserve = num(rules[KS("cashReserve")]);
+	r_bulkBelow = num(rules[KS("bulkBelow")]);
+	r_keepCopies = num(rules[KS("keepCopies")]);
+	r_priceLevel = num(get(rules, KS("priceLevel")));
+	r_buySet = get(rules, KS("buySet"));
+	r_openSet = get(rules, KS("openSet"));
+	auto set_of = [&](const Variant &v) {
+		if (v.get_type() != Variant::STRING && v.get_type() != Variant::STRING_NAME) {
+			return -1;
+		}
+		auto f = set_ix.find(u8(String(v)));
+		return f != set_ix.end() ? f->second : -1;
+	};
+	r_buy_s = set_of(r_buySet);
+	r_open_s = set_of(r_openSet);
+	{
+		const Variant cv = get(state, KS("campaign"));
+		has_campaign = cv.get_type() == Variant::DICTIONARY;
+		campaign = has_campaign ? Dictionary(cv) : Dictionary();
+		campaign_kind = has_campaign ? String(campaign.get(KS("kind"), "")) : String();
+		campaign_left = has_campaign ? num(get(campaign, KS("left"))) : 0.0;
+	}
+	guided = truthy(get(state, KS("_guided")));
+	guided_hold = truthy(get(state, KS("_guidedHold")));
+	has_feedbackVer = state.has(KS("_feedbackVer"));
+	feedbackVer = num(get(state, KS("_feedbackVer")));
+	has_shipT = state.has(KS("_shipT"));
+	shipT = num(get(state, KS("_shipT")));
+	has_fees = state.has(KS("_feesUnpaid"));
+	fees_unpaid = truthy(get(state, KS("_feesUnpaid")));
 	stock_cap = -1;
-	has_binderVer = state.has(S("_binderVer"));
-	binderVer = num(get(state, S("_binderVer")));
-	has_ownVer = state.has(S("_ownVer"));
-	ownVer = num(get(state, S("_ownVer")));
+	out_n = -1;
+	{
+		const Array ws = Dictionary(state[KS("properties")])[KS("warehouses")];
+		double lv = 0;
+		for (int64_t i = 0; i < ws.size(); i++) {
+			lv += double(int64_t(num(Dictionary(ws[i])[KS("level")])));
+		}
+		wh_cap = 100000.0 * lv;
+	}
+	has_binderVer = state.has(KS("_binderVer"));
+	binderVer = num(get(state, KS("_binderVer")));
+	has_ownVer = state.has(KS("_ownVer"));
+	ownVer = num(get(state, KS("_ownVer")));
 	// Ledger
 	ledger.clear();
-	const Array L = state[S("ledger")];
+	const Array L = state[KS("ledger")];
 	for (int64_t i = 0; i < L.size(); i++) {
 		const Dictionary e = L[i];
 		LedgerDay ld;
 		ld.dict = e;
-		ld.day = e[S("day")];
-		ld.in.load(e[S("in")]);
-		ld.out.load(e[S("out")]);
+		ld.day = e[KS("day")];
+		ld.in.load(e[KS("in")]);
+		ld.out.load(e[KS("out")]);
 		ledger.push_back(ld);
 	}
 	ledger_dirty = false;
-	stock.load(state[S("stock")]);
-	goods.load(state[S("goods")]);
-	wgoods.load(Dictionary(state[S("properties")])[S("goods")]);
+	stock.load(state[KS("stock")]);
+	goods.load(state[KS("goods")]);
+	wgoods.load(Dictionary(state[KS("properties")])[KS("goods")]);
 	// Binder, seen, supply, bonus
-	const Dictionary binder = state[S("binder")];
-	const Dictionary seen = state[S("seen")];
-	const Dictionary market = state[S("market")];
-	const Variant bonus_v = get(state, S("_bonus"));
+	const Dictionary binder = state[KS("binder")];
+	const Dictionary seen = state[KS("seen")];
+	const Dictionary market = state[KS("market")];
+	const Variant bonus_v = get(state, KS("_bonus"));
 	const Dictionary bonus = bonus_v.get_type() == Variant::DICTIONARY ? Dictionary(bonus_v) : Dictionary();
+	binder_order.clear();
+	seen_order.clear();
+	{
+		const Array bk = binder.keys();
+		for (int64_t i = 0; i < bk.size(); i++) {
+			auto f = set_ix.find(u8(String(bk[i])));
+			if (f != set_ix.end()) {
+				binder_order.push_back(f->second);
+			}
+		}
+		const Array sk = seen.keys();
+		for (int64_t i = 0; i < sk.size(); i++) {
+			auto f = set_ix.find(u8(String(sk[i])));
+			if (f != set_ix.end()) {
+				seen_order.push_back(f->second);
+			}
+		}
+	}
 	for (Set &st : sets) {
 		const size_t n = st.cards.size();
+		st.bdirty = false;
+		st.sdirty = false;
 		st.binder.assign(n, 0.0);
 		st.in_binder.assign(n, 0);
 		st.border.clear();
@@ -399,21 +456,22 @@ void World::load(const Dictionary &state, const Dictionary &sets_dict, Object *r
 				st.sorder.push_back(f->second);
 			}
 		}
+		st.seen_base = st.sorder.size();
 		const Variant mv = get(market, st.gid);
 		Supply &m = st.sup;
 		m.present = mv.get_type() == Variant::DICTIONARY;
 		if (m.present) {
 			const Dictionary md = mv;
 			m.dict = md;
-			m.run = num(md[S("run")]);
-			m.printed = num(md[S("printed")]);
-			m.left = num(md[S("left")]);
-			m.held = num(md[S("held")]);
-			m.reprints = num(md[S("reprints")]);
-			m.age = num(md[S("age")]);
-			m.out = truthy(md[S("out")]);
+			m.run = num(md[KS("run")]);
+			m.printed = num(md[KS("printed")]);
+			m.left = num(md[KS("left")]);
+			m.held = num(md[KS("held")]);
+			m.reprints = num(md[KS("reprints")]);
+			m.age = num(md[KS("age")]);
+			m.out = truthy(md[KS("out")]);
 			m.hist.clear();
-			const Array h = md[S("hist")];
+			const Array h = md[KS("hist")];
 			for (int64_t i = 0; i < h.size(); i++) {
 				m.hist.push_back(num(h[i]));
 			}
@@ -423,16 +481,16 @@ void World::load(const Dictionary &state, const Dictionary &sets_dict, Object *r
 	}
 	// Showcase
 	showcase.clear();
-	const Array sc = state[S("showcase")];
+	const Array sc = state[KS("showcase")];
 	for (int64_t i = 0; i < sc.size(); i++) {
 		const Dictionary it = sc[i];
 		Item x;
 		x.dict = it;
-		x.p = num(it[S("p")]);
-		auto f = set_ix.find(u8(String(it[S("s")])));
+		x.p = num(it[KS("p")]);
+		auto f = set_ix.find(u8(String(it[KS("s")])));
 		if (f != set_ix.end()) {
 			x.s = f->second;
-			auto c = sets[x.s].by_id.find(u8(String(it[S("c")])));
+			auto c = sets[x.s].by_id.find(u8(String(it[KS("c")])));
 			x.c = c != sets[x.s].by_id.end() ? c->second : -1;
 		}
 		showcase.push_back(x);
@@ -441,20 +499,46 @@ void World::load(const Dictionary &state, const Dictionary &sets_dict, Object *r
 	// Routines
 	routines.clear();
 	routine_ix.clear();
-	const Array rs = state[S("routines")];
+	const Array rs = state[KS("routines")];
 	for (int64_t i = 0; i < rs.size(); i++) {
 		const Dictionary rd = rs[i];
 		Routine r;
 		r.dict = rd;
-		r.id = num(rd[S("id")]);
-		const Array sts = rd[S("steps")];
+		r.id = num(rd[KS("id")]);
+		const Array sts = rd[KS("steps")];
 		for (int64_t k = 0; k < sts.size(); k++) {
 			Step st;
 			st.dict = sts[k];
-			st.doo = st.dict[S("do")];
+			st.doo = st.dict[KS("do")];
 			st.what = ACTION_INDEX(st.doo);
-			st.set = st.dict.get(S("set"), SV("@same"));
-			st.rep = int(num(st.dict.get(S("rep"), 1)));
+			st.set = st.dict.get(KS("set"), SV("@same"));
+			st.rep = int(num(st.dict.get(KS("rep"), 1)));
+			st.pk = 7;
+			if (st.set.get_type() == Variant::STRING) {
+				const String p = st.set;
+				static const char *PK[6] = { "@same", "@any", "@least", "@next", "@reg", "@newest" };
+				for (int q = 0; q < 6; q++) {
+					if (p == PK[q]) {
+						st.pk = q;
+					}
+				}
+				if (st.pk == 7) {
+					auto f = set_ix.find(u8(p));
+					if (f != set_ix.end()) {
+						st.pk = 6;
+						st.ps = f->second;
+					}
+				}
+			}
+			const Variant kv = get(st.dict, KS("keep"));
+			st.has_keep = kv.get_type() != Variant::NIL;
+			st.keep = num(kv);
+			st.val = get(st.dict, KS("val"));
+			st.svc = st.dict.get(KS("svc"), "economy");
+			st.op = String(st.dict.get(KS("op"), "any"));
+			st.cond = String(st.dict.get(KS("cond"), ""));
+			st.gv = num(get(st.dict, KS("gv")));
+			st.mx = num(st.dict.get(KS("max"), 2));
 			r.any_action = r.any_action || st.what >= 0;
 			r.steps.push_back(st);
 		}
@@ -497,56 +581,60 @@ void World::load(const Dictionary &state, const Dictionary &sets_dict, Object *r
 	}
 	// Staff
 	staff.clear();
-	const Array sf = state[S("staff")];
+	const Array sf = state[KS("staff")];
 	for (int64_t i = 0; i < sf.size(); i++) {
 		Emp e;
 		e.dict = sf[i];
 		const Dictionary &d = e.dict;
-		const Dictionary sk = d[S("skills")];
+		const Dictionary sk = d[KS("skills")];
 		for (int k = 0; k < 3; k++) {
 			e.skills[k] = sk[SV(SKILL_NAMES[k])];
-			e.lvl[k] = int(num(e.skills[k][S("lvl")]));
-			e.xp[k] = num(e.skills[k][S("xp")]);
+			e.lvl[k] = int(num(e.skills[k][KS("lvl")]));
+			e.xp[k] = num(e.skills[k][KS("xp")]);
 		}
-		e.progress = num(d[S("progress")]);
-		e.status = d.get(S("status"), "");
-		e.hiredDay = get(d, S("hiredDay"));
-		e.routine = get(d, S("routine"));
-		e.training = get(d, S("training")).get_type() != Variant::NIL;
-		e.has_pc = d.has(S("_pc"));
-		e.pc = int(num(get(d, S("_pc"))));
-		e.has_rep = d.has(S("_rep"));
-		e.rep = int(num(get(d, S("_rep"))));
-		e.has_acted = d.has(S("_acted"));
-		e.acted = truthy(get(d, S("_acted")));
-		e.has_why = d.has(S("_why"));
-		e.why = d.get(S("_why"), "");
-		e.has_cap = d.has(S("_cap"));
-		e.cap = num(get(d, S("_cap")));
-		e.has_cur = d.has(S("_cur"));
-		e.cur = get(d, S("_cur"));
-		e.has_sid = d.has(S("_sid"));
-		e.sid = get(d, S("_sid"));
-		e.has_nap = d.has(S("_nap"));
-		e.nap = num(get(d, S("_nap")));
-		e.has_napLeft = d.has(S("_napLeft"));
-		e.napLeft = num(get(d, S("_napLeft")));
-		e.has_job = d.has(S("_job"));
-		e.job = int(num(get(d, S("_job"))));
-		e.lunpaid = truthy(get(d, S("_lunpaid")));
-		load_hand(*this, get(d, S("_hand")), e.hand_k, e.hand, e.has_hand);
-		load_hand(*this, get(d, S("_out")), e.out_k, e.out, e.has_out);
+		e.progress = num(d[KS("progress")]);
+		e.status = d.get(KS("status"), "");
+		e.id = num(get(d, KS("id")));
+		e.name = d.get(KS("name"), "?");
+		e.hiredDay = get(d, KS("hiredDay"));
+		e.routine = get(d, KS("routine"));
+		e.training = get(d, KS("training")).get_type() != Variant::NIL;
+		e.has_pc = d.has(KS("_pc"));
+		e.pc = int(num(get(d, KS("_pc"))));
+		e.has_rep = d.has(KS("_rep"));
+		e.rep = int(num(get(d, KS("_rep"))));
+		e.has_acted = d.has(KS("_acted"));
+		e.acted = truthy(get(d, KS("_acted")));
+		e.has_why = d.has(KS("_why"));
+		e.why = d.get(KS("_why"), "");
+		e.has_cap = d.has(KS("_cap"));
+		e.cap = num(get(d, KS("_cap")));
+		e.has_cur = d.has(KS("_cur"));
+		e.cur = get(d, KS("_cur"));
+		e.has_sid = d.has(KS("_sid"));
+		e.sid = get(d, KS("_sid"));
+		e.cur_s = set_of(e.cur);
+		e.sid_s = set_of(e.sid);
+		e.has_nap = d.has(KS("_nap"));
+		e.nap = num(get(d, KS("_nap")));
+		e.has_napLeft = d.has(KS("_napLeft"));
+		e.napLeft = num(get(d, KS("_napLeft")));
+		e.has_job = d.has(KS("_job"));
+		e.job = int(num(get(d, KS("_job"))));
+		e.lunpaid = truthy(get(d, KS("_lunpaid")));
+		load_hand(*this, get(d, KS("_hand")), e.hand_k, e.hand, e.has_hand);
+		load_hand(*this, get(d, KS("_out")), e.out_k, e.out, e.has_out);
 		staff.push_back(e);
 	}
 	// Binder journal (_bj)
-	const Variant jv = get(state, S("_bj"));
+	const Variant jv = get(state, KS("_bj"));
 	if (jv.get_type() == Variant::DICTIONARY) {
 		const Dictionary j = jv;
 		bj.on = true;
-		bj.from = num(j[S("from")]);
-		bj.to = num(j[S("to")]);
+		bj.from = num(j[KS("from")]);
+		bj.to = num(j[KS("to")]);
 		bj.adds.clear();
-		const Array adds = j[S("adds")];
+		const Array adds = j[KS("adds")];
 		for (int64_t i = 0; i < adds.size(); i++) {
 			const Array e = adds[i];
 			auto f = set_ix.find(u8(String(e[0])));
@@ -563,7 +651,7 @@ void World::load(const Dictionary &state, const Dictionary &sets_dict, Object *r
 	} else {
 		bj = Journal();
 	}
-	achT = num(get(state, S("_achT")));
+	achT = num(get(state, KS("_achT")));
 	lines.clear();
 	looks_events = Array();
 	sales = Array();
@@ -575,131 +663,166 @@ void World::load(const Dictionary &state, const Dictionary &sets_dict, Object *r
 
 void World::store() {
 	Dictionary &st = S;
-	st[S("money")] = money;
-	st[S("day")] = day;
-	st[S("firstDay")] = firstDay;
-	st[S("lastTick")] = int64_t(lastTick);
-	st[S("closedMs")] = int64_t(closedMs);
-	st[S("customerTimer")] = customerTimer;
-	stats.store(st[S("stats")]);
+	st[KS("money")] = money;
+	st[KS("day")] = day;
+	st[KS("firstDay")] = firstDay;
+	st[KS("lastTick")] = int64_t(lastTick);
+	st[KS("closedMs")] = int64_t(closedMs);
+	st[KS("customerTimer")] = customerTimer;
+	if (stats.dirty) {
+		stats.store(st[KS("stats")]);
+	}
+	if (has_feedbackVer) {
+		st[KS("_feedbackVer")] = int64_t(feedbackVer);
+	}
+	if (has_shipT) {
+		st[KS("_shipT")] = shipT;
+	}
+	if (has_fees) {
+		st[KS("_feesUnpaid")] = fees_unpaid;
+	}
+	if (guided_hold) {
+		st[KS("_guidedHold")] = true;
+	}
 	if (has_binderVer) {
-		st[S("_binderVer")] = int64_t(binderVer);
+		st[KS("_binderVer")] = int64_t(binderVer);
 	}
 	if (has_ownVer) {
-		st[S("_ownVer")] = int64_t(ownVer);
+		st[KS("_ownVer")] = int64_t(ownVer);
 	}
-	st[S("_achT")] = achT;
+	st[KS("_achT")] = achT;
 	// Ledger: same dictionaries for the days that stay.
-	Array L = st[S("ledger")];
+	Array L = st[KS("ledger")];
 	L.clear();
 	for (LedgerDay &ld : ledger) {
 		if (ld.dict.is_empty()) {
 			ld.dict = Dictionary();
-			ld.dict[S("day")] = ld.day;
-			ld.dict[S("in")] = Dictionary();
-			ld.dict[S("out")] = Dictionary();
+			ld.dict[KS("day")] = ld.day;
+			ld.dict[KS("in")] = Dictionary();
+			ld.dict[KS("out")] = Dictionary();
 		}
 		if (ld.in.dirty) {
-			ld.in.store(ld.dict[S("in")]);
+			ld.in.store(ld.dict[KS("in")]);
 		}
 		if (ld.out.dirty) {
-			ld.out.store(ld.dict[S("out")]);
+			ld.out.store(ld.dict[KS("out")]);
 		}
 		L.append(ld.dict);
 	}
-	stock.store(st[S("stock")]);
-	goods.store(st[S("goods")]);
-	wgoods.store(Dictionary(st[S("properties")])[S("goods")]);
-	Dictionary binder = st[S("binder")];
-	Dictionary seen = st[S("seen")];
-	Dictionary market = st[S("market")];
-	Variant bonus_v = get(st, S("_bonus"));
+	if (stock.dirty) {
+		stock.store(st[KS("stock")]);
+	}
+	if (goods.dirty) {
+		goods.store(st[KS("goods")]);
+	}
+	if (wgoods.dirty) {
+		wgoods.store(Dictionary(st[KS("properties")])[KS("goods")]);
+	}
+	Dictionary binder = st[KS("binder")];
+	Dictionary seen = st[KS("seen")];
+	Dictionary market = st[KS("market")];
+	Variant bonus_v = get(st, KS("_bonus"));
 	if (bonus_v.get_type() != Variant::DICTIONARY) {
 		bonus_v = Dictionary();
-		st[S("_bonus")] = bonus_v;
+		st[KS("_bonus")] = bonus_v;
 	}
 	Dictionary bonus = bonus_v;
-	// Set keys of binder/seen keep their order: rebuild only the inner dicts.
+	// Set keys of binder/seen keep their order (new ones in the order they
+	// came); only the inner dicts that changed are rebuilt.
+	for (int si : binder_order) {
+		Set &s = sets[si];
+		if (!s.bdirty) {
+			continue;
+		}
+		Variant bv = get(binder, s.gid);
+		if (bv.get_type() != Variant::DICTIONARY) {
+			bv = Dictionary();
+			binder[s.gid] = bv;
+		}
+		Dictionary b = bv;
+		b.clear();
+		std::vector<int> keep;
+		for (int c : s.border) {
+			if (c >= 0 && s.in_binder[c]) {
+				b[s.cards[c].gid] = s.binder[c];
+				keep.push_back(c);
+			}
+		}
+		s.border.swap(keep);
+		s.bdirty = false;
+	}
+	for (int si : seen_order) {
+		Set &s = sets[si];
+		if (!s.sdirty) {
+			continue;
+		}
+		Variant sv = get(seen, s.gid);
+		if (sv.get_type() != Variant::DICTIONARY) {
+			sv = Dictionary();
+			seen[s.gid] = sv;
+		}
+		Dictionary d = sv;
+		for (size_t i = s.seen_base; i < s.sorder.size(); i++) {
+			d[s.cards[s.sorder[i]].gid] = true;
+		}
+		s.seen_base = s.sorder.size();
+		s.sdirty = false;
+	}
 	for (Set &s : sets) {
-		if (s.has_binder) {
-			Variant bv = get(binder, s.gid);
-			if (bv.get_type() != Variant::DICTIONARY) {
-				bv = Dictionary();
-				binder[s.gid] = bv;
-			}
-			Dictionary b = bv;
-			b.clear();
-			std::vector<int> keep;
-			for (int c : s.border) {
-				if (c >= 0 && s.in_binder[c]) {
-					b[s.cards[c].gid] = s.binder[c];
-					keep.push_back(c);
-				}
-			}
-			s.border.swap(keep);
-		}
-		if (s.has_seen) {
-			Variant sv = get(seen, s.gid);
-			if (sv.get_type() != Variant::DICTIONARY) {
-				sv = Dictionary();
-				seen[s.gid] = sv;
-			}
-			Dictionary d = sv;
-			if (d.size() != int64_t(s.sorder.size())) {
-				d.clear();
-				for (int c : s.sorder) {
-					d[s.cards[c].gid] = true;
-				}
-			}
-		}
 		Supply &m = s.sup;
 		if (m.present) {
 			Dictionary md = m.dict;
-			md[S("run")] = m.run;
-			md[S("printed")] = m.printed;
-			md[S("left")] = m.left;
-			md[S("held")] = m.held;
-			md[S("reprints")] = m.reprints;
-			md[S("age")] = m.age;
-			md[S("out")] = m.out;
+			md[KS("run")] = m.run;
+			md[KS("printed")] = m.printed;
+			md[KS("left")] = m.left;
+			md[KS("held")] = m.held;
+			md[KS("reprints")] = m.reprints;
+			md[KS("age")] = m.age;
+			md[KS("out")] = m.out;
 			Array h;
 			for (double x : m.hist) {
 				h.append(x);
 			}
-			md[S("hist")] = h;
+			md[KS("hist")] = h;
 		}
 		if (s.bonus_set) {
 			bonus[s.gid] = s.bonus;
 		}
 	}
 	// Showcase
-	Array sc = st[S("showcase")];
-	sc.clear();
+	Array sc = st[KS("showcase")];
+	if (showcase_dirty) {
+		sc.clear();
+	}
 	for (Item &it : showcase) {
+		if (!showcase_dirty) {
+			break;
+		}
 		if (it.dict.is_empty()) {
 			it.dict = Dictionary();
-			it.dict[S("s")] = sets[it.s].gid;
-			it.dict[S("c")] = sets[it.s].cards[it.c].gid;
-			it.dict[S("p")] = it.p;
+			it.dict[KS("s")] = sets[it.s].gid;
+			it.dict[KS("c")] = sets[it.s].cards[it.c].gid;
+			it.dict[KS("p")] = it.p;
 		}
 		sc.append(it.dict);
 	}
+	showcase_dirty = false;
 	// Staff
 	for (Emp &e : staff) {
 		Dictionary d = e.dict;
 		for (int k = 0; k < 3; k++) {
-			e.skills[k][S("lvl")] = e.lvl[k];
-			e.skills[k][S("xp")] = e.xp[k];
+			e.skills[k][KS("lvl")] = e.lvl[k];
+			e.skills[k][KS("xp")] = e.xp[k];
 		}
-		d[S("progress")] = e.progress;
-		d[S("status")] = e.status;
-		d[S("hiredDay")] = e.hiredDay;
-		d[S("routine")] = e.routine;
+		d[KS("progress")] = e.progress;
+		d[KS("status")] = e.status;
+		d[KS("hiredDay")] = e.hiredDay;
+		d[KS("routine")] = e.routine;
 #define RT(flag, key, val) \
 	if (flag) {            \
-		d[S(key)] = val;   \
+		d[KS(key)] = val;   \
 	} else {               \
-		d.erase(S(key));   \
+		d.erase(KS(key));   \
 	}
 		RT(e.has_pc, "_pc", e.pc);
 		RT(e.has_rep, "_rep", e.rep);
@@ -719,8 +842,8 @@ void World::store() {
 	// Binder journal
 	if (bj.on) {
 		Dictionary j;
-		j[S("from")] = int64_t(bj.from);
-		j[S("to")] = int64_t(bj.to);
+		j[KS("from")] = int64_t(bj.from);
+		j[KS("to")] = int64_t(bj.to);
 		Array adds;
 		for (auto &e : bj.adds) {
 			Array x;
@@ -732,8 +855,8 @@ void World::store() {
 			x.append(ids);
 			adds.append(x);
 		}
-		j[S("adds")] = adds;
-		st[S("_bj")] = j;
+		j[KS("adds")] = adds;
+		st[KS("_bj")] = j;
 	}
 	if (seeded) {
 		rng->set("_a", int64_t(a));
@@ -792,6 +915,7 @@ int64_t World::take_from_binder(int s, int c, double n) {
 		return 0;
 	}
 	st.binder[c] = have - double(k);
+	st.bdirty = true;
 	if (st.binder[c] == 0.0) {
 		st.in_binder[c] = 0;
 		st.binder_n--;
@@ -820,6 +944,7 @@ void World::add_to_binder(int s, int c, double n) {
 		st.binder_n++;
 	}
 	st.binder[c] += n;
+	st.bdirty = true;
 }
 
 void World::journal_adds(int s, const std::vector<int> &ids) {
@@ -860,12 +985,7 @@ double World::storage_free() {
 }
 
 double World::warehouse_capacity() {
-	const Array ws = Dictionary(S[S("properties")])[S("warehouses")];
-	double n = 0;
-	for (int64_t i = 0; i < ws.size(); i++) {
-		n += double(int64_t(num(Dictionary(ws[i])[S("level")])));
-	}
-	return 100000.0 * n;
+	return wh_cap;
 }
 
 double World::warehouse_used() {
@@ -911,19 +1031,46 @@ double World::sale_multiplier(int s) {
 // ---------- Logs ----------
 
 bool World::log_on(int level) const {
-	// flags: 4 INFO on, 8 DEBUG on, 32 WARN on (native/src/routines.h)
+	// flags: 4 INFO on, 8 DEBUG on, 32 WARN on
 	if (level == 0) {
-		return flags & 8;
+		return flags & LOG_DEBUG;
 	}
 	if (level == 1) {
-		return flags & 4;
+		return flags & LOG_INFO;
 	}
-	return flags & 32;
+	return flags & LOG_WARN;
+}
+
+// LogicLog.skip: off, or while quiet past QUIET_LINES for this key (counted).
+bool World::log_skip(int level, const char *cat, const String &key) {
+	if (!log_on(level)) {
+		return true;
+	}
+	if (!(flags & LOG_QUIET) || level >= 2) {
+		return false;
+	}
+	const std::string k = key.is_empty() ? std::string(cat) : std::string(cat) + " " + u8(key);
+	int &n = qn[k];
+	if (n >= 20) {
+		n++;
+		qdelta[k]++;
+		return true;
+	}
+	return false;
 }
 
 void World::logic(int level, const char *cat, const String &text, const String &key) {
 	if (!log_on(level)) {
 		return;
+	}
+	if ((flags & LOG_QUIET) && level < 2) {
+		const std::string k = key.is_empty() ? std::string(cat) : std::string(cat) + " " + u8(key);
+		int &n = qn[k];
+		n++;
+		qdelta[k]++;
+		if (n > 20) {
+			return;
+		}
 	}
 	LogLine l;
 	l.level = level;
@@ -931,7 +1078,39 @@ void World::logic(int level, const char *cat, const String &text, const String &
 	l.key = key;
 	l.text = text;
 	l.kind = 0;
+	l.t = log_t;
+	l.d = log_d;
 	lines.push_back(l);
+}
+
+void World::log_once(int level, const char *cat, const String &key, const String &value, const String &text) {
+	if (!log_on(level)) {
+		return;
+	}
+	const std::string k = u8(key);
+	auto f = once_last.find(k);
+	if (f != once_last.end() && f->second == value) {
+		return;
+	}
+	once_last[k] = value;
+	LogLine l;
+	l.level = level;
+	l.cat = cat;
+	l.key = key;
+	l.text = text;
+	l.kind = 3;
+	l.value = value;
+	l.t = log_t;
+	l.d = log_d;
+	lines.push_back(l);
+}
+
+// LogicLog.money
+String World::money_text(double v) {
+	if (std::fabs(v) >= 1e6) {
+		return g_log->call(KS("money"), v);
+	}
+	return "$" + String::num(v, 2).pad_decimals(2);
 }
 
 void World::game_log(const char *kind, const String &text) {
@@ -941,13 +1120,15 @@ void World::game_log(const char *kind, const String &text) {
 	l.key = kind;
 	l.text = text;
 	l.kind = 1;
+	l.t = log_t;
+	l.d = log_d;
 	lines.push_back(l);
 	// state.log entry now (push_front, LOG_SIZE 40)
-	Array log = S[S("log")];
+	Array log = S[KS("log")];
 	Dictionary e;
-	e[S("t")] = int64_t(lastTick);
-	e[S("kind")] = kind;
-	e[S("text")] = text;
+	e[KS("t")] = int64_t(lastTick);
+	e[KS("kind")] = kind;
+	e[KS("text")] = text;
 	log.push_front(e);
 	if (log.size() > 40) {
 		log.resize(40);
@@ -960,21 +1141,81 @@ void World::notify(const char *kind, const String &text, const String &detail) {
 	l.cat = kind;
 	l.text = text;
 	l.kind = 2;
+	l.t = log_t;
+	l.d = log_d;
 	lines.push_back(l);
 	Dictionary n;
-	n[S("id")] = S[S("nextId")];
-	n[S("day")] = day;
-	n[S("kind")] = kind;
-	n[S("text")] = text;
-	S[S("nextId")] = num(S[S("nextId")]) + 1;
+	n[KS("id")] = S[KS("nextId")];
+	n[KS("day")] = day;
+	n[KS("kind")] = kind;
+	n[KS("text")] = text;
+	S[KS("nextId")] = num(S[KS("nextId")]) + 1;
 	if (!detail.is_empty()) {
-		n[S("detail")] = detail;
+		n[KS("detail")] = detail;
 	}
-	Array inbox = S[S("inbox")];
+	Array inbox = S[KS("inbox")];
 	inbox.push_front(n);
 	if (inbox.size() > 60) {
 		inbox.resize(60);
 	}
+}
+
+} // namespace ics_world
+
+namespace ics_world {
+
+Dictionary World::result() {
+	Dictionary r;
+	Array ls;
+	for (const LogLine &l : lines) {
+		Array a;
+		a.append(l.kind);
+		a.append(l.level);
+		a.append(l.cat);
+		a.append(l.key);
+		a.append(l.text);
+		a.append(l.value);
+		a.append(l.t);
+		a.append(l.d);
+		ls.append(a);
+	}
+	lines.clear();
+	r[KS("lines")] = ls;
+	r[KS("events")] = looks_events;
+	r[KS("sales")] = sales;
+	looks_events = Array();
+	sales = Array();
+	r[KS("ach")] = check_achievements;
+	check_achievements = false;
+	Dictionary q;
+	for (auto &e : qdelta) {
+		q[String::utf8(e.first.c_str())] = e.second;
+	}
+	qdelta.clear();
+	r[KS("qdelta")] = q;
+	// Drop the references to the state so a closed save can be freed.
+	S = Dictionary();
+	SETS = Dictionary();
+	upgrades = Dictionary();
+	rules = Dictionary();
+	unlocked = Dictionary();
+	campaign = Dictionary();
+	for (Emp &e : staff) {
+		e.dict = Dictionary();
+		for (int k = 0; k < 3; k++) {
+			e.skills[k] = Dictionary();
+		}
+	}
+	staff.clear();
+	ledger.clear();
+	showcase.clear();
+	routines.clear();
+	for (Set &s : sets) {
+		s.sup.dict = Dictionary();
+	}
+	rng = nullptr;
+	gen = nullptr;
+	return r;
 }
 
 } // namespace ics_world

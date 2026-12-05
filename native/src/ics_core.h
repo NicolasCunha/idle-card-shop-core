@@ -30,6 +30,9 @@ public:
 	static void routine_setup(const Dictionary &env);
 	static void routine_tick(const Dictionary &state, const Dictionary &sets, const Dictionary &emp, const Dictionary &r, double dt, int64_t flags, const Variant &rng);
 	static void tick_employee(const Dictionary &state, const Dictionary &sets, const Dictionary &emp, double dt, int64_t flags, const Variant &rng);
+	static void world_setup(const Dictionary &env);
+	static Dictionary world_tick(const Dictionary &state, const Dictionary &sets, double dt, int64_t now, int64_t flags, Object *rng);
+	static Dictionary world_catch_up(const Dictionary &state, const Dictionary &sets, int64_t from_ms, int64_t total, int64_t done, int64_t until_usec, int64_t step, int64_t flags, Object *rng);
 	static Variant open_booster(const Dictionary &state, const Dictionary &cset, const Array &plan, Object *rng);
 };
 

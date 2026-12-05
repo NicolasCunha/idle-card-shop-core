@@ -3,6 +3,9 @@
 #include "sim.h"
 #include "routines.h"
 #include "proto.h"
+#include "world.h"
+
+#include <godot_cpp/classes/time.hpp>
 
 #include <godot_cpp/classes/random_number_generator.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -27,6 +30,49 @@ void IcsCore::_bind_methods() {
 	ClassDB::bind_static_method("IcsCore", D_METHOD("proto_run", "state", "sets", "seconds"), &IcsCore::proto_run);
 	ClassDB::bind_static_method("IcsCore", D_METHOD("routine_tick", "state", "sets", "emp", "r", "dt", "flags", "rng"), &IcsCore::routine_tick);
 	ClassDB::bind_static_method("IcsCore", D_METHOD("tick_employee", "state", "sets", "emp", "dt", "flags", "rng"), &IcsCore::tick_employee);
+	ClassDB::bind_static_method("IcsCore", D_METHOD("world_setup", "env"), &IcsCore::world_setup);
+	ClassDB::bind_static_method("IcsCore", D_METHOD("world_tick", "state", "sets", "dt", "now", "flags", "rng"), &IcsCore::world_tick);
+	ClassDB::bind_static_method("IcsCore", D_METHOD("world_catch_up", "state", "sets", "from_ms", "total", "done", "until_usec", "step", "flags", "rng"), &IcsCore::world_catch_up);
+}
+
+void IcsCore::world_setup(const Dictionary &env) {
+	ics_world::world().setup(env);
+}
+
+static void world_begin(ics_world::World &w, const Dictionary &state, const Dictionary &sets, int64_t flags, Object *rng) {
+	w.load(state, sets, rng);
+	w.flags = flags;
+	w.pause = flags & ics_world::World::PAUSE;
+	w.naps = flags & ics_world::World::NAPS;
+	w.quiet = flags & ics_world::World::QUIET;
+	const bool lq = flags & ics_world::World::LOG_QUIET;
+	if (lq && !w.was_quiet) {
+		w.qn.clear();
+	}
+	w.was_quiet = lq;
+}
+
+Dictionary IcsCore::world_tick(const Dictionary &state, const Dictionary &sets, double dt, int64_t now, int64_t flags, Object *rng) {
+	ics_world::World &w = ics_world::world();
+	world_begin(w, state, sets, flags, rng);
+	w.tick(dt, now);
+	w.store();
+	return w.result();
+}
+
+Dictionary IcsCore::world_catch_up(const Dictionary &state, const Dictionary &sets, int64_t from_ms, int64_t total, int64_t done, int64_t until_usec, int64_t step, int64_t flags, Object *rng) {
+	ics_world::World &w = ics_world::world();
+	world_begin(w, state, sets, flags, rng);
+	Time *time = Time::get_singleton();
+	while (done < total && int64_t(time->get_ticks_usec()) < until_usec) {
+		const int64_t dt = step < total - done ? step : total - done;
+		done += dt;
+		w.tick(double(dt), from_ms + done * 1000);
+	}
+	w.store();
+	Dictionary r = w.result();
+	r["done"] = done;
+	return r;
 }
 
 void IcsCore::routine_setup(const Dictionary &env) {
