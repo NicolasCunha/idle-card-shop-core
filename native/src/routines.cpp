@@ -41,6 +41,7 @@ static double FEE_CUT = 0.05;
 static double DISTRIBUTOR_EXPONENT = 0.25;
 static double MIN_LEFT_FRAC = 0.02;
 static double RELEASE_EVERY_DAYS = 12;
+static int64_t BASE_SHOWCASE = 40;
 static int64_t BOX_MAX = 20;
 static double TIME_CUT = 0.05;
 static int64_t DAY_MS = 600000;
@@ -102,6 +103,7 @@ void setup(const Dictionary &env) {
 		ACTIONS[acts[i]] = true;
 	}
 	BOX_MAX = env[S("BOX_MAX")];
+	BASE_SHOWCASE = env[S("BASE_SHOWCASE")];
 	TIME_CUT = env[S("TIME_CUT")];
 	DAY_MS = env[S("DAY_MS")];
 	SALARY_PER_LEVEL = env[S("SALARY_PER_LEVEL")];
@@ -112,6 +114,17 @@ void setup(const Dictionary &env) {
 	T->SKILL_KEYS = env[S("SKILL_KEYS")];
 	storage_at_cache.clear();
 }
+
+// Game.rng, held only during a tick: a reference kept past exit leaks the
+// script. Nested holds put back the outer one.
+struct RngHold {
+	Variant prev;
+	RngHold(const Variant &v) {
+		prev = T->rng;
+		T->rng = v;
+	}
+	~RngHold() { T->rng = prev; }
+};
 
 // ---------- Small helpers ----------
 
@@ -619,6 +632,143 @@ static bool send_one(Dictionary state, const Dictionary &cset, const Dictionary 
 	return true;
 }
 
+
+// ---------- Price (Game._staff_price_one, Routines._price_hand) ----------
+
+static int64_t free_slots(const Dictionary &state) {
+	const int64_t cap = BASE_SHOWCASE + 20 * int64_t(num(Dictionary(state[S("upgrades")])[S("showcase")]));
+	const int64_t n = Array(state[S("showcase")]).size();
+	return cap - n > 0 ? cap - n : 0;
+}
+
+static double tag_price(double mv, double level) {
+	return std::fmax(0.01, js_round(mv * (1.0 + level) * 100.0) / 100.0);
+}
+
+// Game.list_card
+static int64_t list_card(Dictionary state, const Dictionary &cset, const Dictionary &card, double n, double price) {
+	if (!(price > 0)) {
+		return 0;
+	}
+	const String sid = cset[S("id")], cid = card[S("id")];
+	const int64_t k = ics_sim::take_from_binder(state, sid, cid, std::fmin(n, double(free_slots(state))));
+	const double p = js_round(price * 100.0) / 100.0;
+	Array sc = state[S("showcase")];
+	for (int64_t i = 0; i < k; i++) {
+		Dictionary it;
+		it[S("s")] = sid;
+		it[S("c")] = cid;
+		it[S("p")] = p;
+		sc.append(it);
+	}
+	Dictionary stats = state[S("stats")];
+	stats[S("cardsPriced")] = add(stats[S("cardsPriced")], double(k));
+	stats[S("cardsListed")] = add(stats[S("cardsListed")], double(k));
+	return k;
+}
+
+static void sell_bulk(Dictionary state, const Dictionary &cset, const Dictionary &card, double mv) {
+	ics_sim::take_from_binder(state, cset[S("id")], card[S("id")], 1);
+	ics_sim::earn(state, mv * BULK_RATE, SV("bulk"));
+	Dictionary stats = state[S("stats")];
+	stats[S("bulkSold")] = add(stats[S("bulkSold")], 1);
+}
+
+// Game._staff_price_one with a keep (routine steps): 0 none, 1 full, 2 done
+static int staff_price_one(Dictionary state, const Dictionary &sets, const Variant &only_set, double keep, bool keyed) {
+	const Variant ver = state.get(S("_binderVer"), 0);
+	if (!state.has(S("_spares"))) {
+		state[S("_spares")] = Dictionary();
+	}
+	Dictionary cache = state[S("_spares")];
+	String key = only_set.get_type() != Variant::NIL ? String(only_set) : String("*");
+	if (keyed) {
+		key += "|" + String(Variant(keep));
+	}
+	Variant qv = get(cache, key);
+	const Dictionary rules = state[S("rules")];
+	const double below = num(rules[S("bulkBelow")]);
+	const Variant day = state[S("day")];
+	while (true) {
+		bool stale = !is_dict(qv);
+		if (!stale) {
+			const Dictionary q = qv;
+			stale = q[S("day")] != day || num(q[S("keep")]) != keep;
+		}
+		if (stale || int64_t(Dictionary(qv)[S("i")]) >= Array(Dictionary(qv)[S("list")]).size()) {
+			if (!stale) {
+				const Dictionary q = qv;
+				if (q[S("ver")] == ver && !truthy(q.get(S("acted"), false))) {
+					return 0;
+				}
+			}
+			Dictionary q;
+			q[S("day")] = day;
+			q[S("keep")] = keep;
+			q[S("ver")] = ver;
+			q[S("i")] = 0;
+			q[S("list")] = g_game->call(S("spares"), state, sets, keep, only_set);
+			cache[key] = q;
+			qv = q;
+			continue;
+		}
+		Dictionary q = qv;
+		const Array list = q[S("list")];
+		const int64_t i = q[S("i")];
+		const Dictionary sp = list[i];
+		const Dictionary cset = sp[S("set")];
+		const Dictionary card = sp[S("card")];
+		if (copies(state, cset[S("id")], card[S("id")]) <= keep) {
+			q[S("i")] = i + 1;
+			continue;
+		}
+		const double mv = sp[S("mv")];
+		if (mv >= below && !free_slots(state)) {
+			return 1;
+		}
+		q[S("i")] = i + 1;
+		q[S("acted")] = true;
+		if (mv < below) {
+			sell_bulk(state, cset, card, mv);
+			return 2;
+		}
+		list_card(state, cset, card, 1, tag_price(mv, num(get(rules, S("priceLevel")))));
+		return 2;
+	}
+}
+
+// Routines._price_hand
+static bool price_hand(Dictionary state, const Dictionary &sets, Dictionary emp, Array hand, double keep) {
+	const Dictionary rules = state[S("rules")];
+	for (int64_t i = 0; i < hand.size(); i++) {
+		const Array it = hand[i];
+		const Variant cv = get(sets, it[0]);
+		if (!is_dict(cv)) {
+			continue;
+		}
+		const Dictionary cset = cv;
+		const Variant card = get(Dictionary(cset[S("by_id")]), it[1]);
+		if (!is_dict(card) || copies(state, cset[S("id")], Dictionary(card)[S("id")]) <= keep) {
+			continue;
+		}
+		const double mv = market_value(state, cset, card);
+		if (mv < num(rules[S("bulkBelow")])) {
+			hand.remove_at(i);
+			sell_bulk(state, cset, card, mv);
+			return true;
+		}
+		if (!free_slots(state)) {
+			emp[S("status")] = SV("showcase full");
+			return false;
+		}
+		hand.remove_at(i);
+		list_card(state, cset, card, 1, tag_price(mv, num(get(rules, S("priceLevel")))));
+		return true;
+	}
+	emp[S("status")] = SV("nothing to price");
+	return false;
+}
+
 // ---------- Routines ----------
 
 static double owned_frac(const Dictionary &state, const Dictionary &cset) {
@@ -807,7 +957,7 @@ static bool bulk_one(Dictionary state, const Dictionary &sets, const Variant &on
 // Routines.run_step. Steps not ported here run the GDScript one.
 static bool run_step(Dictionary state, const Dictionary &sets, Dictionary emp, const Dictionary &st) {
 	const String what = st[S("do")];
-	if (!(what == "buy" || what == "open" || what == "bulk" || what == "grade")) {
+	if (!(what == "buy" || what == "open" || what == "bulk" || what == "grade" || what == "price")) {
 		return g_routines->call(S("run_step"), state, sets, emp, st);
 	}
 	const Variant picker = st.get(S("set"), "@same");
@@ -883,6 +1033,21 @@ static bool run_step(Dictionary state, const Dictionary &sets, Dictionary emp, c
 		}
 		return false;
 	}
+	if (what == "price") {
+		if (hv.get_type() != Variant::NIL) {
+			return price_hand(state, sets, emp, hv, keep_of(state, st));
+		}
+		const int r = staff_price_one(state, sets, sid, keep_of(state, st), true);
+		if (r == 1) {
+			emp[S("status")] = SV("showcase full");
+			return false;
+		}
+		if (r == 0) {
+			emp[S("status")] = SV("nothing to price");
+			return false;
+		}
+		return true;
+	}
 	if (what == "bulk") {
 		if (hv.get_type() != Variant::NIL) {
 			Array hand = hv;
@@ -956,11 +1121,7 @@ static void set_nap(Dictionary emp) {
 // Routines.tick
 void tick(Dictionary state, const Dictionary &sets, Dictionary emp, const Dictionary &r, double dt, int64_t flags, const Variant &rng) {
 	g_flags = flags;
-	// Held only during the tick: a reference kept past exit leaks the script.
-	struct Hold {
-		Hold(const Variant &v) { T->rng = v; }
-		~Hold() { T->rng = Variant(); }
-	} hold(rng);
+	RngHold hold(rng);
 	const Array steps = r[S("steps")];
 	const int64_t n = steps.size();
 	bool any = false;
@@ -1111,6 +1272,102 @@ void tick(Dictionary state, const Dictionary &sets, Dictionary emp, const Dictio
 	}
 }
 
+
+// Game._do_task (jobs)
+static bool do_task(Dictionary state, const Dictionary &sets, Dictionary emp, const Array &job) {
+	const String task = job[0];
+	const Variant only = job[1];
+	if (task == "buy") {
+		return task_buy(state, sets, emp, only, false);
+	}
+	if (task == "open") {
+		Variant cv = only.get_type() != Variant::NIL ? get(sets, only) : Variant();
+		if (cv.get_type() == Variant::NIL) {
+			cv = get(sets, Dictionary(state[S("rules")])[S("openSet")]);
+		}
+		if (cv.get_type() == Variant::NIL || !open_one(state, sets, cv)) {
+			emp[S("status")] = SV("no packs");
+			return false;
+		}
+		return true;
+	}
+	if (task == "price") {
+		const double keep = std::fmax(0.0, std::floor(num(Dictionary(state[S("rules")])[S("keepCopies")])));
+		const Variant os = only.get_type() != Variant::NIL && sets.has(only) ? only : Variant();
+		const int r = staff_price_one(state, sets, os, keep, false);
+		if (r == 1) {
+			emp[S("status")] = SV("showcase full");
+			return false;
+		}
+		if (r == 0) {
+			emp[S("status")] = SV("nothing to price");
+			return false;
+		}
+		return true;
+	}
+	return false;
+}
+
+// Game._tick_jobs
+static void tick_jobs(Dictionary state, const Dictionary &sets, Dictionary emp, double dt, int64_t flags) {
+	Array jobs;
+	const Variant t1 = get(emp, S("task")), t2 = get(emp, S("task2"));
+	if (truthy(t1)) {
+		Array j;
+		j.append(t1);
+		j.append(get(emp, S("set")));
+		jobs.append(j);
+	}
+	if (truthy(t2)) {
+		Array j;
+		j.append(t2);
+		j.append(get(emp, S("set2")));
+		jobs.append(j);
+	}
+	if (jobs.is_empty()) {
+		emp[S("status")] = SV("idle");
+		emp[S("progress")] = 0;
+		return;
+	}
+	const Dictionary skills = emp[S("skills")];
+	const int64_t ji = int64_t(num(emp.get(S("_job"), 0)));
+	Array cur = ji < jobs.size() ? Array(jobs[ji]) : Array(jobs[0]);
+	double dur = skill_duration(cur[0], int64_t(num(Dictionary(skills[cur[0]])[S("lvl")])));
+	emp[S("progress")] = num(emp[S("progress")]) + dt;
+	int64_t guard = 0;
+	while (num(emp[S("progress")]) >= dur && guard < 2000) {
+		guard++;
+		int64_t done = -1;
+		Variant why = SV("");
+		for (int64_t j = 0; j < jobs.size(); j++) {
+			if (do_task(state, sets, emp, jobs[j])) {
+				done = j;
+				break;
+			}
+			if (j == 0) {
+				why = emp[S("status")];
+			}
+		}
+		if (done < 0) {
+			emp[S("status")] = why;
+			emp[S("progress")] = dur;
+			if (flags & LOG_INFO) {
+				g_game->call(S("_jobs_log"), 0, emp, jobs, -1, why);
+			}
+			return;
+		}
+		if (flags & LOG_INFO) {
+			g_game->call(S("_jobs_log"), 1, emp, jobs, done, why);
+		}
+		emp[S("progress")] = num(emp[S("progress")]) - dur;
+		emp[S("_job")] = done;
+		gain_xp(state, emp, Array(jobs[done])[0]);
+		cur = jobs[done];
+		dur = skill_duration(cur[0], int64_t(num(Dictionary(skills[cur[0]])[S("lvl")])));
+	}
+	emp[S("status")] = int64_t(num(emp.get(S("_job"), 0))) > 0 ? SV("backup job") : SV("working");
+}
+
 // Routines.find
 static Variant find_routine(const Dictionary &state, const Variant &id) {
 	if (id.get_type() == Variant::NIL) {
@@ -1129,6 +1386,8 @@ static Variant find_routine(const Dictionary &state, const Variant &id) {
 
 // Game._tick_employee; jobs (no routine) run the GDScript Game._tick_jobs.
 void tick_employee(Dictionary state, const Dictionary &sets, Dictionary emp, double dt, int64_t flags, const Variant &rng) {
+	RngHold hold(rng);
+	g_flags = flags;
 	if (get(emp, S("hiredDay")).get_type() == Variant::NIL) {
 		emp[S("hiredDay")] = state[S("day")];
 	}
@@ -1182,7 +1441,8 @@ void tick_employee(Dictionary state, const Dictionary &sets, Dictionary emp, dou
 		}
 		emp[S("routine")] = Variant();
 	}
-	g_game->call(S("_tick_jobs"), state, sets, emp, dt);
+	g_flags = flags;
+	tick_jobs(state, sets, emp, dt, flags);
 }
 
 } // namespace ics_rt

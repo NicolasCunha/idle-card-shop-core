@@ -1259,6 +1259,17 @@ static func _tick_employee(state: Dictionary, sets: Dictionary, emp: Dictionary,
 	_tick_jobs(state, sets, emp, dt)
 
 
+## Logic log lines of the jobs loop (also called by the native one).
+static func _jobs_log(what: int, emp: Dictionary, jobs: Array, done: int, why: String) -> void:
+	if what == 0:
+		LogicLog.once(LogicLog.INFO, "staff", "jobs %s" % emp.id, why, "%s: no job can run, waits (%s) | jobs %s" % [emp.name, why, str(jobs)])
+		return
+	if LogicLog.on(LogicLog.DEBUG):
+		LogicLog.d("staff", "%s: job %s %s ok%s" % [emp.name, jobs[done][0], jobs[done][1], " (backup; primary: %s)" % why if done > 0 else ""], "%s job %d" % [emp.id, done])
+	if not LogicLog.was("jobs %s" % emp.id, "ok"):
+		LogicLog.once(LogicLog.INFO, "staff", "jobs %s" % emp.id, "ok", "%s: working on jobs %s" % [emp.name, str(jobs)])
+
+
 static func _staff_log(what: int, state: Dictionary, emp: Dictionary, due: float) -> void:
 	if what == 0:
 		LogicLog.w("staff", "%s: unpaid (cash %s, due %s), waits" % [emp.name, LogicLog.money(state.money), LogicLog.money(due)], "unpaid")
@@ -1292,12 +1303,10 @@ static func _tick_jobs(state: Dictionary, sets: Dictionary, emp: Dictionary, dt:
 			emp.status = why
 			emp.progress = dur
 			if LogicLog.on(LogicLog.INFO):
-				LogicLog.once(LogicLog.INFO, "staff", "jobs %s" % emp.id, why, "%s: no job can run, waits (%s) | jobs %s" % [emp.name, why, str(jobs)])
+				_jobs_log(0, emp, jobs, -1, why)
 			return
-		if LogicLog.on(LogicLog.DEBUG):
-			LogicLog.d("staff", "%s: job %s %s ok%s" % [emp.name, jobs[done][0], jobs[done][1], " (backup; primary: %s)" % why if done > 0 else ""], "%s job %d" % [emp.id, done])
-		if LogicLog.on(LogicLog.INFO) and not LogicLog.was("jobs %s" % emp.id, "ok"):
-			LogicLog.once(LogicLog.INFO, "staff", "jobs %s" % emp.id, "ok", "%s: working on jobs %s" % [emp.name, str(jobs)])
+		if LogicLog.on(LogicLog.INFO):
+			_jobs_log(1, emp, jobs, done, why)
 		emp.progress -= dur
 		emp["_job"] = done
 		_gain_xp(state, emp, jobs[done][0])

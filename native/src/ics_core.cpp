@@ -233,3 +233,4 @@ Variant IcsCore::open_booster(const Dictionary &state, const Dictionary &cset, c
 	out.append(discovered);
 	return out;
 }
+
