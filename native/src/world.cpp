@@ -174,6 +174,42 @@ static Variant store_hand(World &w, int k, const std::vector<HandItem> &items) {
 	return h;
 }
 
+Step World::parse_step(const Dictionary &d) {
+	Step st;
+	st.dict = d;
+	st.doo = st.dict[KS("do")];
+	st.what = ACTION_INDEX(st.doo);
+	st.set = st.dict.get(KS("set"), SV("@same"));
+	st.rep = int(num(st.dict.get(KS("rep"), 1)));
+	st.pk = 7;
+	if (st.set.get_type() == Variant::STRING) {
+		const String p = st.set;
+		static const char *PK[6] = { "@same", "@any", "@least", "@next", "@reg", "@newest" };
+		for (int q = 0; q < 6; q++) {
+			if (p == PK[q]) {
+				st.pk = q;
+			}
+		}
+		if (st.pk == 7) {
+			auto f = set_ix.find(u8(p));
+			if (f != set_ix.end()) {
+				st.pk = 6;
+				st.ps = f->second;
+			}
+		}
+	}
+	const Variant kv = get(st.dict, KS("keep"));
+	st.has_keep = kv.get_type() != Variant::NIL;
+	st.keep = num(kv);
+	st.val = get(st.dict, KS("val"));
+	st.svc = st.dict.get(KS("svc"), "economy");
+	st.op = String(st.dict.get(KS("op"), "any"));
+	st.cond = String(st.dict.get(KS("cond"), ""));
+	st.gv = num(get(st.dict, KS("gv")));
+	st.mx = num(st.dict.get(KS("max"), 2));
+	return st;
+}
+
 void World::load(const Dictionary &state, const Dictionary &sets_dict, Object *rng_obj) {
 	const uint64_t sid = uint64_t(dict_id(state)), tid = uint64_t(dict_id(sets_dict));
 	const bool same_sets = loaded && tid == sets_id;
@@ -507,38 +543,7 @@ void World::load(const Dictionary &state, const Dictionary &sets_dict, Object *r
 		r.id = num(rd[KS("id")]);
 		const Array sts = rd[KS("steps")];
 		for (int64_t k = 0; k < sts.size(); k++) {
-			Step st;
-			st.dict = sts[k];
-			st.doo = st.dict[KS("do")];
-			st.what = ACTION_INDEX(st.doo);
-			st.set = st.dict.get(KS("set"), SV("@same"));
-			st.rep = int(num(st.dict.get(KS("rep"), 1)));
-			st.pk = 7;
-			if (st.set.get_type() == Variant::STRING) {
-				const String p = st.set;
-				static const char *PK[6] = { "@same", "@any", "@least", "@next", "@reg", "@newest" };
-				for (int q = 0; q < 6; q++) {
-					if (p == PK[q]) {
-						st.pk = q;
-					}
-				}
-				if (st.pk == 7) {
-					auto f = set_ix.find(u8(p));
-					if (f != set_ix.end()) {
-						st.pk = 6;
-						st.ps = f->second;
-					}
-				}
-			}
-			const Variant kv = get(st.dict, KS("keep"));
-			st.has_keep = kv.get_type() != Variant::NIL;
-			st.keep = num(kv);
-			st.val = get(st.dict, KS("val"));
-			st.svc = st.dict.get(KS("svc"), "economy");
-			st.op = String(st.dict.get(KS("op"), "any"));
-			st.cond = String(st.dict.get(KS("cond"), ""));
-			st.gv = num(get(st.dict, KS("gv")));
-			st.mx = num(st.dict.get(KS("max"), 2));
+			Step st = parse_step(sts[k]);
 			r.any_action = r.any_action || st.what >= 0;
 			r.steps.push_back(st);
 		}
@@ -1193,6 +1198,15 @@ Dictionary World::result() {
 	}
 	qdelta.clear();
 	r[KS("qdelta")] = q;
+	Dictionary pr;
+	for (auto &e : prof) {
+		Array a;
+		a.append(e.second.first);
+		a.append(e.second.second);
+		pr[String::utf8(e.first.c_str())] = a;
+	}
+	prof.clear();
+	r[KS("prof")] = pr;
 	// Drop the references to the state so a closed save can be freed.
 	S = Dictionary();
 	SETS = Dictionary();

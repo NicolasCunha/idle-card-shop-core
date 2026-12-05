@@ -285,6 +285,8 @@ public:
 	Array looks_events; // customer scene events (live only)
 	Array sales; // sale amounts (live only)
 	bool check_achievements = false;
+	std::unordered_map<std::string, std::pair<int64_t, int64_t>> prof; // Game.prof parts (usec, count)
+	void prof_add(const char *k, uint64_t t0);
 	double achT = 0;
 
 	enum Flag {
@@ -299,6 +301,7 @@ public:
 	bool naps = true;
 
 	void load(const Dictionary &state, const Dictionary &sets_dict, Object *rng_obj);
+	Step parse_step(const Dictionary &d);
 	void store();
 	void tick(double dt, int64_t now);
 	Dictionary result(); // lines, scene events, sales, ... for GDScript

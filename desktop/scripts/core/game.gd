@@ -105,8 +105,8 @@ static var quiet := false # true during offline catch-up: no sounds or floating 
 ## Catch-up profile (3.9.2): when a Dictionary, tick parts add their time in
 ## usec under a key ("customers", "staff", "step:buy ok"...). Runtime only.
 static var prof = null
-## Native core (desktop 3.10.0, native/): the IcsCore GDExtension when its
-## library loaded, else null and the GDScript twins run (same results).
+## Native core (desktop 3.10.0, native/): the IcsCore GDExtension that runs
+## the simulation (tick, catch-up). The launcher downloads it when missing.
 static var native = ClassDB.instantiate("IcsCore") if ClassDB.class_exists("IcsCore") else null
 static var pause_releases := false # true while catching up time the game was closed: releases wait
 static var _accessories := {}
@@ -207,60 +207,9 @@ static func budget_cap(fame: float) -> float:
 	return BUDGET_MAX * (1.0 + fame / UPGRADES.fame.max)
 
 
-static func rich_share(fame: float) -> float:
-	if fame > 0:
-		return RICH_SHARE + (RICH_SHARE_MAX - RICH_SHARE) * (fame - 1.0) / (UPGRADES.fame.max - 1.0)
-	return 0.0
-
-
 static func _campaign_budget(state: Dictionary) -> float:
 	var c = campaign_of(state)
 	return c.budget if c != null else 0.0
-
-
-static func customer_budget(state: Dictionary) -> float:
-	var fame := JS.num(state.upgrades.get("fame"))
-	var cap := budget_cap(fame)
-	var boost := 1.0 + _campaign_budget(state)
-	if fame > 0 and _r() < rich_share(fame):
-		return boost * cap * pow(rich_cap(fame) / cap, _r())
-	return boost * BUDGET_MIN * pow(cap / BUDGET_MIN, _r())
-
-
-static func _is_rich(budget: float, state: Dictionary) -> bool:
-	return budget > budget_cap(JS.num(state.upgrades.get("fame"))) * (1.0 + _campaign_budget(state))
-
-
-static func _weigh(rich: bool, v: float) -> float:
-	return v if rich else sqrt(v)
-
-
-## The newest released collection past the first, and the share of customers
-## who want it today (null outside the window).
-static func wanted_set(state: Dictionary, sets: Dictionary):
-	# Same answer all day: cached on the day and what moves release days.
-	var rd = state.get("releaseDelay")
-	var key := [state.day, state.firstDay, state.get("_releaseAll"), sets.size(), rd.hash() if rd is Dictionary else 0]
-	var c = state.get("_wanted")
-	if c != null and c[0] == key:
-		return c[1]
-	var w = _wanted_set(state, sets)
-	state["_wanted"] = [key, w]
-	return w
-
-
-static func _wanted_set(state: Dictionary, sets: Dictionary):
-	var best = null
-	for cset in sets.values():
-		if not (cset.release_index > 0) or not set_unlocked(state, cset):
-			continue
-		if best == null or cset.release_index > best.release_index:
-			best = cset
-	if best == null:
-		return null
-	var age: float = state.day - Supply.release_day(state, best)
-	var share := WANT_SHARE * (1.0 - age / WANT_DAYS)
-	return {"set": best, "share": share} if share > 0 else null
 
 
 static func reputation_bonus(s: Dictionary) -> float:
@@ -691,8 +640,6 @@ static func _roll_plan(cset: Dictionary) -> Array:
 
 static func roll_booster(cset: Dictionary) -> Array:
 	var plan := _roll_plan(cset)
-	if native != null:
-		return native.roll_booster(plan, cset.by_rarity, cset.rarities, rng)
 	var out := []
 	var ranks := []
 	for e in plan:
@@ -724,13 +671,6 @@ static func roll_booster(cset: Dictionary) -> Array:
 ## Opens one booster. Every card goes to the binder at once. Returns
 ## [{card, isNew}] or null.
 static func open_booster(state: Dictionary, sets: Dictionary, cset: Dictionary):
-	if native != null:
-		var r = native.open_booster(state, cset, _roll_plan(cset), rng)
-		if r == null:
-			return null
-		if r[1]:
-			_milestone(state, sets, cset)
-		return r[0]
 	if not (JS.num(state.stock.get(cset.id)) > 0):
 		return null
 	state.stock[cset.id] -= 1
@@ -953,43 +893,6 @@ static func sell_bulk(state: Dictionary, sets: Dictionary, keep: float = 0.0) ->
 	return {"n": n, "total": total}
 
 
-## One step of the pricing employee (see js/game.js staffPriceOne).
-static func _staff_price_one(state: Dictionary, sets: Dictionary, only_set = null, keep_copies: float = -1.0) -> String:
-	var keep := maxf(0.0, floorf(JS.num(state.rules.keepCopies))) if keep_copies < 0 else keep_copies
-	var ver: int = state.get("_binderVer", 0)
-	if not state.has("_spares"):
-		state["_spares"] = {}
-	var cache: Dictionary = state._spares
-	var key: String = only_set if only_set != null else "*"
-	if keep_copies >= 0:
-		key += "|%s" % keep
-	var q = cache.get(key)
-	while true:
-		var stale: bool = q == null or q.day != state.day or q.keep != keep
-		if stale or q.i >= q.list.size():
-			if not stale and q.ver == ver and not q.get("acted", false):
-				return "none"
-			q = {"day": state.day, "keep": keep, "ver": ver, "i": 0, "list": spares(state, sets, keep, only_set)}
-			cache[key] = q
-			continue
-		var sp: Dictionary = q.list[q.i]
-		if copies(state, sp.set, sp.card) <= keep:
-			q.i += 1
-			continue
-		if sp.mv >= state.rules.bulkBelow and not free_slots(state):
-			return "full"
-		q.i += 1
-		q["acted"] = true
-		if sp.mv < state.rules.bulkBelow:
-			_take_from_binder(state, sp.set, sp.card, 1)
-			_earn(state, sp.mv * BULK_RATE, "bulk")
-			state.stats.bulkSold += 1
-			return "bulk"
-		list_card(state, sp.set, sp.card, 1, tag_price(sp.mv, JS.num(state.rules.get("priceLevel"))))
-		return "priced"
-	return "none"
-
-
 static func recall_showcase(state: Dictionary) -> int:
 	var n: int = state.showcase.size()
 	for it in state.showcase:
@@ -1128,66 +1031,6 @@ static func _gain_xp(state: Dictionary, emp: Dictionary, skill: String) -> void:
 		_level_up(state, emp, skill, "practice")
 
 
-## One action of a job. Returns true if it happened; otherwise sets emp.status.
-## fill: buy past the shop's stock target until storage is full (routine Buy
-## step on All, Nicolas 2026-11-30, 3.2.5).
-static func _do_task(state: Dictionary, sets: Dictionary, emp: Dictionary, job: Array, fill := false) -> bool:
-	var task: String = job[0]
-	var only = job[1]
-	match task:
-		"buy":
-			var cset = sets.get(only) if only != null else null
-			if cset == null:
-				cset = sets.get(state.rules.buySet)
-			if cset == null:
-				emp.status = "no collection"
-				return false
-			if not set_unlocked(state, cset):
-				emp.status = "locked"
-				return false
-			if sold_out(state, cset):
-				emp.status = "sold out"
-				return false
-			var g: String = "b:" + cset.id
-			var shop_wants: bool = fill or JS.num(state.stock.get(cset.id)) < state.rules.stockTarget
-			if shop_wants and storage_free(state) >= 1:
-				if not buy_booster(state, cset, state.rules.cashReserve):
-					emp.status = "cash reserve"
-					return false
-				return true
-			if not warehouse_capacity(state):
-				emp.status = "storage full" if shop_wants else "stock target"
-				return false
-			if warehouse_free(state) < 1:
-				emp.status = "warehouse full"
-				return false
-			if state.money - booster_price(state, cset) < state.rules.cashReserve - 1e-9:
-				emp.status = "cash reserve"
-				return false
-			if not buy_to_warehouse(state, sets, g, 1):
-				emp.status = "cash reserve"
-				return false
-			return true
-		"open":
-			var cset = sets.get(only) if only != null else null
-			if cset == null:
-				cset = sets.get(state.rules.openSet)
-			if cset == null or open_booster(state, sets, cset) == null:
-				emp.status = "no packs"
-				return false
-			return true
-		"price":
-			var r := _staff_price_one(state, sets, only if only != null and sets.has(only) else null)
-			if r == "full":
-				emp.status = "showcase full"
-				return false
-			if r == "none":
-				emp.status = "nothing to price"
-				return false
-			return true
-	return false
-
-
 static func salary_per_day(state: Dictionary, emp: Dictionary) -> float:
 	var lv := 0.0
 	for k in SKILL_KEYS:
@@ -1223,98 +1066,6 @@ static func fire(state: Dictionary, emp: Dictionary) -> bool:
 	return true
 
 
-static func _tick_employee(state: Dictionary, sets: Dictionary, emp: Dictionary, dt: float) -> void:
-	if native != null:
-		# 3.10.0: the same in C++ (native/src/routines.cpp), jobs excepted.
-		native.tick_employee(state, sets, emp, dt, Routines._nflags(), rng)
-		return
-	if emp.hiredDay == null:
-		emp.hiredDay = state.day
-	var due := salary_per_day(state, emp) * dt / DAY_SECONDS
-	if state.money < due:
-		emp.status = "unpaid"
-		if not emp.get("_lunpaid", false):
-			emp["_lunpaid"] = true
-			_staff_log(0, state, emp, due)
-		return
-	if emp.get("_lunpaid", false):
-		emp.erase("_lunpaid")
-		_staff_log(1, state, emp, due)
-	_spend(state, due, "salaries")
-	state.stats.salariesPaid += due
-	if emp.training != null:
-		emp.status = "training"
-		emp.training.left -= dt
-		if emp.training.left <= 0:
-			var skill: String = emp.training.skill
-			emp.training = null
-			_level_up(state, emp, skill, "training")
-		return
-	if emp.get("routine") != null:
-		var r = Routines.find(state, emp.routine)
-		if r != null:
-			Routines.tick(state, sets, emp, r, dt)
-			return
-		emp.routine = null
-	_tick_jobs(state, sets, emp, dt)
-
-
-## Logic log lines of the jobs loop (also called by the native one).
-static func _jobs_log(what: int, emp: Dictionary, jobs: Array, done: int, why: String) -> void:
-	if what == 0:
-		LogicLog.once(LogicLog.INFO, "staff", "jobs %s" % emp.id, why, "%s: no job can run, waits (%s) | jobs %s" % [emp.name, why, str(jobs)])
-		return
-	if LogicLog.on(LogicLog.DEBUG):
-		LogicLog.d("staff", "%s: job %s %s ok%s" % [emp.name, jobs[done][0], jobs[done][1], " (backup; primary: %s)" % why if done > 0 else ""], "%s job %d" % [emp.id, done])
-	if not LogicLog.was("jobs %s" % emp.id, "ok"):
-		LogicLog.once(LogicLog.INFO, "staff", "jobs %s" % emp.id, "ok", "%s: working on jobs %s" % [emp.name, str(jobs)])
-
-
-static func _staff_log(what: int, state: Dictionary, emp: Dictionary, due: float) -> void:
-	if what == 0:
-		LogicLog.w("staff", "%s: unpaid (cash %s, due %s), waits" % [emp.name, LogicLog.money(state.money), LogicLog.money(due)], "unpaid")
-	else:
-		LogicLog.w("staff", "%s: paid again (%s/day)" % [emp.name, LogicLog.money(salary_per_day(state, emp))], "unpaid")
-
-
-## Jobs (no routine): primary job first, backups when it can't run.
-static func _tick_jobs(state: Dictionary, sets: Dictionary, emp: Dictionary, dt: float) -> void:
-	var jobs := jobs_of(emp)
-	if jobs.is_empty():
-		emp.status = "idle"
-		emp.progress = 0
-		return
-	var ji: int = emp.get("_job", 0)
-	var cur: Array = jobs[ji] if ji < jobs.size() else jobs[0]
-	var dur := skill_duration(cur[0], int(emp.skills[cur[0]].lvl))
-	emp.progress += dt
-	var guard := 0
-	while emp.progress >= dur and guard < 2000:
-		guard += 1
-		var done := -1
-		var why := ""
-		for j in jobs.size():
-			if _do_task(state, sets, emp, jobs[j]):
-				done = j
-				break
-			if j == 0:
-				why = emp.status
-		if done < 0:
-			emp.status = why
-			emp.progress = dur
-			if LogicLog.on(LogicLog.INFO):
-				_jobs_log(0, emp, jobs, -1, why)
-			return
-		if LogicLog.on(LogicLog.INFO):
-			_jobs_log(1, emp, jobs, done, why)
-		emp.progress -= dur
-		emp["_job"] = done
-		_gain_xp(state, emp, jobs[done][0])
-		cur = jobs[done]
-		dur = skill_duration(cur[0], int(emp.skills[cur[0]].lvl))
-	emp.status = "backup job" if int(emp.get("_job", 0)) > 0 else "working"
-
-
 # ---------- Customers ----------
 
 static func feeling(tag: float, mv: float) -> String:
@@ -1323,27 +1074,6 @@ static func feeling(tag: float, mv: float) -> String:
 		if r <= f.upTo:
 			return f.key
 	return FEELINGS.back().key
-
-
-static func _remember(state: Dictionary, it: Dictionary, f: String, bought: bool) -> void:
-	if not state.has("_feedback"):
-		state["_feedback"] = []
-	var fb: Array = state._feedback
-	fb.append({"s": it.s, "c": it.c, "p": it.p, "f": f, "b": bought, "day": state.day})
-	while fb.size() > FEEDBACK_SIZE:
-		fb.pop_front()
-	state["_feedbackVer"] = int(state.get("_feedbackVer", 0)) + 1
-
-
-static func _remember_miss(state: Dictionary, set_id: String) -> void:
-	if not state.has("_feedback"):
-		state["_feedback"] = []
-	var fb: Array = state._feedback
-	fb.append({"s": set_id, "miss": true, "day": state.day})
-	while fb.size() > FEEDBACK_SIZE:
-		fb.pop_front()
-	state["_feedbackVer"] = int(state.get("_feedbackVer", 0)) + 1
-	state.stats.missedCustomers = JS.num(state.stats.get("missedCustomers")) + 1
 
 
 static func feedback_summary(state: Dictionary) -> Dictionary:
@@ -1374,130 +1104,6 @@ static func _tell_scene(ev: Dictionary) -> void:
 		customer_listener.call(ev)
 
 
-static func _customer_visit(state: Dictionary, sets: Dictionary) -> void:
-	state.stats.customers += 1
-	var guided: bool = state.get("_guided", false)
-	if not guided and state.shelf.size() and _r() < SEALED_SHARE:
-		_sealed_visit(state, sets)
-		return
-	if state.showcase.is_empty():
-		_tell_scene({"looks": [], "empty": true})
-		LogicLog.d("customer", "left: showcase empty", "empty")
-		return
-	var want = wanted_set(state, sets) if not guided else null
-	var only = want.set.id if want != null and _r() < want.share else null
-	if only != null and not state.showcase.any(func(it): return it.s == only):
-		_remember_miss(state, only)
-		_tell_scene({"looks": [], "miss": only})
-		LogicLog.d("customer", "left: wanted %s, none in the showcase" % only, "miss")
-		return
-	var looks := []
-	var budget := customer_budget(state) if not guided else INF
-	var rich := _is_rich(budget, state) if not guided else false
-	var lenience := RICH_LENIENCE if rich else 0.0
-	var looks_max := 1 if guided else CUSTOMER_LOOKS
-	# Weights, prices and a seen flag per entry, kept in step with the showcase
-	# on a sale; entries outside `only` never weigh.
-	var sc := _showcase_cache(state, sets)
-	var base: PackedFloat64Array = (sc.mv if rich else sc.sq).duplicate()
-	var price: PackedFloat64Array = sc.p.duplicate()
-	var seen := PackedByteArray()
-	seen.resize(base.size())
-	if only != null:
-		var sid: PackedStringArray = sc.s
-		for j in base.size():
-			if sid[j] != only:
-				base[j] = -1.0
-	var n: int
-	var weights := PackedFloat64Array()
-	var i := 0
-	while i < looks_max and state.showcase.size():
-		i += 1
-		var total := 0.0
-		n = base.size()
-		var pick := 0
-		if native != null:
-			total = native.weight_total(base, price, seen, budget)
-			if total <= 0:
-				break
-			pick = native.weight_pick(base, price, seen, budget, _r() * total)
-		else:
-			weights.resize(n)
-			for j in n:
-				var w := 0.0
-				if base[j] >= 0.0 and price[j] <= budget and seen[j] == 0:
-					w = base[j]
-				weights[j] = w
-				total += w
-			if total <= 0:
-				break
-			var r := _r() * total
-			while pick < n - 1:
-				r -= weights[pick]
-				if r > 0:
-					pick += 1
-				else:
-					break
-		var it: Dictionary = state.showcase[pick]
-		seen[pick] = 1
-		var cset: Dictionary = sets[it.s]
-		var card: Dictionary = cset.by_id[it.c]
-		var mv := market_value(state, cset, card)
-		var bought := _r() < buy_chance(it.p, mv, lenience) or guided
-		var f := feeling(it.p, mv)
-		_remember(state, it, f, bought)
-		var look := {"s": it.s, "c": it.c, "p": it.p, "f": f, "b": bought, "paid": 0.0}
-		looks.append(look)
-		if not bought:
-			continue
-		state.showcase.remove_at(pick)
-		base.remove_at(pick)
-		price.remove_at(pick)
-		seen.remove_at(pick)
-		sc.mv.remove_at(pick)
-		sc.sq.remove_at(pick)
-		sc.p.remove_at(pick)
-		sc.s.remove_at(pick)
-		sc.n -= 1
-		budget -= it.p
-		var paid: float = it.p * _sale_multiplier(state, it.s)
-		look.paid = paid
-		_earn(state, paid, "cards")
-		state.stats.cardsSold += 1
-		if guided:
-			state["_guidedHold"] = true
-		if sale_listener.is_valid() and not quiet:
-			sale_listener.call(paid)
-	_tell_scene({"looks": looks, "guided": guided})
-	if LogicLog.on(LogicLog.DEBUG):
-		LogicLog.d("customer", "budget %s%s%s: %s" % [LogicLog.money(budget) if budget < INF else "any", " rich" if rich else "", " wants " + only if only != null else "", _looks_text(looks)], "visit")
-
-
-## Per showcase entry for the day: market value (-1 = no card), its square
-## root, price and collection, in packed arrays that customers copy on every
-## visit instead of reading each entry (3.2.1, faster catch-up). The showcase
-## only grows at the end (list_card) and shrinks on a sale (_customer_visit
-## removes the same index here); a new array (recall, load) or a new day
-## rebuilds it. Runtime only (`_sc`), never saved.
-static func _showcase_cache(state: Dictionary, sets: Dictionary) -> Dictionary:
-	var c = state.get("_sc")
-	var arr: Array = state.showcase
-	if c == null or c.day != state.day or not is_same(c.arr, arr) or c.n > arr.size():
-		c = {"day": state.day, "arr": arr, "n": 0, "mv": PackedFloat64Array(), "sq": PackedFloat64Array(), "p": PackedFloat64Array(), "s": PackedStringArray()}
-		state["_sc"] = c
-	for j in range(c.n, arr.size()):
-		var it: Dictionary = arr[j]
-		var cset = sets.get(it.s)
-		var card = cset.by_id.get(it.c) if cset != null else null
-		var v := market_value(state, cset, card) if card != null else -1.0
-		c.mv.append(v)
-		c.sq.append(sqrt(v) if card != null else -1.0)
-		c.p.append(it.p)
-		c.s.append(it.s)
-	c.n = arr.size()
-	return c
-
-
 ## Identity of a showcase or shelf entry (JS compares objects by reference).
 static var _ids := 0
 static func _id(it: Dictionary) -> int:
@@ -1505,56 +1111,6 @@ static func _id(it: Dictionary) -> int:
 		_ids += 1
 		it["_oid"] = _ids
 	return it._oid
-
-
-static func _sealed_visit(state: Dictionary, sets: Dictionary) -> void:
-	var looks := []
-	var budget := customer_budget(state)
-	var rich := _is_rich(budget, state)
-	var lenience := RICH_LENIENCE if rich else 0.0
-	var looked := {}
-	var i := 0
-	while i < SEALED_LOOKS and state.shelf.size():
-		i += 1
-		var total := 0.0
-		var weights := []
-		for it in state.shelf:
-			var w := 0.0
-			if it.p <= budget and not looked.has(_id(it)):
-				w = _weigh(rich, maxf(0.01, good_value(state, sets, it.g)))
-			weights.append(w)
-			total += w
-		if total <= 0:
-			break
-		var r := _r() * total
-		var pick := 0
-		while pick < weights.size() - 1:
-			r -= weights[pick]
-			if r > 0:
-				pick += 1
-			else:
-				break
-		var it: Dictionary = state.shelf[pick]
-		looked[_id(it)] = true
-		var mv := good_value(state, sets, it.g)
-		var bought := _r() < buy_chance(it.p, mv, lenience)
-		var look := {"g": it.g, "p": it.p, "f": feeling(it.p, mv), "b": bought, "paid": 0.0}
-		looks.append(look)
-		if not bought:
-			continue
-		it.n -= 1
-		if it.n <= 0:
-			state.shelf.remove_at(pick)
-		budget -= it.p
-		var paid: float = it.p * reputation_bonus(state)
-		look.paid = paid
-		_earn(state, paid, "sealed")
-		state.stats.sealedSold += 1
-		if sale_listener.is_valid() and not quiet:
-			sale_listener.call(paid)
-	_tell_scene({"looks": looks})
-	if LogicLog.on(LogicLog.DEBUG):
-		LogicLog.d("customer", "sealed, budget %s%s: %s" % [LogicLog.money(budget), " rich" if rich else "", _looks_text(looks)], "sealed")
 
 
 # ---------- Sealed goods (Storage tab) ----------
@@ -1732,8 +1288,6 @@ static func warehouse_capacity(s: Dictionary) -> int:
 
 
 static func warehouse_used(s: Dictionary) -> float:
-	if native != null:
-		return native.goods_space(s.properties.goods, BOX_SPACE)
 	var n := 0.0
 	for g in s.properties.goods.keys():
 		n += good_space(g) * s.properties.goods[g]
@@ -1888,43 +1442,6 @@ static func set_target(state: Dictionary, g: String, n) -> void:
 		state.properties.targets.erase(g)
 
 
-static func _tick_properties(state: Dictionary, sets: Dictionary, dt: float) -> void:
-	var p: Dictionary = state.properties
-	if p.warehouses.is_empty() and p.ships.is_empty():
-		return
-	var due := warehouse_fee_per_day(state) * dt / DAY_SECONDS
-	var paid: bool = state.money >= due
-	if paid and due:
-		_spend(state, due, "properties")
-		state.stats.feesPaid += due
-	state["_feesUnpaid"] = not paid
-	if LogicLog.on(LogicLog.WARN) and (not paid or LogicLog.was("fees", true)):
-		LogicLog.once(LogicLog.WARN, "property", "fees", not paid, "warehouse fees %s (cash %s, %s/day): shipments %s" % ["unpaid" if not paid else "paid again",
-			LogicLog.money(state.money), LogicLog.money(warehouse_fee_per_day(state)), "paused" if not paid else "resume"])
-	if p.ships.size():
-		var keep := []
-		for sh in p.ships:
-			# 3.9.0: a shipment waits at the door while the shop is full
-			# (Buy could fill the room it was sent for; storage went over).
-			if sh.arrive <= state.day and good_info(sets, sh.g) != null \
-					and stock_capacity(state) - storage_used(state) >= good_space(sh.g) * sh.n:
-				_add_goods(state, sh.g, sh.n)
-			elif good_info(sets, sh.g) != null:
-				keep.append(sh)
-		if keep.size() != p.ships.size():
-			p.ships = keep
-	state["_shipT"] = JS.num(state.get("_shipT")) + dt
-	if not paid or state._shipT < 5:
-		return
-	state._shipT = 0.0
-	for g in JS.keys(p.targets):
-		if good_info(sets, g) == null:
-			continue
-		var need: float = p.targets[g] - goods_owned(state, g) - in_transit(state, g)
-		if need > 0:
-			ship_to_shop(state, g, need)
-
-
 # ---------- Achievements ----------
 
 static func earn_achievement(state: Dictionary, id: String, name: String, silent: bool) -> bool:
@@ -1940,68 +1457,34 @@ static func earn_achievement(state: Dictionary, id: String, name: String, silent
 
 # ---------- Progressive reveal (GDD section 11) ----------
 
-static func _check_unlocks(state: Dictionary, sets: Dictionary) -> void:
-	var u: Dictionary = state.unlocked
-	if not u.priceList and state.stats.boostersOpened > 0:
-		u.priceList = true
-		u.binder = true
-	if not u.showcase and (state.stats.cardsSold > 0 or state.stats.cardsPriced > 0 or state.stats.cardsListed > 0):
-		u.showcase = true
-	if not u.finances and state.stats.cardsSold > 0:
-		u.finances = true
-	if not u.storage and u.market:
-		u.storage = true
-	if not u.marketing and u.upgrades and state.stats.earned >= 1000:
-		u.marketing = true
-	if not u.properties and state.stats.earned >= 25000:
-		u.properties = true
-	if not u.get("grading", false) and state.stats.earned >= Grading.UNLOCK_EARNED:
-		u.grading = true
-		u.slabs = true
-		u.registry = true
-	if not u.upgrades and state.money >= 40:
-		u.upgrades = true
-	if not u.staff and state.money >= 50:
-		u.staff = true
-	if not u.market:
-		var new_day: bool = state.firstDay != null and state.day != state.firstDay
-		var pricey := false
-		if not new_day and state.stats.boostersOpened > 0:
-			for sid in JS.keys(state.binder):
-				var cset = sets.get(sid)
-				for cid in JS.keys(state.binder[sid]):
-					var card = cset.by_id.get(cid) if cset != null else null
-					if card != null and market_value(state, cset, card) > 5:
-						pricey = true
-						break
-				if pricey:
-					break
-			if not pricey:
-				pricey = state.showcase.any(func(it): return it.p > 5)
-		if new_day or pricey:
-			u.market = true
-
 
 # ---------- Loop ----------
 
+## One tick of the simulation, live and offline alike: market day, customers,
+## grading, collectors, staff, campaigns, warehouses, unlocks. 3.10.0: it runs
+## in C++ (native/src/world*.cpp, docs/sdd/native-core.md); the game needs the
+## library (the launcher downloads it).
 static func tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> void:
-	if native != null and use_world:
-		# 3.10.0: the whole tick in C++ (native/src/world*.cpp).
-		_world_after(state, sets, native.world_tick(state, sets, dt, now, _world_flags(), rng))
-		LogicLog.clock(now, JS.num(state.day) - JS.num(state.firstDay) + 1)
-		return
-	_gd_tick(state, sets, dt, now)
+	_world_after(state, sets, native.world_tick(state, sets, dt, now, _world_flags(), rng))
+	LogicLog.clock(now, JS.num(state.day) - JS.num(state.firstDay) + 1)
 
 
-## The GDScript simulation, kept while the native one is checked against it
-## (tools/native_parity.gd).
-static var use_world := true
+## One customer visit now (screenshots, debug tools).
+static func customer_visit(state: Dictionary, sets: Dictionary) -> void:
+	_world_after(state, sets, native.world_do(state, sets, "customer", _world_flags(), rng))
+
+
+## Booster supply up to today (debug Release all).
+static func advance_supply(state: Dictionary, sets: Dictionary) -> void:
+	_world_after(state, sets, native.world_do(state, sets, "supply", _world_flags(), rng))
 
 
 static func _world_flags() -> int:
 	native.world_setup({"game": Game, "grading": Grading, "supply": Supply, "market": Market, "routines": Routines,
 		"log": LogicLog, "accessories": _accessories, "RIVAL_NAMES": Strings.RIVAL_NAMES})
-	return Routines._nflags() | (64 if quiet else 0) | (0 if Grading.use_journal else 128) | (256 if LogicLog.quiet else 0)
+	return (1 if pause_releases else 0) | (2 if Routines.naps else 0) | (4 if LogicLog.on(LogicLog.INFO) else 0) \
+		| (8 if LogicLog.on(LogicLog.DEBUG) else 0) | (16 if prof != null else 0) | (32 if LogicLog.on(LogicLog.WARN) else 0) \
+		| (64 if quiet else 0) | (0 if Grading.use_journal else 128) | (256 if LogicLog.quiet else 0)
 
 
 ## What the native tick hands back: log lines, scene events, sales, and
@@ -2029,94 +1512,14 @@ static func _world_after(state: Dictionary, sets: Dictionary, res: Dictionary) -
 		if sale_listener.is_valid():
 			for p in res.sales:
 				sale_listener.call(p)
+	if prof != null:
+		for k in res.prof:
+			_prof(k, res.prof[k][0], res.prof[k][1])
 	if res.ach and achievement_check.is_valid():
-		achievement_check.call(state, sets, false)
-
-
-static func _gd_tick(state: Dictionary, sets: Dictionary, dt: float, now: int) -> void:
-	var closed := not is_open(state)
-	if closed:
-		state.closedMs = int(JS.num(state.get("closedMs"))) + int(round(dt * 1000.0))
-	state.lastTick = now
-	state.stats.playTime += dt
-	var day := day_at(state, now)
-	LogicLog.clock(now, JS.num(state.day) - JS.num(state.firstDay) + 1)
-	if day != state.day:
-		var first := not JS.truthy(state.day)
-		if not first and LogicLog.on(LogicLog.INFO):
-			_log_day(state, sets)
-		LogicLog.clock(now, day - JS.num(state.firstDay if state.firstDay != null else day) + 1)
-		if pause_releases and not first and state.firstDay != null and day > state.day:
-			_delay_releases(state, sets, day - int(state.day))
-		state.day = day
-		if state.firstDay == null:
-			state.firstDay = day
-		if not first:
-			_log(state, "day", "New market day: %s" % Market.day_label(day, int(state.firstDay)))
-		advance_supply(state, sets)
-	if closed:
-		# Closed: the market clock stands still (the day only changes on the
-		# first tick), no customers, campaigns or shipments. Staff keep working
-		# and are paid for it (Nicolas, 2026-11-30, 3.2.5).
-		for emp in state.staff.duplicate():
-			_tick_employee(state, sets, emp, dt)
-		_check_unlocks(state, sets)
-		return
-	state.customerTimer -= dt
-	var guard := 0
-	var t0 := Time.get_ticks_usec()
-	var guided: bool = state.get("_guided", false)
-	while state.customerTimer <= 0 and guard < 1000:
-		guard += 1
-		if guided:
-			# Tutorial (desktop 2.4.0): one customer at a time, only with cards
-			# in the showcase, looking at one card. 3.0.1: that customer buys,
-			# and nobody else comes in until the guided intro ends.
-			if state.get("_guidedHold", false):
-				state.customerTimer = 0.0
-				break
-			if state.showcase.size():
-				_customer_visit(state, sets)
-			state.customerTimer += GUIDED_INTERVAL
-		else:
-			_customer_visit(state, sets)
-			state.customerTimer += customer_interval(state) * (0.5 + _r())
-	var tg := Time.get_ticks_usec()
-	Grading.tick(state, sets, now)
-	Grading.tick_collectors(state, sets, dt)
-	var t1 := Time.get_ticks_usec()
-	if prof != null:
-		_prof("customers", tg - t0)
-		_prof("grading", t1 - tg)
-	for emp in state.staff.duplicate():
-		var te := Time.get_ticks_usec()
-		_tick_employee(state, sets, emp, dt)
-		var ems := (Time.get_ticks_usec() - te) / 1000.0
-		if ems >= 2.0 and not quiet:
-			PerfLog.line("staff", ems, "%s %s %s" % [emp.name, "routine %s" % emp.routine if emp.get("routine") != null else "jobs", emp.status])
-	var t2 := Time.get_ticks_usec()
-	if state.campaign != null:
-		state.campaign.left -= dt
-		if state.campaign.left <= 0:
-			state.campaign = null
-	_tick_properties(state, sets, dt)
-	_check_unlocks(state, sets)
-	var t3 := Time.get_ticks_usec()
-	if prof != null:
-		_prof("staff", t2 - t1)
-		_prof("properties+unlocks", t3 - t2)
-	if t3 - t0 >= 4000 and not quiet:
-		PerfLog.line("tickpart", (t3 - t0) / 1000.0, "customers %d (%.1fms) staff %.1fms properties+unlocks %.1fms" % [guard, (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (t3 - t2) / 1000.0])
-	state["_achT"] = JS.num(state.get("_achT")) + dt
-	if state._achT >= 5 and achievement_check.is_valid():
-		state._achT = 0.0
 		var ta := Time.get_ticks_usec()
 		achievement_check.call(state, sets, false)
 		if prof != null:
 			_prof("achievements", Time.get_ticks_usec() - ta)
-		var ams := (Time.get_ticks_usec() - ta) / 1000.0
-		if ams >= 2.0 and not quiet:
-			PerfLog.line("awards", ams, "achievement check")
 
 
 static func _prof(k: String, us: int, n := 1) -> void:
@@ -2160,16 +1563,6 @@ static func _log_day(state: Dictionary, sets: Dictionary) -> void:
 			", ".join(PackedStringArray(sk)), emp.status], "day")
 
 
-## Offline days do not count toward releases: every collection not out yet
-## (checked on the day before) moves back by the days that passed.
-static func _delay_releases(state: Dictionary, sets: Dictionary, days: int) -> void:
-	if not state.get("releaseDelay") is Dictionary:
-		state["releaseDelay"] = {}
-	for cset in sets.values():
-		if cset.release_index > 0 and not Supply.is_released(state, cset):
-			state.releaseDelay[cset.id] = JS.num(state.releaseDelay.get(cset.id)) + days
-
-
 ## Tutorial bonus (Nicolas, 2026-11-28): $100 once per save, for finishing or
 ## skipping the tutorial. True when it was paid now.
 const TUTORIAL_BONUS := 100.0
@@ -2183,53 +1576,6 @@ static func tutorial_bonus(state: Dictionary) -> bool:
 	_book(state, "in", "bonus", TUTORIAL_BONUS)
 	_log(state, "bonus", "Tutorial bonus: $100")
 	return true
-
-
-static func advance_supply(state: Dictionary, sets: Dictionary) -> void:
-	for cset in sets.values():
-		if not set_unlocked(state, cset):
-			continue
-		var m := supply(state, cset)
-		if not m.out:
-			m.out = true
-			if cset.release_index > 0:
-				_log(state, "release", "%s is out" % cset.name)
-				notify(state, "release", "%s is out" % cset.name, "Boosters are at the distributor. Some customers will ask for it.")
-		var age: float = state.day - Supply.release_day(state, cset)
-		var next := INF
-		for o in sets.values():
-			if o.release_index > cset.release_index:
-				next = minf(next, Supply.release_day(state, o))
-		var left0: float = m.left
-		var bought := 0.0
-		var reprinted := 0.0
-		var names := []
-		while m.age < age:
-			var latest: bool = Supply.release_day(state, cset) + m.age + 1 < next
-			for n in Supply.step_day(cset, m, latest):
-				if n.kind == "rival":
-					bought += n.n
-					var nm: String = Strings.RIVAL_NAMES[n.rival] if n.rival < Strings.RIVAL_NAMES.size() else "A rival shop"
-					if not names.has(nm):
-						names.append(nm)
-				elif n.kind == "reprint":
-					reprinted += n.n
-		if LogicLog.on(LogicLog.DEBUG):
-			LogicLog.d("supply", "%s day %d: distributor %d left (%+d: rivals -%d, reprint +%d), market held %d, price %s" % [cset.id, int(age),
-				int(m.left), int(m.left - left0), int(bought), int(reprinted), int(m.held), LogicLog.money(booster_price(state, cset))], "day " + cset.id)
-		if bought and bought >= RIVAL_NOTICE * left0:
-			var who: String
-			if names.size() > 2:
-				who = "%s and %d more" % [", ".join(PackedStringArray(names.slice(0, 2))), names.size() - 2]
-			else:
-				who = " and ".join(PackedStringArray(names))
-			notify(state, "rival", "%s: rival shops stock up" % cset.name,
-				"%s bought %s boosters. Distributor supply %s. Booster prices may rise." % [who, _fmt_count(bought), _pct_change(-bought, left0)])
-		if reprinted:
-			_log(state, "reprint", "%s: reprint hits the market" % cset.name)
-			notify(state, "reprint", "%s: reprint hits the market" % cset.name,
-				"%s new boosters. Distributor supply %s. Booster prices may drop." % [_fmt_count(reprinted), _pct_change(reprinted, maxf(1.0, m.left - reprinted))])
-	_refresh_open(state, sets)
 
 
 static func _pct_change(d: float, base: float) -> String:
@@ -2284,18 +1630,10 @@ static func catch_up_slice(state: Dictionary, sets: Dictionary, from_ms: int, to
 	var step := catch_up_step(total)
 	quiet = true
 	pause_releases = offline
-	if native != null and use_world:
-		var res: Dictionary = native.world_catch_up(state, sets, from_ms, total, done, until_usec, step, _world_flags(), rng)
-		_world_after(state, sets, res)
-		done = res.done
-		LogicLog.clock(from_ms + done * 1000, JS.num(state.day) - JS.num(state.firstDay) + 1)
-		quiet = false
-		pause_releases = false
-		return done
-	while done < total and Time.get_ticks_usec() < until_usec:
-		var dt := mini(step, total - done)
-		done += dt
-		tick(state, sets, dt, from_ms + done * 1000)
+	var res: Dictionary = native.world_catch_up(state, sets, from_ms, total, done, until_usec, step, _world_flags(), rng)
+	_world_after(state, sets, res)
+	done = res.done
+	LogicLog.clock(from_ms + done * 1000, JS.num(state.day) - JS.num(state.firstDay) + 1)
 	quiet = false
 	pause_releases = false
 	return done

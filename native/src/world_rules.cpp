@@ -4,6 +4,8 @@
 #include "market.h"
 #include "sim.h"
 
+#include <godot_cpp/classes/time.hpp>
+
 #include <algorithm>
 #include <cmath>
 
@@ -45,6 +47,12 @@ void World::setup(const Dictionary &env) {
 	g_log = env[KS("log")];
 	accessories = env[KS("accessories")];
 	rival_names = env[KS("RIVAL_NAMES")];
+}
+
+void World::prof_add(const char *k, uint64_t t0) {
+	auto &e = prof[k];
+	e.first += int64_t(Time::get_singleton()->get_ticks_usec() - t0);
+	e.second++;
 }
 
 bool World::js_int(const String &s, int64_t &v) {
@@ -1146,6 +1154,8 @@ void World::tick(double dt, int64_t now) {
 		check_unlocks(*this);
 		return;
 	}
+	const bool pf = flags & PROF;
+	uint64_t t0 = pf ? Time::get_singleton()->get_ticks_usec() : 0;
 	customerTimer -= dt;
 	int guard = 0;
 	while (customerTimer <= 0 && guard < 1000) {
@@ -1164,10 +1174,22 @@ void World::tick(double dt, int64_t now) {
 			customerTimer += customer_interval() * (0.5 + r());
 		}
 	}
+	if (pf) {
+		prof_add("customers", t0);
+		t0 = Time::get_singleton()->get_ticks_usec();
+	}
 	grading_tick(now);
 	tick_collectors(dt);
+	if (pf) {
+		prof_add("grading", t0);
+		t0 = Time::get_singleton()->get_ticks_usec();
+	}
 	for (Emp &e : staff) {
 		tick_employee(e, dt);
+	}
+	if (pf) {
+		prof_add("staff", t0);
+		t0 = Time::get_singleton()->get_ticks_usec();
 	}
 	if (has_campaign) {
 		campaign_left -= dt;
@@ -1179,6 +1201,9 @@ void World::tick(double dt, int64_t now) {
 	}
 	tick_properties(*this, dt);
 	check_unlocks(*this);
+	if (pf) {
+		prof_add("properties+unlocks", t0);
+	}
 	achT += dt;
 	if (achT >= 5) {
 		achT = 0.0;

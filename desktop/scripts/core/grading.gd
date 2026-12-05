@@ -177,24 +177,6 @@ static func send(state: Dictionary, items: Array, svc: String) -> int:
 	return sent
 
 
-## One card from a staff routine: it joins today's box of that service while
-## that box has room, else starts a new one.
-static func send_one(state: Dictionary, cset: Dictionary, card: Dictionary, svc: String) -> bool:
-	if slots_free(state) <= 0 or state.money < fee(svc, state):
-		return false
-	var box = null
-	for b in state.grading.boxes:
-		if not b.back and b.svc == svc and b.items.size() < BOX_MAX and _fresh(state, b):
-			box = b
-	if box == null:
-		box = _new_box(state, svc)
-	if not _put(state, box, cset, card):
-		if box.items.is_empty():
-			state.grading.boxes.erase(box)
-		return false
-	return true
-
-
 ## The market day now, with its fraction, from the last tick's clock (live or
 ## catch-up). 3.8.3: boxes were stamped with the whole day, so a box sent late
 ## in a 10-minute day came back as soon as its trip counted from the day's
@@ -204,12 +186,6 @@ static func sent_now(state: Dictionary) -> float:
 	if t == null or JS.num(t) <= 0:
 		return float(state.day)
 	return day_now(state, int(JS.num(t)))
-
-
-## A box still taking cards: sent in the first tenth of its trip, so a card
-## added later still travels about the full time.
-static func _fresh(state: Dictionary, b: Dictionary) -> bool:
-	return sent_now(state) - float(b.sent) <= 0.1 * (float(b.due) - float(b.sent))
 
 
 static func _new_box(state: Dictionary, svc: String) -> Dictionary:
@@ -266,34 +242,7 @@ static func out_cards(state: Dictionary) -> Dictionary:
 
 
 # ---------- Coming back ----------
-
-## Boxes whose day has come turn into slabs (called from Game.tick).
-static func tick(state: Dictionary, sets: Dictionary, now: int = -1) -> void:
-	var dn := float(state.day) if now < 0 else day_now(state, now)
-	var due = state.get("_gradeDue")
-	if due == null:
-		due = INF
-		for b in state.grading.boxes:
-			if not b.back:
-				due = minf(due, float(b.due))
-		state["_gradeDue"] = due
-	if dn < due:
-		return
-	for b in state.grading.boxes:
-		if b.back or dn < float(b.due):
-			continue
-		b.back = true
-		var best := 0
-		for it in b.items:
-			if sets.has(it[0]) and sets[it[0]].by_id.has(it[1]):
-				add_slab(state, it[0], it[1], int(it[2]), 1)
-			best = maxi(best, int(it[2]))
-		Game.notify(state, "grading", "Box #%d is back: %d slabs, best %d" % [b.id, b.items.size(), best])
-		Game._log(state, "info", "Box #%d back" % b.id)
-		LogicLog.i("grading", "box #%d back: %s" % [b.id, ", ".join(PackedStringArray(b.items.map(func(it): return "%s/%s %d" % it)))], "back")
-	state.erase("_gradeDue")
-	_bump(state, "_gradeVer")
-
+# Boxes come back in the native tick (native/src/world_grading.cpp).
 
 static func unseen(state: Dictionary) -> Array:
 	return state.grading.boxes.filter(func(b): return b.back and not b.seen)
@@ -556,174 +505,13 @@ static func recall_group(state: Dictionary, sid: String, cid: String, g: int, p:
 	return n
 
 
-## Collectors come on their own timer while the slab case has slabs.
-static func tick_collectors(state: Dictionary, sets: Dictionary, dt: float) -> void:
-	if state.slabCase.is_empty():
-		state.erase("_colT")
-		return
-	if not state.has("_colT"):
-		state["_colT"] = collector_interval(state) * 0.5
-	state._colT -= dt
-	var guard := 0
-	while state._colT <= 0 and guard < 200 and state.slabCase.size():
-		guard += 1
-		_collector_visit(state, sets)
-		state._colT += collector_interval(state) * (0.5 + Game._r())
-
-
-static func collector_budget_max(state: Dictionary) -> float:
-	return maxf(COLLECTOR_MAX, Game.rich_cap(JS.num(state.upgrades.get("fame"))))
-
-
-static func _collector_visit(state: Dictionary, sets: Dictionary) -> void:
-	state.stats.collectors = JS.num(state.stats.get("collectors")) + 1
-	var lo := log(COLLECTOR_MIN)
-	var budget := exp(lo + (log(collector_budget_max(state)) - lo) * Game._r())
-	var looked := {}
-	var looks := []
-	for i in COLLECTOR_LOOKS:
-		var total := 0.0
-		var w := []
-		for it in state.slabCase:
-			var x := 0.0
-			if it.p <= budget and not looked.has(Game._id(it)) and sets.has(it.s) and sets[it.s].by_id.has(it.c):
-				x = maxf(0.01, slab_value(state, sets[it.s], sets[it.s].by_id[it.c], int(it.g)))
-			w.append(x)
-			total += x
-		if total <= 0:
-			break
-		var r := Game._r() * total
-		var pick := 0
-		while pick < w.size() - 1:
-			r -= w[pick]
-			if r > 0:
-				pick += 1
-			else:
-				break
-		var it: Dictionary = state.slabCase[pick]
-		looked[Game._id(it)] = true
-		var cset: Dictionary = sets[it.s]
-		var mv := slab_value(state, cset, cset.by_id[it.c], int(it.g))
-		var bought := Game._r() < Game.buy_chance(it.p, mv, Game.RICH_LENIENCE)
-		var look := {"s": it.s, "c": it.c, "p": it.p, "f": Game.feeling(it.p, mv), "b": bought, "paid": 0.0}
-		looks.append(look)
-		if not bought:
-			continue
-		state.slabCase.remove_at(pick)
-		budget -= it.p
-		var paid: float = it.p * Game._sale_multiplier(state, it.s)
-		look.paid = paid
-		Game._earn(state, paid, "slabs")
-		state.stats.slabsSold = JS.num(state.stats.get("slabsSold")) + 1
-		if Game.sale_listener.is_valid() and not Game.quiet:
-			Game.sale_listener.call(paid)
-	Game._tell_scene({"looks": looks, "collector": true})
-	if LogicLog.on(LogicLog.DEBUG):
-		LogicLog.d("grading", "collector budget %s: %s" % [LogicLog.money(budget), Game._looks_text(looks)], "collector")
-
-
 # ---------- Routine helpers ----------
+# Grade steps pick and send in the native tick (world_grading.cpp); the slab
+# steps use pick_slab below (it keeps the slab order cache).
 
-## The priciest binder card that a Grade step may send, or null.
-## only_set: a set id or null (any); keep: copies left in the binder;
-## minv: least raw value; op/gv: test on the card's registry grade.
-## Off in the test that checks the journal picks what a full rebuild picks.
+## Grade queue journal (3.5.2) on; off in the test that checks it picks what a
+## full rebuild picks.
 static var use_journal := true
-
-
-static func pick_card(state: Dictionary, sets: Dictionary, only_set, keep: float, minv: float, op: String, gv: float, max_out: int = 0):
-	# 3.7.1 (Nicolas, 2026-12-03): several copies of a card may be out at once;
-	# 3.7.2: at most max_out of them (0 = no limit).
-	var out := out_cards(state) if max_out > 0 else {}
-	var key := "%s|%s|%s|%s|%s" % [only_set if only_set != null else "*", keep, minv, op, gv]
-	if not state.has("_gradeQ"):
-		state["_gradeQ"] = {}
-	# Rebuilt on a new day, or when the list ran out and the binder or the
-	# registry changed since; entries are checked again as they come up.
-	# 3.5.2: when the list ran out and only boosters were opened since (same
-	# registry, nothing sent or back), only the cards those boosters added can
-	# have become eligible, so the new list holds just them (same pick as a
-	# full rebuild, without walking the binder on every failed Grade step).
-	var bv := int(state.get("_binderVer", 0))
-	var rv := int(state.get("_regVer", 0))
-	var gv2 := int(state.get("_gradeVer", 0))
-	var q = state._gradeQ.get(key)
-	if q == null or q.day != state.day or (q.i >= q.list.size() and (q.bv != bv or q.rv != rv)):
-		var only = null
-		if q != null and q.day == state.day and q.rv == rv and q.gv == gv2 and use_journal:
-			only = Game.binder_adds_since(state, q.bv)
-		var list := Game.spares(state, sets, keep, only_set, only).filter(func(sp): return sp.mv >= minv)
-		q = {"day": state.day, "bv": bv, "rv": rv, "gv": gv2, "i": 0, "list": list}
-		state._gradeQ[key] = q
-	while q.i < q.list.size():
-		var sp: Dictionary = q.list[q.i]
-		if Game.copies(state, sp.set, sp.card) <= keep \
-				or (max_out > 0 and int(out.get("%s:%s" % [sp.set.id, sp.card.id], 0)) >= max_out) \
-				or not op_ok(op, reg_grade(state, sp.set.id, sp.card.id), gv):
-			q.i += 1
-			continue
-		return [sp.set, sp.card]
-	return null
-
-
-## Grade on the routine's hand (3.8.0): the priciest card in `hand`
-## ([[set, card], ...]) that passes the step's tests; it is taken off the hand.
-## The rest stay for the next step.
-static func pick_from(state: Dictionary, sets: Dictionary, hand: Array, keep: float, minv: float, op: String, gv: float, max_out: int):
-	var out := out_cards(state) if max_out > 0 else {}
-	var best = null
-	var best_mv := -1.0
-	var best_i := -1
-	for i in hand.size():
-		var it: Array = hand[i]
-		var cset = sets.get(it[0])
-		var card = cset.by_id.get(it[1]) if cset != null else null
-		if card == null or Game.copies(state, cset, card) <= keep \
-				or (max_out > 0 and int(out.get("%s:%s" % [it[0], it[1]], 0)) >= max_out) \
-				or not op_ok(op, reg_grade(state, it[0], it[1]), gv):
-			continue
-		var mv := Game.market_value(state, cset, card)
-		if mv >= minv and mv > best_mv:
-			best_mv = mv
-			best = [cset, card]
-			best_i = i
-	if best_i >= 0:
-		hand.remove_at(best_i)
-	return best
-
-
-## A slab from the routine's hand ([[set, card, grade], ...], 3.8.0) that is
-## still yours (in your slabs, or the slab case for the registry) and passes
-## the test; best value first. Taken off the hand. Same result shape as
-## pick_slab.
-static func pick_slab_from(state: Dictionary, sets: Dictionary, hand: Array, op: String, gv: float, for_registry: bool):
-	var best = null
-	var best_i := -1
-	for i in hand.size():
-		var it: Array = hand[i]
-		var cset = sets.get(it[0])
-		var card = cset.by_id.get(it[1]) if cset != null else null
-		if card == null:
-			continue
-		var g := int(it[2])
-		if not op_ok(op, g, gv) or (for_registry and g <= reg_grade(state, it[0], it[1])):
-			continue
-		var owned := slab_count(state, it[0], it[1], g) > 0
-		var in_case := false
-		if not owned and for_registry:
-			for x in state.slabCase:
-				if x.s == it[0] and x.c == it[1] and int(x.g) == g:
-					in_case = true
-					break
-		if not owned and not in_case:
-			continue
-		var mv := slab_value(state, cset, card, g)
-		if best == null or mv > best[4]:
-			best = [cset, card, g, not owned, mv]
-			best_i = i
-	if best_i >= 0:
-		hand.remove_at(best_i)
-	return best
 
 
 ## An owned slab [cset, card, g, in_case] that passes op/gv on its grade, best
