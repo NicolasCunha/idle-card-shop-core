@@ -664,23 +664,51 @@ static func _pick_weighted(weights: Dictionary) -> String:
 
 
 static func roll_booster(cset: Dictionary) -> Array:
+	# 3.9.3: the slots' weights, pools and ranks are read once per collection
+	# (`_roll`, runtime) instead of sorting the weight keys and sorting the
+	# pack with a lambda on every booster; same draws, same order.
+	var plan = cset.get("_roll")
+	if plan == null:
+		plan = []
+		for slot in cset.booster.slots:
+			var e := {"n": int(slot.count), "rarity": "", "keys": [], "w": PackedFloat64Array(), "total": 0.0}
+			if slot.weights != null:
+				e.keys = JS.keys(slot.weights)
+				var total := 0.0
+				for k in e.keys:
+					e.w.append(float(slot.weights[k]))
+					total += slot.weights[k]
+				e.total = total
+			else:
+				e.rarity = str(slot.rarity)
+			plan.append(e)
+		cset["_roll"] = plan
 	var out := []
-	for slot in cset.booster.slots:
-		for i in int(slot.count):
-			var rarity: String = _pick_weighted(slot.weights) if slot.weights != null else str(slot.rarity)
+	var ranks := []
+	for e in plan:
+		for i in int(e.n):
+			var rarity: String = e.rarity
+			if e.keys.size():
+				var r := _r() * float(e.total)
+				var w: PackedFloat64Array = e.w
+				rarity = e.keys.back()
+				for j in w.size():
+					r -= w[j]
+					if r <= 0:
+						rarity = e.keys[j]
+						break
 			var pool = cset.by_rarity.get(rarity)
 			if pool == null or pool.is_empty():
 				continue
-			out.append(pool[floori(_r() * pool.size())])
-	# Reveal order: most common first, rarest last (stable, like JS sort).
-	var idx := []
-	for i in out.size():
-		idx.append([cset.rarities[out[i].rarity].rank, i])
-	idx.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
-	var sorted := []
-	for p in idx:
-		sorted.append(out[p[1]])
-	return sorted
+			var card = pool[floori(_r() * pool.size())]
+			# Reveal order: most common first, rarest last (stable, like JS sort).
+			var rank = cset.rarities[card.rarity].rank
+			var at := out.size()
+			while at > 0 and ranks[at - 1] > rank:
+				at -= 1
+			out.insert(at, card)
+			ranks.insert(at, rank)
+	return out
 
 
 ## Opens one booster. Every card goes to the binder at once. Returns
