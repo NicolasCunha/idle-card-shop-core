@@ -2,6 +2,7 @@
 #include "market.h"
 #include "sim.h"
 #include "routines.h"
+#include "proto.h"
 
 #include <godot_cpp/classes/random_number_generator.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -23,6 +24,7 @@ void IcsCore::_bind_methods() {
 	ClassDB::bind_static_method("IcsCore", D_METHOD("roll_booster", "plan", "by_rarity", "rarities", "rng"), &IcsCore::roll_booster);
 	ClassDB::bind_static_method("IcsCore", D_METHOD("open_booster", "state", "cset", "plan", "rng"), &IcsCore::open_booster);
 	ClassDB::bind_static_method("IcsCore", D_METHOD("routine_setup", "env"), &IcsCore::routine_setup);
+	ClassDB::bind_static_method("IcsCore", D_METHOD("proto_run", "state", "sets", "seconds"), &IcsCore::proto_run);
 	ClassDB::bind_static_method("IcsCore", D_METHOD("routine_tick", "state", "sets", "emp", "r", "dt", "flags", "rng"), &IcsCore::routine_tick);
 	ClassDB::bind_static_method("IcsCore", D_METHOD("tick_employee", "state", "sets", "emp", "dt", "flags", "rng"), &IcsCore::tick_employee);
 }
@@ -234,3 +236,7 @@ Variant IcsCore::open_booster(const Dictionary &state, const Dictionary &cset, c
 	return out;
 }
 
+
+Dictionary IcsCore::proto_run(const Dictionary &state, const Dictionary &sets, int64_t seconds) {
+	return ics_proto::run(state, sets, seconds);
+}

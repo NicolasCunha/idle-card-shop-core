@@ -26,6 +26,7 @@ public:
 	static int64_t hash53(const String &s);
 	static double goods_space(const Dictionary &goods, int64_t box_space);
 	static Array roll_booster(const Array &plan, const Dictionary &by_rarity, const Dictionary &rarities, Object *rng);
+	static Dictionary proto_run(const Dictionary &state, const Dictionary &sets, int64_t seconds);
 	static void routine_setup(const Dictionary &env);
 	static void routine_tick(const Dictionary &state, const Dictionary &sets, const Dictionary &emp, const Dictionary &r, double dt, int64_t flags, const Variant &rng);
 	static void tick_employee(const Dictionary &state, const Dictionary &sets, const Dictionary &emp, double dt, int64_t flags, const Variant &rng);
