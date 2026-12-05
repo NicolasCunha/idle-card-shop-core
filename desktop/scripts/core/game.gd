@@ -727,14 +727,15 @@ static func open_booster(state: Dictionary, sets: Dictionary, cset: Dictionary):
 	var result := []
 	var discovered := false
 	var ids := []
-	for card in roll_booster(cset):
-		var is_new := not JS.truthy(seen.get(card.id))
+	for card: Dictionary in roll_booster(cset):
+		var cid: String = card.id
+		var is_new: bool = not seen.get(cid, false)
 		if is_new:
-			seen[card.id] = true
+			seen[cid] = true
 			discovered = true
-		binder[card.id] = JS.num(binder.get(card.id)) + 1
+		binder[cid] = float(binder.get(cid, 0.0)) + 1.0
 		result.append({"card": card, "isNew": is_new})
-		ids.append(card.id)
+		ids.append(cid)
 	_journal_adds(state, cset.id, ids)
 	if discovered:
 		var before := JS.num(state.get("_bonus", {}).get(cset.id))
