@@ -8,7 +8,7 @@ Thumbs.db
 tools/pkmn-crawler/work/
 
 # Native core: godot-cpp is cloned at build time; libraries are built by CI
-native/godot-cpp/
+native/godot-cpp
 native/**/*.os
 native/**/*.o
 .sconsign.dblite
