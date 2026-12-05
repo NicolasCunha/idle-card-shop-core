@@ -1,5 +1,8 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
+3.9.3
+- Fixed the downloaded game deleting its own file when it started, so every other start ran the old game built into the download (3.5.1).
+
 3.9.2
 - Slab view: the card stays put in its slab while the slab turns; it no longer slides inside the case.
 - Fixed the Download button in the collection picker staying off after the list loaded (since 3.2.0), so a new player could not download any collection.

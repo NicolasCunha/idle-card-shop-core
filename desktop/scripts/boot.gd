@@ -34,14 +34,17 @@ func _ready() -> void:
 	PerfLog.line("boot", 0.0, "launcher %s args %s" % [_running_version(), " ".join(OS.get_cmdline_user_args())])
 	_t0 = PerfLog.now()
 	var uargs := OS.get_cmdline_user_args()
+	# 3.9.3: read before the early return. The downloaded game (--launched)
+	# skipped it, so _play's _clean_old("") deleted every game pack, its own
+	# included, and the next start fell back to the bundled game.
+	var f := FileAccess.get_file_as_string(STATE)
+	var parsed = JSON.parse_string(f) if f != "" else null
+	_installed = parsed if parsed is Dictionary else {}
 	if not OS.has_feature("template") or "--no-update" in uargs or "--launched" in uargs:
 		_play.call_deferred()
 		return
 	_build_ui()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR + "packs"))
-	var f := FileAccess.get_file_as_string(STATE)
-	var parsed = JSON.parse_string(f) if f != "" else null
-	_installed = parsed if parsed is Dictionary else {}
 	_http = HTTPRequest.new()
 	_http.timeout = TIMEOUT
 	_http.use_threads = true
@@ -299,7 +302,7 @@ func _launch(file: String) -> bool:
 ## Removes downloaded game packs that are no longer the installed one (a file
 ## still in use is simply left for next time).
 func _clean_old(keep: String) -> void:
-	if not OS.has_feature("template"):
+	if not OS.has_feature("template") or keep == "":
 		return
 	for f in DirAccess.get_files_at(DIR):
 		if f.begins_with("game-") and f != keep:
