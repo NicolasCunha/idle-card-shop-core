@@ -594,7 +594,7 @@ func _shots() -> void:
 	for i in 40:
 		Game.tick(state, sets, 1, Game.now_ms())
 	for i in 12:
-		Game._customer_visit(state, sets)
+		Game.customer_visit(state, sets)
 	redraw(true)
 	await get_tree().create_timer(2.5).timeout
 	await snap.call("06-shop-busy")
@@ -757,7 +757,7 @@ func _shots26() -> void:
 	await snap.call("b09-routine")
 	close_overlay()
 	for i in 30:
-		Game._customer_visit(state, sets)
+		Game.customer_visit(state, sets)
 	switch_tab("showcase")
 	await snap.call("b10-counter")
 	# 2.8.0: Phone search, warehouse rows, bulk in the card view.
@@ -1142,7 +1142,7 @@ func _perf_staff() -> void:
 	await step.call("switch to Showcase (%d)" % state.showcase.size(), func(): switch_tab("showcase"))
 	await step.call("Showcase: 5 customers", func():
 		for i in 5:
-			Game._customer_visit(state, sets)
+			Game.customer_visit(state, sets)
 		redraw(false, true))
 	await step.call("Shop refresh (big binder)", func():
 		switch_tab("shop")

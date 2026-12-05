@@ -6,6 +6,42 @@ var _passed := 0
 var _failed := 0
 
 
+## Native: achievements are checked once per catch-up slice, so their day
+## (and their notices' place in the inbox) can be later than every 5 s.
+static func strip_achievements(saved: Dictionary) -> void:
+	saved.erase("achievements")
+	saved.erase("nextId")
+	var inbox := []
+	for n in saved.get("inbox", []):
+		if n.get("kind") != "achievement":
+			n.erase("id")
+			inbox.append(n)
+	saved["inbox"] = inbox
+
+
+## Hash of the busy shop after an hour (see the native engine test): the
+## GDScript simulation (3.9.2 rules) gave the same, checked on 2026-12-05.
+const NATIVE_HOUR := "af3b543e3a68a9159ca79e80a5d8caca9a323e92e076593fdca75760926f3530"
+
+
+## One routine step of `emp` in the native engine; `end` hands its output on.
+func _step(s: Dictionary, sets: Dictionary, emp: Dictionary, st: Dictionary, end := false) -> bool:
+	var res: Dictionary = Game.native.world_step(s, sets, s.staff.find(emp), st, end, Game._world_flags(), Game.rng)
+	Game._world_after(s, sets, res)
+	return res.ok
+
+
+func _hand(emp: Dictionary, kind: String):
+	var h = emp.get("_hand")
+	return h.items if h is Dictionary and h.k == kind else null
+
+
+## Card id of the last card sent for grading.
+func _last_sent(s: Dictionary) -> String:
+	var boxes: Array = s.grading.boxes
+	return boxes.back().items.back()[1] if boxes.size() and boxes.back().items.size() else ""
+
+
 func ok(cond: bool, name: String, detail: String = "") -> void:
 	if cond:
 		_passed += 1
@@ -259,7 +295,7 @@ func _test_routines() -> void:
 	ok(emp.routine == r.id and Routines.staff_on(s, r).size() == 1, "employee runs a routine")
 	var t := 0.0
 	while t < 600.0:
-		Game._tick_employee(s, sets, emp, 1.0)
+		Game.tick(s, sets, 1.0, int(s.lastTick) + 1000) # shop closed: staff only
 		t += 1.0
 	ok(s.stats.boostersBought > 0 and s.stats.boostersOpened > 0 and s.stats.cardsPriced > 0, "routine buys, opens and prices",
 		"%d bought, %d opened, %d priced" % [s.stats.boostersBought, s.stats.boostersOpened, s.stats.cardsPriced])
@@ -282,7 +318,7 @@ func _test_routines() -> void:
 	Routines.assign(emp, r3)
 	var bought: int = s.stats.boostersBought
 	for i in 50:
-		Game._tick_employee(s, sets, emp, 1.0)
+		Game.tick(s, sets, 1.0, int(s.lastTick) + 1000)
 	ok(s.stats.boostersBought == bought and emp.status == "waiting", "false If skips its block, employee waits", emp.status)
 	# Save: v6 saves keep jobs and get no routines; v7 round trip keeps routines.
 	var old := {"game": "idlecardshop", "saveVersion": 6, "state": {"money": 5, "staff": [{"id": 1, "name": "Ada", "task": "buy", "set": null, "task2": null, "set2": null, "skills": {}}]}}
@@ -616,7 +652,8 @@ func _test_fast_catch_up() -> void:
 				if a[i].card != b[i].card or a[i].set != b[i].set or a[i].n != b[i].n or a[i].mv != b[i].mv:
 					same = false
 	ok(same and Game.spares(s, sets, 0.0).size() > 10, "spares list unchanged", str(Game.spares(s, sets, 0.0).size()))
-	# The showcase cache matches the showcase after sales, listings and a recall.
+	# Customers buy from the showcase across a recall and new listings made
+	# between ticks (the native engine reloads the showcase every tick).
 	var t := now
 	var in_step := true
 	for i in 900:
@@ -625,20 +662,10 @@ func _test_fast_catch_up() -> void:
 		if i == 400:
 			Game.recall_showcase(s)
 			Game.price_spares(s, sets, 50, 0.0, 1)
-		var c = s.get("_sc")
-		if c == null or c.day != s.day or not is_same(c.arr, s.showcase):
-			continue
-		var sc := Game._showcase_cache(s, sets)
-		if sc.n != s.showcase.size():
-			in_step = false
-			break
-		for j in sc.n:
-			var it: Dictionary = s.showcase[j]
-			var card = sets[it.s].by_id.get(it.c)
-			var mv := Game.market_value(s, sets[it.s], card)
-			if sc.p[j] != it.p or sc.s[j] != it.s or sc.mv[j] != mv or sc.sq[j] != sqrt(mv):
+		for it in s.showcase:
+			if not sets.has(it.s) or not sets[it.s].by_id.has(it.c) or not (it.p > 0):
 				in_step = false
-	ok(in_step and s.stats.cardsSold > 20, "showcase cache in step with the showcase", "sold %d" % s.stats.cardsSold)
+	ok(in_step and s.stats.cardsSold > 20, "showcase stays sound through sales, a recall and listings", "sold %d" % s.stats.cardsSold)
 	# 5 s ticks against 1 s ticks over 3 hours, summed over 3 seeds: close,
 	# not identical (the order inside each 5 s differs).
 	var copy: Dictionary = JSON.parse_string(SaveData.to_json(s))
@@ -761,25 +788,20 @@ func _test_grade_journal() -> void:
 		if runs[1][i] <= 0 or absf(runs[0][i] - runs[1][i]) > 0.05 * runs[1][i]:
 			close = false
 	ok(close, "offline naps within 5% of a catch-up without them, 3 x 4 hours", str(runs))
-	# 3.10.0: the native core gives the same shop as the GDScript twins.
-	if Game.native != null:
-		var keep = Game.native
-		var outs := []
-		var text := SaveData.to_json(shop)
-		for k in 2:
-			Game.native = keep if k == 0 else null
-			# A fresh copy each run: restore shares the parsed save's arrays.
-			var st = SaveData.restore(JSON.parse_string(text), sets, data.order)
-			Game.prepare(st, sets)
-			for cs in sets.values():
-				cs.erase("_roll")
-			Game.set_random(Rng.seeded(11))
-			Game.catch_up_slice(st, sets, int(st.lastTick), 3600, 0, Time.get_ticks_usec() + 120_000_000, true)
-			outs.append(JSON.stringify(JSON.parse_string(SaveData.to_json(st)).state))
-		Game.native = keep
-		ok(outs[0] == outs[1], "native core: same save as GDScript after an hour")
-	else:
-		print("skip  native core not loaded")
+	# 3.10.0: the native engine gave this exact save after an hour of the busy
+	# shop, the same as the GDScript simulation it replaced (checked with both
+	# before the GDScript one was removed). A change in the rules changes it:
+	# check the change on purpose, then update NATIVE_HOUR.
+	var st = SaveData.restore(JSON.parse_string(SaveData.to_json(shop)), sets, data.order)
+	Game.prepare(st, sets)
+	for cs in sets.values():
+		cs.erase("_roll")
+	Game.set_random(Rng.seeded(11))
+	Game.catch_up_slice(st, sets, int(st.lastTick), 3600, 0, Time.get_ticks_usec() + 120_000_000, true)
+	var saved: Dictionary = JSON.parse_string(SaveData.to_json(st)).state
+	strip_achievements(saved)
+	var h := JSON.stringify(saved).sha256_text()
+	ok(h == NATIVE_HOUR, "native engine: same save after an hour as the GDScript simulation", h)
 
 
 ## Grading (3.3.0, save v11, docs/sdd/grading.md).
@@ -999,40 +1021,45 @@ func _test_grading() -> void:
 	var m1 := _grading_shop(sets, data.order, now)
 	var common: Dictionary = base.cards.filter(func(c): return c.rarity == "common")[0]
 	var holo: Dictionary = base.cards.filter(func(c): return c.rarity == "holo")[0]
-	var hand := [[base.id, common.id], ["nope", "x"]]
-	var po = Grading.pick_from(m1, sets, hand, 1.0, 0.0, "any", 0, 2)
-	ok(po != null and po[1].id == common.id and hand.size() == 1, "Grade on the hand picks a card from it, not the priciest in the binder")
-	Grading.send(m1, [[base, holo]], "economy")
-	var p1 = Grading.pick_card(m1, sets, base.id, 1.0, 0.0, "any", 0, 1)
-	ok(p1 != null and p1[1].id != holo.id, "Grade Max out 1 skips a card already out")
 	Game.buy_upgrade(m1, "staffRoom")
 	Game.hire(m1)
 	var cw: Dictionary = m1.staff[0]
-	var sb := Routines.new_step("buy")
-	sb.set = base.id
-	var so := Routines.new_step("open")
 	var sg := Routines.new_step("grade")
 	sg.set = "@same"
 	sg.val = 0.0
 	sg.op = "any"
+	sg.keep = 1.0
+	sg.max = 2
+	cw["_hand"] = {"k": "cards", "items": [[base.id, common.id], ["nope", "x"]]}
+	var ok_hand := _step(m1, sets, cw, sg)
+	ok(ok_hand and _last_sent(m1) == common.id and cw._hand.items.size() == 1, "Grade on the hand picks a card from it, not the priciest in the binder",
+		"%s %s" % [ok_hand, _last_sent(m1)])
+	cw.erase("_hand")
+	Grading.send(m1, [[base, holo]], "economy")
+	var sm := sg.duplicate()
+	sm.set = base.id
+	sm.max = 1
+	ok(_step(m1, sets, cw, sm) and _last_sent(m1) != holo.id, "Grade Max out 1 skips a card already out", _last_sent(m1))
+	var sb := Routines.new_step("buy")
+	sb.set = base.id
+	var so := Routines.new_step("open")
 	sg.keep = 0.0
 	sg.max = 10
+	cw["_rep"] = 0
 	var stock0 := JS.num(m1.stock.get(base.id))
-	var ok_buy := Routines.run_step(m1, sets, cw, sb)
-	Routines._end_step(cw)
-	var packs = Routines._hand_of(cw, "packs")
+	var ok_buy := _step(m1, sets, cw, sb, true)
+	var packs = _hand(cw, "packs")
 	packs = packs.duplicate() if packs != null else null
-	var ok_open := Routines.run_step(m1, sets, cw, so)
-	Routines._end_step(cw)
-	var pulled = Routines._hand_of(cw, "cards")
+	var ok_open := _step(m1, sets, cw, so, true)
+	var pulled = _hand(cw, "cards")
 	pulled = pulled.duplicate() if pulled != null else null
 	var pulled_ids := {}
 	for it in (pulled if pulled != null else []):
 		pulled_ids[it[1]] = true
 	var out0 := Grading.out_count(m1)
-	var ok_grade := Routines.run_step(m1, sets, cw, sg)
+	var ok_grade := _step(m1, sets, cw, sg)
 	var left := {}
-	for it in (Routines._hand_of(cw, "cards") if Routines._hand_of(cw, "cards") != null else []):
+	for it in (_hand(cw, "cards") if _hand(cw, "cards") != null else []):
 		left[it[1]] = int(left.get(it[1], 0)) + 1
 	var sent_id := ""
 	for it in pulled:
@@ -1047,10 +1074,9 @@ func _test_grading() -> void:
 	cw["_rep"] = 0
 	var cash: float = m1.money
 	m1.money = 0.0
-	Routines.run_step(m1, sets, cw, sb)
-	Routines._end_step(cw)
+	_step(m1, sets, cw, sb, true)
 	var opened0 := JS.num(m1.stats.boostersOpened)
-	ok(not Routines.run_step(m1, sets, cw, so) and JS.num(m1.stats.boostersOpened) == opened0 and cw.status == "nothing passed", "conveyor: nothing bought, nothing opened")
+	ok(not _step(m1, sets, cw, so) and JS.num(m1.stats.boostersOpened) == opened0 and cw.status == "nothing passed", "conveyor: nothing bought, nothing opened")
 	m1.money = cash
 	# 3.8.1: picking "<" from "any" tests against 10, not the old 0
 	var rf := Routines.create(m1)
@@ -1230,9 +1256,11 @@ func _test_logic_log() -> void:
 	# A waiting employee retries every tick; the same skip is written once.
 	s.money = 0.5
 	s.rules.cashReserve = 0
+	s.shopOpen = false # no sales meanwhile: the cash stays short
 	LogicLog.clear()
 	for i in 60:
 		Game.tick(s, sets, 1, now + (200 + i) * 1000)
+	s.shopOpen = true
 	lines = LogicLog.pending()
 	var waits := Array(lines).filter(func(l): return l.contains("skip: cash reserve"))
 	ok(waits.size() <= 1, "logic log: a repeated skip is written once", "%d lines" % waits.size())
@@ -1242,11 +1270,14 @@ func _test_logic_log() -> void:
 	var bid: String = data.order[0]
 	s.stock[bid] = 0
 	s.properties.goods["b:" + bid] = 3.0
-	var e2 := {"_cur": bid}
-	ok(Routines.run_step(s, sets, e2, {"do": "open", "set": "@same", "rep": 1}) and Game.warehouse_owned(s, "b:" + bid) == 2.0,
+	var e2: Dictionary = s.staff[0]
+	e2["_cur"] = bid
+	e2.erase("_hand")
+	e2["_rep"] = 0
+	ok(_step(s, sets, e2, {"do": "open", "set": "@same", "rep": 1}) and Game.warehouse_owned(s, "b:" + bid) == 2.0,
 		"routine Open takes a pack from the warehouse", str(Game.warehouse_owned(s, "b:" + bid)))
 	s.properties.goods.erase("b:" + bid)
-	ok(not Routines.run_step(s, sets, e2, {"do": "open", "set": "@same", "rep": 1}) and e2.status == "no packs", "routine Open: no packs anywhere")
+	ok(not _step(s, sets, e2, {"do": "open", "set": "@same", "rep": 1}) and e2.status == "no packs", "routine Open: no packs anywhere")
 	# Quiet (catch-up): each key writes QUIET_LINES lines, then only counts.
 	LogicLog.clear()
 	LogicLog.begin_quiet()

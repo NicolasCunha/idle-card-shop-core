@@ -49,6 +49,8 @@ static func set_seed(seed) -> void:
 		_seed = next
 		_gen += 1
 		_events.clear()
+	if Game.native != null:
+		Game.native.market_seed(_seed)
 
 
 static func get_seed() -> String:
@@ -222,7 +224,10 @@ static func card_multiplier(cset: Dictionary, card: Dictionary, day: int) -> flo
 	_lock.unlock()
 	if hit:
 		return v
-	v = exp(card_log_multiplier(cset, card, day))
+	if Game.native != null:
+		v = Game.native.market_multiplier(cset.id, card.id, card.reprint_of, day)
+	else:
+		v = exp(card_log_multiplier(cset, card, day))
 	_lock.lock()
 	if m.size() > CARD_CACHE_DAYS:
 		m.clear()
