@@ -9,6 +9,10 @@ extends Control
 ## installed. A new engine version cannot be patched; then it links to
 ## the full download. Self-contained on purpose: no game classes are loaded
 ## here, so the restarted game never mixes old and new scripts.
+## 3.10.0: the simulation runs only in the native core library (IcsCore).
+## The launcher downloads the library that matches a downloaded game, and a
+## game started without any library fetches it beside its executable and
+## starts again (players whose launcher predates 3.10.0).
 
 const API := "https://api.github.com/repos/NicolasCunha/idle-card-shop-core/releases/latest"
 const RELEASES := "https://github.com/NicolasCunha/idle-card-shop-core/releases/latest"
@@ -16,6 +20,7 @@ const DIR := "user://update/"
 const STATE := "user://update/installed.json"
 const MAIN := "res://scenes/main.tscn"
 const TIMEOUT := 8.0
+const CORE_TRIED := "--core-tried"
 
 var _status: Label
 var _bar: ProgressBar
@@ -40,6 +45,9 @@ func _ready() -> void:
 	var f := FileAccess.get_file_as_string(STATE)
 	var parsed = JSON.parse_string(f) if f != "" else null
 	_installed = parsed if parsed is Dictionary else {}
+	for old in DirAccess.get_files_at(OS.get_executable_path().get_base_dir()):
+		if old.begins_with("libicscore") and old.ends_with(".old"):
+			DirAccess.remove_absolute(OS.get_executable_path().get_base_dir().path_join(old)) # replaced by _on_core_file
 	if not OS.has_feature("template") or "--no-update" in uargs or "--launched" in uargs:
 		_play.call_deferred()
 		return
@@ -126,8 +134,18 @@ func _on_manifest(result: int, code: int, body: PackedByteArray, assets: Diction
 	# 3.9.2: a game pack the install lists but that is gone from disk is
 	# downloaded again (it was skipped, so the bundled 3.5.1 game ran).
 	var have_game: bool = _installed.get("game") == m.game.sha256 and FileAccess.file_exists(DIR + str(_installed.get("game_file", "-")))
-	if _newer(str(m.version), _local_version()) and not have_game and assets.has(m.game.file):
+	var get_game: bool = _newer(str(m.version), _local_version()) and not have_game and assets.has(m.game.file)
+	if get_game:
 		_queue.append([assets[m.game.file], DIR + "game-%s.pck" % m.version, m.game.sha256, int(m.game.size), "Game " + str(m.version)])
+	# The downloaded game needs the core library built with it.
+	var runs: String = str(m.version) if get_game else (str(_installed.get("version", "")) if have_game else "")
+	var lib = _core_entry(m)
+	if runs == str(m.version) and _newer(runs, _running_version()) and lib is Dictionary and assets.has(lib.file):
+		var have_lib: bool = _installed.get("native") == lib.sha256 and FileAccess.file_exists(DIR + "native/" + str(lib.file))
+		var exe_lib := OS.get_executable_path().get_base_dir().path_join(str(lib.file))
+		if not have_lib and _bundled_sha(exe_lib) != lib.sha256:
+			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR + "native"))
+			_queue.push_front([assets[lib.file], DIR + "native/" + str(lib.file), lib.sha256, int(lib.size), "Game core"])
 	var packs: Dictionary = _installed.get("packs", {})
 	var bundled := OS.get_executable_path().get_base_dir().path_join("packs")
 	for p in m.get("packs", []):
@@ -192,7 +210,11 @@ func _on_file(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray
 		return
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(part), ProjectSettings.globalize_path(_cur[1]))
 	_done_bytes += _cur[3]
-	if _cur[1].get_file().begins_with("game-"):
+	if _cur[1].get_base_dir().ends_with("native"):
+		_installed.native = _cur[2]
+		_installed.native_file = _cur[1].get_file()
+		_installed.native_version = str(_manifest.version)
+	elif _cur[1].get_file().begins_with("game-"):
 		_installed.game = _cur[2]
 		_installed.game_file = _cur[1].get_file()
 		_installed.version = str(_manifest.version)
@@ -260,7 +282,115 @@ func _play() -> void:
 		if _launch(file):
 			return
 	_clean_old(file)
+	if not _core_ok():
+		_fetch_core()
+		return
 	get_tree().change_scene_to_file(MAIN)
+
+
+## A core library is loaded and has this game's entry point (a library left
+## from an older version may lack it).
+static func _core_ok() -> bool:
+	return ClassDB.class_exists("IcsCore") and ClassDB.class_has_method("IcsCore", "world_tick")
+
+
+## This platform's core library in a manifest: {file, sha256, size}.
+static func _core_entry(m: Dictionary):
+	var plat := "windows" if OS.get_name() == "Windows" else "linux"
+	return m.get("native", {}).get(plat)
+
+
+## No core library loaded: the game cannot run. Download the one of this
+## version's release beside the executable and start again; once only.
+func _fetch_core() -> void:
+	PerfLog.line("boot", 0.0, "core library missing")
+	if not _status:
+		_build_ui()
+	if not OS.has_feature("template") or CORE_TRIED in OS.get_cmdline_user_args():
+		_core_failed()
+		return
+	_status.text = "Getting game core"
+	if not _http:
+		_http = HTTPRequest.new()
+		_http.timeout = TIMEOUT
+		_http.use_threads = true
+		add_child(_http)
+	var tag := "https://api.github.com/repos/NicolasCunha/idle-card-shop-core/releases/tags/desktop-v" + _running_version()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--core-api="):
+			tag = a.trim_prefix("--core-api=") # for testing against a local server
+	_http.request_completed.connect(_on_core_release, CONNECT_ONE_SHOT)
+	if _http.request(tag, ["Accept: application/vnd.github+json", "User-Agent: IdleCardShop"]) != OK:
+		_core_failed()
+
+
+func _on_core_release(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
+	var rel = JSON.parse_string(body.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS and code == 200 else null
+	var assets := {}
+	if rel is Dictionary:
+		for a in rel.get("assets", []):
+			assets[a.name] = a.browser_download_url
+	if not assets.has("manifest.json"):
+		_core_failed()
+		return
+	_http.request_completed.connect(func(r, c, _hh, b): _on_core_manifest(r, c, b, assets), CONNECT_ONE_SHOT)
+	if _http.request(assets["manifest.json"], ["User-Agent: IdleCardShop"]) != OK:
+		_core_failed()
+
+
+func _on_core_manifest(result: int, code: int, body: PackedByteArray, assets: Dictionary) -> void:
+	var m = JSON.parse_string(body.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS and code == 200 else null
+	var lib = _core_entry(m) if m is Dictionary else null
+	if not lib is Dictionary or not assets.has(lib.file):
+		_core_failed()
+		return
+	var path := OS.get_executable_path().get_base_dir().path_join(str(lib.file))
+	_http.download_file = path + ".part"
+	_http.timeout = 0.0
+	_http.request_completed.connect(func(r, c, _hh, _b): _on_core_file(r, c, path, str(lib.sha256)), CONNECT_ONE_SHOT)
+	if _http.request(assets[lib.file], ["User-Agent: IdleCardShop"]) != OK:
+		_core_failed()
+
+
+func _on_core_file(result: int, code: int, path: String, sha: String) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or FileAccess.get_sha256(path + ".part") != sha:
+		DirAccess.remove_absolute(path + ".part")
+		_core_failed()
+		return
+	# A loaded library cannot be replaced on Windows, but it can be renamed.
+	DirAccess.remove_absolute(path + ".old")
+	if FileAccess.file_exists(path):
+		DirAccess.rename_absolute(path, path + ".old")
+	if DirAccess.rename_absolute(path + ".part", path) != OK:
+		_core_failed()
+		return
+	var args := PackedStringArray()
+	for a in OS.get_cmdline_args():
+		args.append(a)
+	args.append("--")
+	for a in OS.get_cmdline_user_args():
+		args.append(a)
+	args.append(CORE_TRIED)
+	PerfLog.line("boot", 0.0, "core library downloaded, restart")
+	PerfLog.stop()
+	if OS.create_process(OS.get_executable_path(), args) <= 0:
+		_core_failed()
+		return
+	get_tree().quit()
+
+
+func _core_failed() -> void:
+	PerfLog.line("boot", 0.0, "core library unavailable")
+	_status.text = "Game core missing"
+	if _bar:
+		_bar.visible = false
+	var get_btn := Button.new()
+	get_btn.text = "Download"
+	get_btn.pressed.connect(func(): OS.shell_open(RELEASES))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(get_btn)
+	_status.get_parent().add_child(row)
 
 
 ## Starts the downloaded game: a copy of this executable with the new pack
@@ -279,10 +409,19 @@ func _launch(file: String) -> bool:
 		_installed.run_exe = stamp
 		_save_installed()
 	# 3.10.0: the native core library sits beside the executable; the copy
-	# in run/ needs it too (without it the game runs its GDScript twins).
-	for f in DirAccess.get_files_at(exe.get_base_dir()):
-		if f.begins_with("libicscore") and FileAccess.get_size(exe.get_base_dir().path_join(f)) != FileAccess.get_size(run.path_join(f)):
-			DirAccess.copy_absolute(exe.get_base_dir().path_join(f), run.path_join(f))
+	# in run/ needs it too: the one downloaded with this game, else the
+	# bundled one (without any, the game fetches it itself).
+	var lib_dir := exe.get_base_dir()
+	var nf := str(_installed.get("native_file", ""))
+	if nf != "" and str(_installed.get("native_version", "")) == str(_installed.get("version", "")) \
+			and FileAccess.file_exists(DIR + "native/" + nf):
+		lib_dir = ProjectSettings.globalize_path(DIR + "native")
+	for f in DirAccess.get_files_at(lib_dir):
+		if f.begins_with("libicscore") and (_installed.get("run_native") != lib_dir + "/" + str(FileAccess.get_modified_time(lib_dir.path_join(f))) \
+				or not FileAccess.file_exists(run.path_join(f))):
+			if DirAccess.copy_absolute(lib_dir.path_join(f), run.path_join(f)) == OK:
+				_installed.run_native = lib_dir + "/" + str(FileAccess.get_modified_time(lib_dir.path_join(f)))
+				_save_installed()
 	if _installed.get("run_pck") != file or not FileAccess.file_exists(game_pck):
 		if DirAccess.copy_absolute(ProjectSettings.globalize_path(DIR + file), game_pck) != OK:
 			return false

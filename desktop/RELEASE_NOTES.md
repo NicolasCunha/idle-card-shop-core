@@ -1,8 +1,9 @@
 IdleCardShop for Windows and Linux, built with Godot 4.7.2.
 
 3.10.0
-- Faster offline catch-up: booster rolls, customer picks and warehouse space run in a native library (C++), and Bulk sells its cards in one go. Same results as before; on a 30-staff shop two hours of catch-up went from 11.7 s to about 8.4 s.
-- The Windows and Linux downloads include the native library. A copy updated by the launcher from an older download keeps working without it (slower, same results); download the full zip once to get it.
+- The whole shop simulation (customers, supply, staff, routines, grading) now runs in a native library (C++). Same results as before; on a 30-staff shop two hours of offline catch-up went from 11.7 s to about 1.2 s.
+- The game needs this library. The Windows and Linux downloads include it, and the launcher downloads it with each update. A copy updated by an older launcher fetches it once and starts again.
+- Bulk sells its cards in one go.
 
 3.9.3
 - Fixed the downloaded game deleting its own file when it started, so every other start ran the old game built into the download (3.5.1).

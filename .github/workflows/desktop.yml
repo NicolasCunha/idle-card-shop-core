@@ -88,7 +88,7 @@ jobs:
         # latest release and downloads only the files whose checksum changed.
         run: |
           python3 - <<'PY'
-          import hashlib, json, os, re
+          import hashlib, json, os, re, shutil
           def sha(p):
               h = hashlib.sha256()
               with open(p, 'rb') as f:
@@ -98,9 +98,18 @@ jobs:
           version = re.search(r'config/version="([^"]+)"', open('desktop/project.godot').read()).group(1)
           packs = [] # card images are collection packs from the CDN repos since 3.0.0
           g = 'desktop/build/game.pck'
-          m = {'version': version, 'engine': os.environ['GODOT_VERSION'],
-               'game': {'file': 'game.pck', 'sha256': sha(g), 'size': os.path.getsize(g)}, 'packs': packs}
+          # 3.10.0: the simulation runs only in the native core library, so
+          # the launcher fetches the one matching the game pack it downloads.
+          native = {}
           os.makedirs('dist', exist_ok=True)
+          for plat in ('windows', 'linux'):
+              lib = next(f for f in os.listdir('desktop/build/' + plat) if f.startswith('libicscore'))
+              path = 'desktop/build/%s/%s' % (plat, lib)
+              native[plat] = {'file': lib, 'sha256': sha(path), 'size': os.path.getsize(path)}
+              shutil.copy(path, 'dist/' + lib)
+          m = {'version': version, 'engine': os.environ['GODOT_VERSION'],
+               'game': {'file': 'game.pck', 'sha256': sha(g), 'size': os.path.getsize(g)},
+               'native': native, 'packs': packs}
           json.dump(m, open('dist/manifest.json', 'w'), indent=1)
           print(version, len(packs), 'packs')
           PY
@@ -133,5 +142,5 @@ jobs:
           tag="$GITHUB_REF_NAME"
           if [ -n "$VERSION" ]; then tag="desktop-v$VERSION"; fi
           gh release create "$tag" dist/IdleCardShop-windows.zip dist/IdleCardShop-linux.zip \
-            dist/manifest.json desktop/build/game.pck \
+            dist/manifest.json desktop/build/game.pck dist/libicscore.* \
             --target "$GITHUB_SHA" --title "IdleCardShop desktop ${tag#desktop-v}" --notes-file desktop/RELEASE_NOTES.md
