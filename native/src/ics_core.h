@@ -21,6 +21,9 @@ protected:
 public:
 	static double weight_total(const PackedFloat64Array &base, const PackedFloat64Array &price, const PackedByteArray &seen, double budget);
 	static int64_t weight_pick(const PackedFloat64Array &base, const PackedFloat64Array &price, const PackedByteArray &seen, double budget, double r);
+	static void market_seed(const String &seed);
+	static double market_multiplier(const String &set_id, const String &card_id, const Variant &reprint_of, int64_t day);
+	static int64_t hash53(const String &s);
 	static double goods_space(const Dictionary &goods, int64_t box_space);
 	static Array roll_booster(const Array &plan, const Dictionary &by_rarity, const Dictionary &rarities, Object *rng);
 };

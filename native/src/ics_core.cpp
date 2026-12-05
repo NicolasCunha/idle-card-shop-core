@@ -1,4 +1,5 @@
 #include "ics_core.h"
+#include "market.h"
 
 #include <godot_cpp/classes/random_number_generator.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -13,6 +14,9 @@ using namespace godot;
 void IcsCore::_bind_methods() {
 	ClassDB::bind_static_method("IcsCore", D_METHOD("weight_total", "base", "price", "seen", "budget"), &IcsCore::weight_total);
 	ClassDB::bind_static_method("IcsCore", D_METHOD("weight_pick", "base", "price", "seen", "budget", "r"), &IcsCore::weight_pick);
+	ClassDB::bind_static_method("IcsCore", D_METHOD("market_seed", "seed"), &IcsCore::market_seed);
+	ClassDB::bind_static_method("IcsCore", D_METHOD("market_multiplier", "set_id", "card_id", "reprint_of", "day"), &IcsCore::market_multiplier);
+	ClassDB::bind_static_method("IcsCore", D_METHOD("hash53", "s"), &IcsCore::hash53);
 	ClassDB::bind_static_method("IcsCore", D_METHOD("goods_space", "goods", "box_space"), &IcsCore::goods_space);
 	ClassDB::bind_static_method("IcsCore", D_METHOD("roll_booster", "plan", "by_rarity", "rarities", "rng"), &IcsCore::roll_booster);
 }
@@ -145,4 +149,20 @@ double IcsCore::goods_space(const Dictionary &goods, int64_t box_space) {
 		n += double(sp) * double(goods[keys[i]]);
 	}
 	return n;
+}
+
+static inline std::string u8(const String &s) {
+	return std::string(s.utf8().get_data());
+}
+
+void IcsCore::market_seed(const String &seed) {
+	ics_market::set_seed(seed);
+}
+
+double IcsCore::market_multiplier(const String &set_id, const String &card_id, const Variant &reprint_of, int64_t day) {
+	return ics_market::card_multiplier(u8(set_id), u8(card_id), reprint_of.get_type() == Variant::STRING ? u8(reprint_of) : std::string(), day);
+}
+
+int64_t IcsCore::hash53(const String &s) {
+	return int64_t(ics_market::hash53(u8(s)));
 }
